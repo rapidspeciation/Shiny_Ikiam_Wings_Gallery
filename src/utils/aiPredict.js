@@ -242,7 +242,7 @@ export function scoreLeaves(rawLeaves, checklist, { country = '', side = '', eps
 }
 
 export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps = DEFAULT_EPS, topK = 8, prior = null } = {}) {
-  const { weighted, spMap, geMap } = scoreLeaves(rawLeaves, checklist, { country, side, eps, prior })
+  const { weighted, spMap, geMap, sspMap } = scoreLeaves(rawLeaves, checklist, { country, side, eps, prior })
 
   // off-region tags. Spatial: a species (and its subspecies) is tagged when g < LOW_G;
   // a genus when none of its species known to the prior has records there.
@@ -261,8 +261,8 @@ export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps 
   const tagMode = prior ? prior.mode : (country ? 'checklist' : '')
 
   const subs = []
-  for (const { name, p } of weighted) {
-    if (isSubsp(name)) subs.push([name, round(p), oorOf(name) ? 1 : 0])
+  for (const [name, p] of sspMap) {
+    subs.push([name, round(p), oorOf(name) ? 1 : 0])
   }
 
   const subspBySpecies = new Map()
