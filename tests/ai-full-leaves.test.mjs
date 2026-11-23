@@ -28,7 +28,7 @@ test('AI Identifier prefers complete unweighted leaves and safely falls back', a
     assert.equal(predictionLeaves({ ...response, full_leaves: full.map((v, i) => i === 1 ? ['Taxon 1', NaN] : v) }), preview)
     assert.equal(rankLeaves(preview, checklist, { country: '', side: '' }).species[0][0], 'Mechanitis messenoides')
     assert.equal(rankLeaves(preview, checklist, { country: 'Ecuador', side: 'East' }).species[0][0], 'Mechanitis messenoides')
-    assert.equal(PREDICTION_CACHE_VERSION, 'full-leaves-v5-alias-b8127dbf')
+    assert.equal(PREDICTION_CACHE_VERSION, 'full-leaves-v6-alias-merges48-20261123')
   } finally {
     await vite.close()
   }
