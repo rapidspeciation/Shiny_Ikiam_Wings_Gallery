@@ -221,14 +221,28 @@ const OOR_TITLE = {
 // the checklist rule (fallback when the spatial files cannot load).
 // topK caps the genus/species/subspecies lists; the *_all lists keep every taxon
 // (the AI Identifier's "+ all species / subspecies" rows browse them).
-export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps = DEFAULT_EPS, topK = 8, prior = null } = {}) {
-  // 1. weight + renormalise
+// Pre-rounding weighting, renormalisation, and species/genus/subspecies marginalisation
+// shared by rankLeaves and conservation verification.
+export function scoreLeaves(rawLeaves, checklist, { country = '', side = '', eps = DEFAULT_EPS, prior = null } = {}) {
   const weighted = rawLeaves.map(([name, p]) => {
     const w = prior ? prior.weight(speciesOf(name)) : geoWeight(entryFor(checklist, name), country, side, eps)
-    return { name, p: p * w }
+    return { name, p: p * w, w }
   })
   const sum = weighted.reduce((a, b) => a + b.p, 0) || 1
   weighted.forEach((l) => (l.p = l.p / sum))
+
+  const spMap = new Map(), geMap = new Map(), sspMap = new Map()
+  for (const { name, p } of weighted) {
+    const sp = speciesOf(name), ge = genusOf(name)
+    spMap.set(sp, (spMap.get(sp) || 0) + p)
+    geMap.set(ge, (geMap.get(ge) || 0) + p)
+    if (isSubsp(name)) sspMap.set(name, (sspMap.get(name) || 0) + p)
+  }
+  return { weighted, spMap, geMap, sspMap }
+}
+
+export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps = DEFAULT_EPS, topK = 8, prior = null } = {}) {
+  const { weighted, spMap, geMap } = scoreLeaves(rawLeaves, checklist, { country, side, eps, prior })
 
   // off-region tags. Spatial: a species (and its subspecies) is tagged when g < LOW_G;
   // a genus when none of its species known to the prior has records there.
@@ -246,13 +260,8 @@ export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps 
   }
   const tagMode = prior ? prior.mode : (country ? 'checklist' : '')
 
-  // 2. marginalise
-  const spMap = new Map(), geMap = new Map()
   const subs = []
   for (const { name, p } of weighted) {
-    const sp = speciesOf(name), ge = genusOf(name)
-    spMap.set(sp, (spMap.get(sp) || 0) + p)
-    geMap.set(ge, (geMap.get(ge) || 0) + p)
     if (isSubsp(name)) subs.push([name, round(p), oorOf(name) ? 1 : 0])
   }
 
