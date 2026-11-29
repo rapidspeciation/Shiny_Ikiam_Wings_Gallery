@@ -86,6 +86,11 @@ function skipToMain() {
 // the compare drawer belongs to the gallery tab it was opened from
 const { closeDrawer } = useTaxonDrawer()
 watch(currentTab, () => closeDrawer())
+// Tab in the browser title (Collection, the home tab, keeps the plain name); the build writes the same
+// title into each tab page (vite.config.js) so shared links preview the right tab.
+watch(currentTab, (name) => {
+  document.title = name === 'Collection' ? 'Ikiam Wings Gallery' : `${name} · Ikiam Wings Gallery`
+}, { immediate: true })
 
 // Zoom Logic
 const { attachGlobalListeners, resetAll } = usePanzoomRegistry()

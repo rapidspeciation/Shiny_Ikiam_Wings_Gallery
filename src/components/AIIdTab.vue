@@ -756,7 +756,8 @@ const showAbout = ref(false)
           image backbone with a hierarchical classification head that predicts the finest taxon
           and rolls those predictions up the taxonomy, keeping them consistent across subspecies, species, genus, and
           higher ranks. To focus it on wing pattern, images are first cropped to the wings by a lightweight
-          YOLO26n-seg butterfly segmentation model trained on wing masks generated with SAM 3.</p>
+          YOLO26n-seg butterfly segmentation model trained on wing outlines made automatically with SAM 3 and other
+          segmentation models.</p>
           <p><strong>Coverage:</strong> the label space spans about 4,100 Neotropical butterfly species across all
           major families (Nymphalidae, Hesperiidae, Riodinidae, Lycaenidae, Pieridae, Papilionidae) and about 8,000
           moth species, mainly Erebidae, Sphingidae, Geometridae, Saturniidae, Crambidae and Noctuidae.
@@ -815,10 +816,11 @@ const showAbout = ref(false)
             </table>
           </section>
           <p class="text-muted">Top-1: the recorded identification ranks first. Top-5: it is among the first five.
-          The tables measure different tasks and should not be compared with each other. The two AI Identifier test sets
-          were also used while choosing between model versions, so those scores may be slightly optimistic; the 539
-          collection pairs were not. The tables do not cover species outside the label space. On 3,782 newer iNaturalist photos recorded after 7 September 2026, which
-          were not used for training, Species Top-1 is 86.67% (Top-5: 96.22%) with no location.</p>
+          The tables measure different tasks and should not be compared with each other. The tables do not cover species
+          outside the label space. On 3,782 newer iNaturalist photos recorded after 7 September 2026, which
+          were not used for training, Species Top-1 is 86.67% (Top-5: 96.22%) with no location. These three AI Identifier
+          test sets were also used while choosing between model versions, so those scores may be slightly optimistic; the
+          539 collection pairs were not.</p>
           <!-- Sex benchmark and support details are generated from the verified OOF export. -->
           <section aria-labelledby="sex-benchmark-title">
           <p id="sex-benchmark-title" class="mb-1"><strong>Sex prediction</strong></p>

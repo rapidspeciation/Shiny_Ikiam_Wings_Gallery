@@ -2,7 +2,12 @@ import { ref } from 'vue'
 
 const cache = new Map()
 
+// './data/x.json' is read from the site root (the Vite base), so a tab address with a trailing slash
+// (/Shiny_Ikiam_Wings_Gallery/collection/) still finds its data.
+const fromBase = (url) => (url.startsWith('./') ? `${import.meta.env.BASE_URL}${url.slice(2)}` : url)
+
 export function useDataset(key, url) {
+  url = fromBase(url)
   if (!cache.has(key)) {
     cache.set(key, {
       dataRef: ref([]),
