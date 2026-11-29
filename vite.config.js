@@ -13,10 +13,10 @@ const SITE_TITLE = 'Ikiam Wings Gallery'
 export const tabTitle = (name) => (name === 'Collection' ? SITE_TITLE : `${name} · ${SITE_TITLE}`)
 
 // Emit 404.html = index.html so GitHub Pages serves the SPA for any deep link, and
-// <slug>.html = index.html so the tab links themselves (e.g. /Shiny_Ikiam_Wings_Gallery/ai_identifier)
-// answer 200 instead of 404 for link previews and crawlers. Pages serves /x from x.html without a
-// redirect, so the address keeps no trailing slash and the relative ./data/ fetches still resolve.
-// Assets use absolute base paths, so the app boots from any path and routes from window.location.
+// <slug>.html = index.html with the tab in its title, so the tab links themselves
+// (e.g. /Shiny_Ikiam_Wings_Gallery/ai_identifier) answer 200 instead of 404 for link previews and crawlers.
+// Pages serves /x from x.html without a redirect. Assets and data load from the base path
+// (useDataset.js), so the app boots from any path and routes from window.location.
 function spaFallback() {
   return {
     name: 'spa-404-fallback',
