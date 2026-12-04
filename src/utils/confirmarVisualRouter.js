@@ -338,10 +338,11 @@ const EC_CONTINENTAL_RINGS = [
   ],
 ]
 // A simplified coastline cuts off beaches: up to COAST_TOL_DEG past a Pacific-coast edge
-// still counts. Coast edges run from the Zarumilla mouth (Peru border) to the Mataje
-// mouth (Colombia border), plus the islands; land borders get no tolerance.
+// still counts. Coast edges run from the Zarumilla mouth (Peru border) to the San Lorenzo
+// bay (stopping south of the Colombia border at Mataje so Colombian border points stay out);
+// land borders get no tolerance.
 const COAST_TOL_DEG = 0.05
-const isCoastPoint = (x, y) => x < -78800 && y >= -3388
+const isCoastPoint = (x, y) => x < -78860 && y >= -3388 && y <= 1360
 
 // Even-odd ray casting (photoCountry.ts inside()).
 function insideRing(ring, x, y) {
@@ -655,8 +656,9 @@ export function resolveConfirmarVisualCard(manifest, input) {
 export function resolveConfirmarForSide(manifest, input, chosenSide, unchosen = { sideAndes: null, sideLean: null }) {
   const m = resolveConfirmarVisualCard(manifest, input)
   const side = normalizeSide(chosenSide)
-  if (m && m.displayKind !== 'hidden') return m
-  if (!side || normalizeSide(input.sideAndes) !== side || normalizeSide(unchosen.sideAndes)) return m
+  const manual = !!side && normalizeSide(input.sideAndes) === side && !normalizeSide(unchosen.sideAndes)
+  if (m && m.displayKind !== 'hidden') return manual ? { ...m, chosenSide: side } : m
+  if (!manual) return m
   const fallback = resolveConfirmarVisualCard(manifest, { ...input, sideAndes: null, sideLean: unchosen.sideLean ?? null, preferredCardId: null })
   if (!fallback || fallback.displayKind !== 'card' || !fallback.guideSide || fallback.guideSide === side) return m
   return { ...(m || fallback), displayKind: 'side_empty', chosenSide: side, alternateSide: fallback.guideSide }

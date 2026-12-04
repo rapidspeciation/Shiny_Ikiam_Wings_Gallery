@@ -9,6 +9,8 @@ export const LOW_CONFIDENCE = 0.5
 // uncertain. The ithomiini_database identifier uses the same cut (0.70), which the
 // smooth Beta calibration maps to about 86% calibrated confidence.
 export const CALIBRATED_SPECIES_CUT = 0.7
+// Calibrated confidence boundary between "Moderate confidence" and "Low confidence" hints.
+export const MODERATE_CONFIDENCE = 0.6
 
 // Rounded percentage; never "100%" (a rounded 100 reads as certainty), so ">99%".
 export function fmtPct(p) {

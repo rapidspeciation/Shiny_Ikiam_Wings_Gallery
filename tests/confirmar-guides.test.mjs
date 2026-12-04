@@ -127,7 +127,7 @@ test('Ecuador regions, coordinates and other countries map to the guide context'
 
 test('GPS points count only inside continental Ecuador (exact outline, a small Pacific-coast margin)', () => {
   const outside = { Mocoa: [1.15, -76.65], Pasto: [1.21, -77.28], Iquitos: [-3.75, -73.25], Galapagos: [-0.74, -90.31],
-    Tumbes: [-3.57, -80.45], Ipiales: [0.83, -77.64], Lima: [-12.05, -77.04] }
+    Tumbes: [-3.57, -80.45], Ipiales: [0.83, -77.64], Lima: [-12.05, -77.04], 'Colombia near Mataje': [1.42, -78.815] }
   const inside = { Quito: [-0.18, -78.47], Tena: [-0.99, -77.81], Mindo: [-0.05, -78.78], Guayaquil: [-2.17, -79.92],
     Tiputini: [-0.64, -76.15], Esmeraldas: [0.96, -79.65], Loja: [-4.0, -79.2], Zamora: [-4.07, -78.96],
     'Puerto Lopez': [-1.55, -80.81], 'Salinas (beach, just off the simplified coast)': [-2.21, -80.97] }
@@ -291,15 +291,33 @@ test('choosing a side on the guide: the side with a guide shows it, the other ke
   assert.match(html, /<button[^>]*aria-pressed="false"[^>]*data-testid="confirmar-side-East"/)
   assert.doesNotMatch(html, /confirmar-card-image|\u2014/)
 
-  // East again: the guide is back, now for a known side
+  // East again: the guide is back, now for a known side, and keeps the manual West/East switch
   const east = guideFor(preds, null, 'East')
   assert.equal(east.displayKind, 'card')
   assert.equal(east.cardId, 'p02')
   assert.equal(east.regionFallback, false)
+  assert.equal(east.chosenSide, 'East')
   html = await renderCard(east)
   assert.match(html, /data-testid="confirmar-card-image"/)
   assert.match(html, /Enlarge guide to read details/)
+  assert.match(html, /Showing guide for East Ecuador\./)
+  assert.match(html, /<button[^>]*class="[^"]*\bon\b[^"]*"[^>]*aria-pressed="true"[^>]*data-testid="confirmar-side-East"/)
+  assert.match(html, /data-testid="confirmar-side-West"/)
   assert.doesNotMatch(html, /Where was the photo taken/)
+
+  // Choosing East from a West pair that resolves to a different East guide (p06 -> w3a_04) keeps the switch visible
+  const menapis = [P('Mechanitis menapis', 0.6), P('Mechanitis polymnia', 0.3)]
+  const menapisStart = guideFor(menapis, null, null)
+  assert.equal(menapisStart.cardId, 'p06')
+  const menapisEast = guideFor(menapis, null, 'East')
+  assert.equal(menapisEast.displayKind, 'card')
+  assert.equal(menapisEast.chosenSide, 'East')
+  const menapisEastHtml = await renderCard(menapisEast)
+  assert.match(menapisEastHtml, /Showing guide for East Ecuador\./)
+  assert.match(menapisEastHtml, /data-testid="confirmar-side-West"/)
+  assert.match(menapisEastHtml, /<button[^>]*class="[^"]*\bon\b[^"]*"[^>]*aria-pressed="true"[^>]*data-testid="confirmar-side-East"/)
+  // Switching back to West restores p06
+  assert.equal(guideFor(menapis, null, 'West').cardId, 'p06')
 
   // in Ecuador with no side known the same holds; a place that fixes the side never offers the switch
   assert.equal(guideFor(preds, { mode: 'country', iso: 'EC' }, 'West').displayKind, 'side_empty')

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'vite'
-import { lowConfidenceMessage, LOW_CONFIDENCE, CALIBRATED_SPECIES_CUT } from '../src/utils/aiCandidates.js'
+import { lowConfidenceMessage, LOW_CONFIDENCE, CALIBRATED_SPECIES_CUT, MODERATE_CONFIDENCE } from '../src/utils/aiCandidates.js'
 
 // the sealed calibration of the served head (species and genus)
 const CAL = {
@@ -212,6 +212,7 @@ test('legacy and demo results keep the old banner; calibrated ones name the cali
 test('the calibrated cut is 0.70 raw (about 86% calibrated): raw 0.56 is uncertain, raw 0.72 is not', () => {
   assert.equal(LOW_CONFIDENCE, 0.5)
   assert.equal(CALIBRATED_SPECIES_CUT, 0.7)
+  assert.equal(MODERATE_CONFIDENCE, 0.6)
   const cal = predict.parseBetaDisplayCal(CAL)
   close(predict.evalBetaDisplay(CALIBRATED_SPECIES_CUT, cal.species), 0.859214)
   const at = (p) => ({ species: [['Mechanitis messenoides', p, 0, []]], display_confidence: { species: predict.evalBetaDisplay(p, cal.species), genus: 0.95 } })
@@ -224,7 +225,7 @@ test('the calibrated cut is 0.70 raw (about 86% calibrated): raw 0.56 is uncerta
   // the Top match card uses the same cut, with a moderate or low hint and no em dash
   const src = readFileSync('src/components/AIIdTab.vue', 'utf8')
   assert.match(src, /uncertain: typeof top\[1\] === 'number' && top\[1\] < CALIBRATED_SPECIES_CUT/)
-  assert.match(src, /topMatch\.speciesPct >= 0\.6 \? 'Moderate confidence: compare the candidates below\.' : 'Low confidence: compare the candidates below\.'/)
+  assert.match(src, /topMatch\.speciesPct >= MODERATE_CONFIDENCE \? 'Moderate confidence: compare the candidates below\.' : 'Low confidence: compare the candidates below\.'/)
   assert.doesNotMatch(src.split('<template>')[1].split('About this tool')[0], /\u2014/)
 })
 
@@ -238,5 +239,7 @@ test('every crop keeps its calibration with its leaves, and the guide follows th
   assert.match(src, /function applyRank\(r, prior, country = '', appliedLoc = null\) \{[\s\S]*?r\.rankedLoc = appliedLoc/)
   assert.match(src, /if \(!r\.pred\) applyRank\(r, null\) /)
   assert.match(src, /applyRank\(r, prior, '', loc\)/)
+  assert.match(src, /applyRank\(r, null, fallback, fallback \? loc : null\)/)
+  assert.match(src, /if \(confirmarContextForLoc\(currentLoc, null\)\.hide\) return null/)
   assert.match(src, /const loc = r\.rankedLoc \? toRaw\(r\.rankedLoc\) : null/)
 })

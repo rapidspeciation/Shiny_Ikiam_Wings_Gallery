@@ -26,7 +26,7 @@ import AIReferencePanel from './AIReferencePanel.vue'
 import AIPhotoView from './AIPhotoView.vue'
 import InferenceProgress from './InferenceProgress.vue'
 import ConfirmarVisualCard from './ConfirmarVisualCard.vue'
-import { taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT } from '../utils/aiCandidates.js'
+import { taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT, MODERATE_CONFIDENCE } from '../utils/aiCandidates.js'
 import { lifeStageNote } from '../utils/lifeStage.js'
 import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
 import { loadConfirmarManifest, resolveConfirmarForSide, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
@@ -356,7 +356,7 @@ function rerank(r) {
     if (seq !== r.rankSeq) return
     const fallback = loc.mode === 'country' ? checklistCountry(loc.iso) : loc.mode === 'region' ? checklistCountry('EC') : ''
     r.priorStatus = fallback ? 'Location data did not load; using the country checklist.' : 'Location data did not load; no location applied.'
-    applyRank(r, null, fallback, loc)
+    applyRank(r, null, fallback, fallback ? loc : null)
   })
 }
 // Location suggestions: top 3 countries from the country presence table, plus the
@@ -581,7 +581,10 @@ const activeConfirmarMatch = computed(() => {
   const r = active.value
   const manifest = confirmarManifest.value
   if (!manifest || !r?.pred || r.loading || r.error) return null
-  // the location of the ranking on screen (r.rankedLoc), never one still loading
+  // Hide immediately for non-Ecuador locations (even while the spatial prior loads),
+  // while reading the side from the location of the ranking on screen (r.rankedLoc).
+  const currentLoc = r.loc ? toRaw(r.loc) : null
+  if (confirmarContextForLoc(currentLoc, null).hide) return null
   const loc = r.rankedLoc ? toRaw(r.rankedLoc) : null
   const ctx = confirmarContextForLoc(loc, r.confirmarSide)
   if (ctx.hide) return null
@@ -780,7 +783,7 @@ const showAbout = ref(false)
                       <span class="tm-pct">{{ fmtPct(topMatch.speciesPct) }}</span>
                       <span class="tm-cal">Calibrated confidence</span>
                     </span>
-                    <span v-if="topMatch.uncertain" class="tm-hint">{{ topMatch.speciesPct >= 0.6 ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
+                    <span v-if="topMatch.uncertain" class="tm-hint">{{ topMatch.speciesPct >= MODERATE_CONFIDENCE ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
                   </button>
                   <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
                   <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>

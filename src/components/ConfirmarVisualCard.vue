@@ -64,8 +64,10 @@ const guideOptions = computed(() => (isCard.value ? (props.match.guideOptions ||
 const hasRegionSwitcher = computed(() => isCard.value && props.match.canSwitchRegion && props.match.alternateCards.length > 1)
 // the side is not known and the guide shown is for one side only
 const unknownSide = computed(() => (isCard.value && props.match.regionFallback ? props.match.guideSide : null))
+// a manual West / East choice stays switchable even when it lands on another guide
+const chosenSide = computed(() => (isCard.value && !unknownSide.value ? props.match.chosenSide || null : null))
 // the line above already names the region in the badge's words
-const regionSaid = computed(() => !!unknownSide.value && props.match.regionBadge === SIDE_REGION[unknownSide.value])
+const regionSaid = computed(() => (!!unknownSide.value && props.match.regionBadge === SIDE_REGION[unknownSide.value]) || (!!chosenSide.value && props.match.regionBadge === SIDE_REGION[chosenSide.value]))
 const sideNote = computed(() => (isCard.value ? props.match.sideNote || null : null))
 const sideNotePair = computed(() => (sideNote.value ? { a: split(sideNote.value.taxonA), b: split(sideNote.value.taxonB) } : null))
 const plateStyle = computed(() => (props.match.imageWidth && props.match.imageHeight
@@ -83,11 +85,13 @@ function enlarge() {
 <template>
   <section v-if="isCard" class="cv-card" aria-label="Visual guide to tell look-alike species apart"
     data-testid="confirmar-visual-card" :data-card-id="match.cardId" :data-pair-id="match.pairId">
-    <!-- side of the Andes unknown: which side this guide is for, and the two to choose from -->
-    <div v-if="unknownSide" class="cv-unknown" data-testid="confirmar-region-unknown">
-      <p class="cv-unknown-text mb-0" role="status">This guide is for {{ SIDE_REGION[unknownSide] }}. Where was the photo taken?</p>
+    <!-- side of the Andes unknown, or chosen manually on the card: keep West / East switchable -->
+    <div v-if="unknownSide || (chosenSide && !hasRegionSwitcher)" class="cv-unknown" :class="{ 'cv-chosen': !!chosenSide }" data-testid="confirmar-region-unknown">
+      <p v-if="unknownSide" class="cv-unknown-text mb-0" role="status">This guide is for {{ SIDE_REGION[unknownSide] }}. Where was the photo taken?</p>
+      <p v-else class="cv-unknown-text mb-0" role="status">Showing guide for {{ SIDE_REGION[chosenSide] }}.</p>
       <div v-if="!hasRegionSwitcher" class="cv-seg" role="group" aria-label="The photo's side of the Andes">
-        <button v-for="s in SIDES" :key="s" type="button" class="cv-seg-btn" :data-testid="`confirmar-side-${s}`"
+        <button v-for="s in SIDES" :key="s" type="button" class="cv-seg-btn" :class="{ on: chosenSide === s }"
+          :aria-pressed="chosenSide ? chosenSide === s : undefined" :data-testid="`confirmar-side-${s}`"
           @click="emit('select-side', s)">{{ s }}</button>
       </div>
     </div>
