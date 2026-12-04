@@ -22,13 +22,14 @@ import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.
 import { referencesFor } from '../utils/aiReference.js'
 import { fieldPhotos, inatSearchUrl, isSubspecies } from '../utils/inatPhotos.js'
 import { getBoxes, getLinks, SOURCE_KEYS, SOURCE_LABELS, SOURCE_FULL_NAMES } from '../composables/useCurationData.js'
-import { fmtPct } from '../utils/aiCandidates.js'
+import { fmtPct, subspeciesEpithet } from '../utils/aiCandidates.js'
 import { fallbackToDirect, unproxiedUrl } from '../utils/imageProxy.js'
 import { photoKey, visiblePhotos, clampIndex, refTileState, sourceLabel } from '../utils/refPhotos.js'
 import { loadTaxonNames, taxonNamesVersion, formerlyText } from '../utils/taxonNames.js'
 
 const props = defineProps({
   taxon: { type: String, default: '' },
+  preferredSubspecies: { type: String, default: '' }, // predicted subspecies to show first when a species is selected
   prob: { type: Number, default: null },
   calibrated: { type: Boolean, default: false }, // prob is the calibrated confidence (AI Identifier top match)
   country: { type: String, default: '' },   // '' = any place
@@ -53,6 +54,7 @@ const heroBoxes = ref([])
 const allPlaces = ref(false)
 const broken = ref(new Set())   // image URLs that failed to load (e.g. blocked by the host)
 let token = 0
+let fieldSeq = 0
 let fieldTimer = null
 
 // "formerly Agraulis vanillae" for a taxon the AI Identifier shows under its corrected name
@@ -97,23 +99,23 @@ const groupMembers = computed(() => (isGenus.value ? props.members.slice(0, 3) :
 const isGenus = computed(() => !!props.taxon && props.taxon.trim().split(/\s+/).length === 1)
 const tag = (photos, group) => photos.slice(0, PER_MEMBER).map((p) => ({ ...p, group }))
 
-async function loadField(t, my) {
+async function loadField(t, my, fSeq) {
   field.value = { state: 'loading', photos: [] }
   try {
     if (groupMembers.value.length) {
       const all = await Promise.all(groupMembers.value.map((m) => fieldPhotos(m, { country: place.value, priority: true })
         .then((r) => ({ ...r, photos: tag(r.photos, m) })).catch(() => ({ photos: [] }))))
-      if (my !== token) return
+      if (my !== token || fSeq !== fieldSeq) return
       const photos = all.flatMap((r) => r.photos)
       field.value = { state: photos.length ? 'ready' : 'empty', photos, genus: true,
         placeFallback: all.some((r) => r.placeFallback) && !all.some((r) => r.photos.length && !r.placeFallback) }
       return
     }
-    const r = await fieldPhotos(t, { country: place.value, priority: true })
-    if (my !== token) return
+    const r = await fieldPhotos(t, { country: place.value, priority: true, preferredSubspecies: props.preferredSubspecies })
+    if (my !== token || fSeq !== fieldSeq) return
     field.value = { state: r.photos.length ? 'ready' : 'empty', ...r }
   } catch {
-    if (my === token) field.value = { state: 'error', photos: [] }
+    if (my === token && fSeq === fieldSeq) field.value = { state: 'error', photos: [] }
   }
 }
 async function loadMuseum(t, my) {
@@ -127,7 +129,7 @@ async function loadMuseum(t, my) {
       museum.value = { state: photos.length ? 'ready' : 'empty', photos, genus: true, source: 'mixed', level: 'species' }
       return
     }
-    const r = await referencesFor(t, MUSEUM_MAX)
+    const r = await referencesFor(t, MUSEUM_MAX, { preferredSubspecies: props.preferredSubspecies })
     if (my !== token) return
     museum.value = { state: r.photos.length ? 'ready' : 'empty', ...r }
   } catch {
@@ -142,19 +144,25 @@ async function loadLinks(t, my) {
 function reload() {
   const t = props.taxon
   const my = ++token
+  const fSeq = ++fieldSeq
   index.value = 0
   links.value = []
-  if (fieldTimer) clearTimeout(fieldTimer)
+  if (fieldTimer) { clearTimeout(fieldTimer); fieldTimer = null }
   if (!t) { field.value = { state: 'idle', photos: [] }; museum.value = { state: 'idle', photos: [] }; return }
   loadMuseum(t, my)
   loadLinks(t, my)
   // short debounce so arrowing through the list does not queue a request per row
   field.value = { state: 'loading', photos: [] }
-  fieldTimer = setTimeout(() => loadField(t, my), 250)
+  fieldTimer = setTimeout(() => { fieldTimer = null; loadField(t, my, fSeq) }, 250)
 }
-watch(() => [props.taxon, groupMembers.value.join('|')].join('#'), reload, { immediate: true })
+watch(() => [props.taxon, props.preferredSubspecies, groupMembers.value.join('|')].join('#'), reload, { immediate: true })
 watch(() => props.country, () => { allPlaces.value = false })
-watch(place, () => { if (props.taxon) { index.value = 0; loadField(props.taxon, token) } })
+watch(place, () => {
+  if (!props.taxon) return
+  if (fieldTimer) { clearTimeout(fieldTimer); fieldTimer = null }
+  index.value = 0
+  loadField(props.taxon, token, ++fieldSeq)
+})
 watch(tab, () => { index.value = 0 })
 onBeforeUnmount(() => { if (fieldTimer) clearTimeout(fieldTimer) })
 
@@ -220,6 +228,7 @@ function onTouchEnd(e) {
 defineExpose({ step })
 
 const isSub = computed(() => isSubspecies(props.taxon))
+const subspeciesCaption = (p) => (!p || p.group ? '' : (p.level === 'subspecies' && isSubspecies(p.taxon) ? subspeciesEpithet(p.taxon) : ''))
 const museumNote = computed(() => {
   const m = museum.value
   if (m.state !== 'ready') return ''
@@ -311,6 +320,7 @@ const altFor = (p, i) => (tab.value === 'field'
           <p v-if="current" class="cmp-credit">
             <span class="cmp-credit-txt">
               <em v-if="current.group" class="cap-group">{{ current.group }}</em>
+              <span v-if="subspeciesCaption(current)" class="cap-subsp" data-testid="ref-subspecies">Subspecies <em>{{ subspeciesCaption(current) }}</em></span>
               <template v-if="tab === 'field'">
                 <span v-if="current.place" class="cap-place">{{ current.place }}</span>
                 <span v-if="current.observer" class="cap-by">Photo: {{ current.observer }}</span>
@@ -427,6 +437,7 @@ const altFor = (p, i) => (tab.value === 'field'
         </div>
         <div class="caption">
           <em v-if="current.group" class="cap-group">{{ current.group }}</em>
+          <span v-if="subspeciesCaption(current)" class="cap-subsp" data-testid="ref-subspecies">Subspecies <em>{{ subspeciesCaption(current) }}</em></span>
           <template v-if="tab === 'field'">
             <span v-if="current.place" class="cap-place">{{ current.place }}</span>
             <span v-if="current.observer" class="text-muted">Photo: {{ current.observer }}</span>
@@ -476,6 +487,7 @@ const altFor = (p, i) => (tab.value === 'field'
 .caption { display: flex; flex-wrap: wrap; gap: .25rem .75rem; font-size: .78rem; align-items: baseline; }
 .cap-place { font-weight: 600; color: var(--wg-text-2); }
 .cap-group { color: #166534; font-weight: 600; }
+.cap-subsp { font-weight: 600; color: var(--wg-top-text); }
 .thumb.group-start { margin-left: 8px; }
 .strip { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
 .thumb { flex-shrink: 0; width: 60px; height: 60px; padding: 0; border: 2px solid transparent; border-radius: 4px; background: var(--wg-line); overflow: hidden; cursor: pointer; }
@@ -543,6 +555,7 @@ const altFor = (p, i) => (tab.value === 'field'
 }
 .cmp-credit .cap-place { font-weight: 600; color: var(--wg-text-2); }
 .cmp-credit .cap-group { font-weight: 600; color: var(--wg-top-text); }
+.cmp-credit .cap-subsp { font-weight: 600; color: var(--wg-top-text); }
 .cmp-credit .cap-link { display: table; white-space: nowrap; }
 .cmp .strip { display: none; }
 .cmp-strip { grid-column: 2; grid-row: 5; min-width: 0; margin-top: .4rem; }

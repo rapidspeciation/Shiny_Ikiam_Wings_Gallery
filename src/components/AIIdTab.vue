@@ -28,7 +28,10 @@ import TaxonTree from './TaxonTree.vue'
 import AIReferencePanel from './AIReferencePanel.vue'
 import InferenceProgress from './InferenceProgress.vue'
 import ConfirmarVisualCard from './ConfirmarVisualCard.vue'
-import { taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT, MODERATE_CONFIDENCE } from '../utils/aiCandidates.js'
+import {
+  taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT, MODERATE_CONFIDENCE,
+  preferredSubspeciesFor, topMatchSubspecies,
+} from '../utils/aiCandidates.js'
 import { lifeStageNote } from '../utils/lifeStage.js'
 import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
 import { loadConfirmarManifest, resolveConfirmarForSide, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
@@ -550,6 +553,9 @@ const selectedInfo = computed(() => (active.value ? taxonInfo(active.value.pred,
 // a genus selection shows photos of its top species
 const selectedMembers = computed(() => (active.value && rankOf(active.value.selected) === 'genus'
   ? genusMembers(active.value.pred, active.value.selected, 3) : []))
+// when a species is selected, prioritise photos of its dominant predicted subspecies
+const preferredSubspecies = computed(() => (active.value?.pred && rankOf(active.value.selected) === 'species'
+  ? preferredSubspeciesFor(active.value.pred, active.value.selected) : ''))
 // Calibrated confidence of the top species and its genus (null for an uncalibrated head).
 const topMatch = computed(() => {
   const pred = active.value?.pred
@@ -559,6 +565,7 @@ const topMatch = computed(() => {
   return {
     species: top[0], speciesPct: dc.species,
     genus: dc.genusName || top[0].split(/\s+/)[0], genusPct: dc.genus,
+    subspecies: topMatchSubspecies(pred),
     uncertain: typeof top[1] === 'number' && top[1] < CALIBRATED_SPECIES_CUT,
   }
 })
@@ -769,6 +776,10 @@ const showAbout = ref(false)
                   <span class="tm-main">
                     <span class="tm-lbl">Top match<span v-if="topMatch.uncertain" class="tm-flag">Uncertain</span></span>
                     <em class="tm-species">{{ topMatch.species }}</em>
+                    <span v-if="topMatch.subspecies" class="tm-subsp" data-testid="top-match-subspecies">
+                      {{ topMatch.uncertain ? 'Likely subspecies:' : 'Most likely subspecies:' }}
+                      <em>{{ topMatch.subspecies.shortName }}</em> · {{ fmtPct(topMatch.subspecies.prob) }}
+                    </span>
                     <span class="tm-genus">Genus: <em>{{ topMatch.genus }}</em> · {{ fmtPct(topMatch.genusPct) }}</span>
                   </span>
                   <span class="tm-score">
@@ -785,7 +796,8 @@ const showAbout = ref(false)
               <div class="area-cmp">
                 <div ref="cmpEl" class="cmp-sticky">
                   <AIReferencePanel :user="userPhoto" :compared="compared" former-names
-                    :taxon="active.selected" :prob="selectedCal ?? selectedInfo?.prob ?? null" :calibrated="selectedCal !== null"
+                    :taxon="active.selected" :preferred-subspecies="preferredSubspecies"
+                    :prob="selectedCal ?? selectedInfo?.prob ?? null" :calibrated="selectedCal !== null"
                     :members="selectedMembers" :country="refCountry(active)" @frame="framed = !framed"
                     @mask="(i) => selectMask(active, i)">
                     <template #user-caption>
@@ -1150,6 +1162,7 @@ const showAbout = ref(false)
 .tm-lbl { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; white-space: nowrap; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--wg-muted); }
 .tm-flag { padding: 0 .4rem; border: 1px solid var(--wg-uncertain-accent); border-radius: 4px; color: var(--wg-uncertain-text); letter-spacing: .03em; }
 .tm-species { font-size: 1.12rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.tm-subsp { margin-top: .15rem; font-size: .82rem; color: var(--wg-text-2); line-height: 1.3; overflow-wrap: anywhere; }
 .tm-genus { margin-top: .15rem; font-size: .82rem; color: var(--wg-text-3); }
 .tm-score { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .tm-pct { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--wg-top-text); }

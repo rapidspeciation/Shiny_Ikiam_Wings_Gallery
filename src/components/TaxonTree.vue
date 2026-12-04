@@ -11,7 +11,7 @@ import {
   buildTree, defaultExpansion, expandEverything, flattenTree, extraRows, probIndex,
   speciesCandidates, subspeciesCandidates, genusMembers, genusOf, treeKeyAction, GENUS_LIMIT,
 } from '../utils/taxonTree.js'
-import { fmtPct } from '../utils/aiCandidates.js'
+import { fmtPct, preferredSubspeciesFor } from '../utils/aiCandidates.js'
 import { fieldPhotos } from '../utils/inatPhotos.js'
 import { fallbackToDirect } from '../utils/imageProxy.js'
 import { getChecklist } from '../composables/useCurationData.js'
@@ -162,17 +162,24 @@ const thumbFor = (r) => {
   }
   return ''
 }
-const thumbUrl = ref({})   // taxon -> url | '' (loading / none)
+const thumbPref = (taxon) => (taxon ? preferredSubspeciesFor(props.pred, taxon) : '')
+const thumbKey = (taxon) => {
+  const pref = thumbPref(taxon)
+  return pref ? `${taxon}|${pref}` : taxon
+}
+const thumbUrl = ref({})   // thumbKey -> url | '' (loading / none)
 // taxa whose photo failed through the proxy and directly: the empty slot, not a broken-image icon
 const thumbFailed = reactive({})
-function onThumbError(e, taxon) {
-  if (!fallbackToDirect(e)) thumbFailed[taxon] = true
+function onThumbError(e, key) {
+  if (!fallbackToDirect(e)) thumbFailed[key] = true
 }
-function loadThumb(taxon) {
-  if (!taxon || taxon in thumbUrl.value) return
-  thumbUrl.value = { ...thumbUrl.value, [taxon]: '' }
-  fieldPhotos(taxon)
-    .then((r) => { thumbUrl.value = { ...thumbUrl.value, [taxon]: r.photos[0]?.thumb || '' } })
+function loadThumb(taxon, pref = '') {
+  if (!taxon) return
+  const key = pref ? `${taxon}|${pref}` : taxon
+  if (key in thumbUrl.value) return
+  thumbUrl.value = { ...thumbUrl.value, [key]: '' }
+  fieldPhotos(taxon, pref ? { preferredSubspecies: pref } : undefined)
+    .then((r) => { thumbUrl.value = { ...thumbUrl.value, [key]: r.photos[0]?.thumb || '' } })
     .catch(() => {})
 }
 // Only rows actually on screen fetch (respects the iNaturalist token bucket).
@@ -180,9 +187,9 @@ let io = null
 function observeThumb(el) {
   if (!el || !props.thumbs) return
   if (!io) {
-    if (typeof IntersectionObserver !== 'function') { loadThumb(el.dataset.thumb); return }
+    if (typeof IntersectionObserver !== 'function') { loadThumb(el.dataset.thumb, el.dataset.thumbPref || ''); return }
     io = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) { loadThumb(e.target.dataset.thumb); io.unobserve(e.target) }
+      for (const e of entries) if (e.isIntersecting) { loadThumb(e.target.dataset.thumb, e.target.dataset.thumbPref || ''); io.unobserve(e.target) }
     }, { rootMargin: '80px' })
   }
   io.observe(el)
@@ -236,10 +243,10 @@ defineExpose({ rows })
         <span v-if="r.expandable" class="tt-chev" :class="{ open: r.open }" aria-hidden="true"
           @click.stop="toggle(r)">&#9656;</span>
         <span v-else class="tt-chev none" aria-hidden="true"></span>
-        <span v-if="thumbFor(r)" :ref="observeThumb" :data-thumb="thumbFor(r)" class="tt-thumb"
-          :class="{ empty: thumbFailed[thumbFor(r)] }" aria-hidden="true">
-          <img v-if="thumbUrl[thumbFor(r)] && !thumbFailed[thumbFor(r)]" :src="thumbUrl[thumbFor(r)]" alt="" loading="lazy"
-            referrerpolicy="no-referrer" @error="onThumbError($event, thumbFor(r))" />
+        <span v-if="thumbFor(r)" :ref="observeThumb" :data-thumb="thumbFor(r)" :data-thumb-pref="thumbPref(thumbFor(r))" class="tt-thumb"
+          :class="{ empty: thumbFailed[thumbKey(thumbFor(r))] }" aria-hidden="true">
+          <img v-if="thumbUrl[thumbKey(thumbFor(r))] && !thumbFailed[thumbKey(thumbFor(r))]" :src="thumbUrl[thumbKey(thumbFor(r))]" alt="" loading="lazy"
+            referrerpolicy="no-referrer" @error="onThumbError($event, thumbKey(thumbFor(r)))" />
         </span>
         <span v-else-if="thumbs && r.kind !== 'subspecies'" class="tt-thumb empty" aria-hidden="true"></span>
         <span class="tt-label">

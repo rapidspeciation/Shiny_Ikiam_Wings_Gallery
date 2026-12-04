@@ -11,6 +11,10 @@ export const LOW_CONFIDENCE = 0.5
 export const CALIBRATED_SPECIES_CUT = 0.7
 // Calibrated confidence boundary between "Moderate confidence" and "Low confidence" hints.
 export const MODERATE_CONFIDENCE = 0.6
+// Thresholds for naming a species' dominant predicted subspecies (matching ithomiini_database):
+// the top subspecies leaf must carry at least 0.5% absolute probability and >= 20% of its species' score.
+export const SSP_MIN = 0.005
+export const SSP_SHARE = 0.2
 
 // Rounded percentage; never "100%" (a rounded 100 reads as certainty), so ">99%".
 export function fmtPct(p) {
@@ -18,6 +22,61 @@ export function fmtPct(p) {
   if (p > 0 && p < 0.005) return '<1%'
   if (p >= 0.995) return '>99%'
   return `${Math.round(p * 100)}%`
+}
+
+// Subspecies epithet from a trinomial ("Heliconius erato lativitta" -> "lativitta"; "" otherwise).
+export function subspeciesEpithet(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean)
+  return parts.length >= 3 ? parts.slice(2).join(' ') : ''
+}
+
+// Abbreviated genus form ("Heliconius erato lativitta" -> "H. erato lativitta").
+export function shortTaxonName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean)
+  return parts.length >= 2 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : (parts[0] || '')
+}
+
+// Dominant predicted subspecies for a selected species ('' when none clears SSP_MIN and SSP_SHARE).
+export function preferredSubspeciesFor(pred, species) {
+  const sp = String(species || '').trim()
+  if (!pred || !sp || sp.split(/\s+/).length !== 2) return ''
+  const lc = sp.toLowerCase()
+  const row = (pred.species || []).find((r) => String(r[0] || '').toLowerCase() === lc)
+  let spProb = row ? row[1] : null
+  let subs = row ? (row[3] || []) : []
+  if (!row) {
+    const allRow = (pred.species_all || []).find((r) => String(r[0] || '').toLowerCase() === lc)
+    if (!allRow) return ''
+    spProb = allRow[1]
+    const prefix = `${lc} `
+    subs = (pred.subspecies_all || pred.subspecies || [])
+      .filter((r) => String(r[0] || '').toLowerCase().startsWith(prefix) && String(r[0] || '').trim().split(/\s+/).length >= 3)
+  }
+  if (typeof spProb !== 'number' || !(spProb > 0) || !subs.length) return ''
+  let best = null
+  for (const s of subs) {
+    if (s && typeof s[1] === 'number' && (!best || s[1] > best[1])) best = s
+  }
+  if (!best) return ''
+  return best[1] >= SSP_MIN && best[1] >= SSP_SHARE * spProb ? best[0] : ''
+}
+
+// Dominant predicted subspecies for the top predicted species, for the "Top match" card (null if none).
+export function topMatchSubspecies(pred) {
+  const top = pred?.species?.[0]
+  if (!top || typeof top[1] !== 'number' || !(top[1] > 0)) return null
+  const name = preferredSubspeciesFor(pred, top[0])
+  if (!name) return null
+  const subs = top[3] || []
+  const hit = subs.find((s) => s[0] === name) || (pred.subspecies_all || pred.subspecies || []).find((s) => s[0] === name)
+  if (!hit || typeof hit[1] !== 'number') return null
+  return {
+    name,
+    shortName: shortTaxonName(name),
+    epithet: subspeciesEpithet(name),
+    prob: hit[1],
+    share: hit[1] / top[1],
+  }
 }
 
 // Probability + off-region flag of a genus, species or subspecies in the ranked prediction.

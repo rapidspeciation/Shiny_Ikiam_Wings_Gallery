@@ -33,6 +33,48 @@ async function defaultNamesFor(name) {
 export const speciesOf = (t) => String(t || '').trim().split(/\s+/).slice(0, 2).join(' ')
 export const isSubspecies = (t) => String(t || '').trim().split(/\s+/).length >= 3
 
+function photoIdentityKeys(p) {
+  const keys = []
+  if (p?.id != null && p.id !== '') keys.push(`id:${p.id}`)
+  if (p?.url) keys.push(`url:${p.url}`)
+  if (p?.small) keys.push(`small:${p.small}`)
+  if (p?.link) keys.push(`link:${p.link}`)
+  return keys
+}
+
+// Combine subspecies-level photos first, then deduplicated species-level fallback/continuation photos.
+export function mergeSubspeciesPhotos(sspPhotos, spPhotos, { sspTaxon = '', maxSsp = PER_PAGE, maxSp = PER_PAGE } = {}) {
+  const out = []
+  const seen = new Set()
+  const add = (list, limit, mapEntry) => {
+    let added = 0
+    for (const p of list || []) {
+      if (added >= limit) break
+      const keys = photoIdentityKeys(p)
+      if (keys.some((k) => seen.has(k))) continue
+      for (const k of keys) seen.add(k)
+      out.push(mapEntry(p))
+      added += 1
+    }
+  }
+  add(sspPhotos, maxSsp, (p) => ({
+    ...p,
+    level: 'subspecies',
+    taxon: isSubspecies(p.taxon) ? p.taxon : (sspTaxon || p.taxon),
+  }))
+  add(spPhotos, maxSp, (p) => ({
+    ...p,
+    level: p.level || (isSubspecies(p.taxon) ? 'subspecies' : 'species'),
+  }))
+  return out
+}
+
+function validPreferredSubspecies(requested, preferredSubspecies) {
+  const pref = String(preferredSubspecies || '').trim()
+  if (!pref || isSubspecies(requested) || !isSubspecies(pref)) return ''
+  return speciesOf(pref).toLowerCase() === requested.toLowerCase() ? pref : ''
+}
+
 // iNat photo URLs end in /square.jpg; swap the size segment for other sizes.
 export function photoSize(url, size) {
   return String(url || '').replace(/\/(square|thumb|small|medium|large|original)\.(jpe?g|png|gif)/i, `/${size}.$2`)
@@ -194,37 +236,126 @@ export function createInatClient({
   }
 
   // Field photos for a taxon. Each level tries the requested name, then the other
-  // names of a renamed taxon (taxonNames.js); subspecies with no photos fall back
-  // to the species; a country filter with no photos falls back to all places.
-  // -> { photos, requested, shownTaxon, speciesFallback, placeFallback, place, resolvedAs }
-  async function fieldPhotos(taxon, { country = '', priority = false } = {}) {
+  // names of a renamed taxon (taxonNames.js); when a species carries a predicted
+  // `preferredSubspecies`, photos of that subspecies come first followed by
+  // deduplicated species-level photos; an explicit subspecies with no photos falls
+  // back to the species; a country filter with no photos falls back to all places.
+  // -> { photos, requested, shownTaxon, preferredSubspecies, speciesFallback, placeFallback, place, resolvedAs }
+  async function fieldPhotos(taxon, { country = '', priority = false, preferredSubspecies = '' } = {}) {
     const requested = String(taxon || '').trim()
-    const empty = { photos: [], requested, shownTaxon: requested, speciesFallback: false, placeFallback: false, place: '', resolvedAs: '' }
+    const empty = { photos: [], requested, shownTaxon: requested, preferredSubspecies: '', speciesFallback: false, placeFallback: false, place: '', resolvedAs: '' }
     if (!requested) return empty
-    const levels = isSubspecies(requested) ? [requested, speciesOf(requested)] : [requested]
-    const namesByLevel = []
-    for (const level of levels) {
+
+    const resolveNames = async (level) => {
       let names = [level]
       try { names = (await namesFor(level)) || [level] } catch { names = [level] }
       if (!names.includes(level)) names.unshift(level)
-      namesByLevel.push([level, names])
+      return names
     }
+    const indexLookup = async (names) => {
+      if (!index) return null
+      for (const name of names) {
+        let hit = null
+        try { hit = await index(name) } catch { hit = null }
+        if (hit?.photos?.length) return { name, photos: hit.photos }
+      }
+      return null
+    }
+    const liveLookup = async (names, pid) => {
+      for (const name of names) {
+        const r = await observations(name, pid, { priority })
+        if (r.photos.length) return { name, photos: r.photos, resolvedAs: r.resolvedAs }
+      }
+      return { name: '', photos: [], resolvedAs: '' }
+    }
+
+    const pref = validPreferredSubspecies(requested, preferredSubspecies)
+    if (pref) {
+      const [prefNames, spNames] = await Promise.all([resolveNames(pref), resolveNames(requested)])
+      // 1. the prebuilt index (no network wait beyond one small static file)
+      if (index) {
+        const [sspHit, spHit] = await Promise.all([indexLookup(prefNames), indexLookup(spNames)])
+        if (sspHit || spHit) {
+          const lc = country.toLowerCase()
+          const inCountry = (list) => (country ? list.filter((p) => String(p.country || '').toLowerCase() === lc) : list)
+          const sspHere = sspHit ? inCountry(sspHit.photos) : []
+          const spHere = spHit ? inCountry(spHit.photos) : []
+          const resolvedAs = spHit && spHit.name !== requested ? spHit.name : ''
+          if (country) {
+            if (sspHere.length) {
+              return {
+                photos: mergeSubspeciesPhotos(sspHere, spHere, { sspTaxon: pref }),
+                requested, shownTaxon: spHit?.name || requested, preferredSubspecies: pref, resolvedAs,
+                speciesFallback: false, placeFallback: false, place: country,
+              }
+            }
+            if (spHere.length) {
+              // Respect the user's chosen country when the predicted subspecies has no photos there.
+              return {
+                photos: mergeSubspeciesPhotos([], spHere),
+                requested, shownTaxon: spHit.name, preferredSubspecies: '', resolvedAs,
+                speciesFallback: false, placeFallback: false, place: country,
+              }
+            }
+            return {
+              photos: mergeSubspeciesPhotos(sspHit?.photos || [], spHit?.photos || [], { sspTaxon: pref }),
+              requested, shownTaxon: spHit?.name || sspHit?.name || requested, preferredSubspecies: sspHit ? pref : '', resolvedAs,
+              speciesFallback: false, placeFallback: true, place: '',
+            }
+          }
+          return {
+            photos: mergeSubspeciesPhotos(sspHit?.photos || [], spHit?.photos || [], { sspTaxon: pref }),
+            requested, shownTaxon: spHit?.name || sspHit?.name || requested, preferredSubspecies: sspHit ? pref : '', resolvedAs,
+            speciesFallback: false, placeFallback: false, place: '',
+          }
+        }
+      }
+      // 2. live iNaturalist search
+      let placeId = null
+      if (country) { try { placeId = await resolvePlace(country, { priority }) } catch { placeId = null } }
+      const tries = placeId ? [placeId, null] : [null]
+      for (const pid of tries) {
+        const ssp = await liveLookup(prefNames, pid)
+        if (ssp.photos.length >= PER_PAGE) {
+          return {
+            photos: mergeSubspeciesPhotos(ssp.photos, [], { sspTaxon: pref }),
+            requested, shownTaxon: requested, preferredSubspecies: pref, resolvedAs: '',
+            speciesFallback: false, placeFallback: !!placeId && !pid, place: pid ? country : '',
+          }
+        }
+        const sp = await liveLookup(spNames, pid)
+        if (ssp.photos.length || sp.photos.length) {
+          return {
+            photos: mergeSubspeciesPhotos(ssp.photos, sp.photos, { sspTaxon: pref }),
+            requested, shownTaxon: sp.name || requested, preferredSubspecies: ssp.photos.length ? pref : '',
+            resolvedAs: sp.resolvedAs || (sp.name && sp.name !== requested ? sp.name : ''),
+            speciesFallback: false, placeFallback: !!placeId && !pid, place: pid ? country : '',
+          }
+        }
+      }
+      return empty
+    }
+
+    const levels = isSubspecies(requested) ? [requested, speciesOf(requested)] : [requested]
+    const namesByLevel = []
+    for (const level of levels) namesByLevel.push([level, await resolveNames(level)])
+    const tagLevel = (list, level) => list.map((p) => (isSubspecies(level)
+      ? { ...p, level: 'subspecies', taxon: isSubspecies(p.taxon) ? p.taxon : level }
+      : { ...p, level: isSubspecies(p.taxon) ? 'subspecies' : 'species' }))
     // 1. the prebuilt index (no network wait beyond one small static file)
     if (index) {
       for (const [level, names] of namesByLevel) {
-        for (const name of names) {
-          let hit = null
-          try { hit = await index(name) } catch { hit = null }
-          if (!hit?.photos?.length) continue
-          const lc = country.toLowerCase()
-          const here = country ? hit.photos.filter((p) => String(p.country || '').toLowerCase() === lc) : []
-          return {
-            photos: (here.length ? here : hit.photos).slice(0, PER_PAGE), requested, shownTaxon: name,
-            resolvedAs: name !== level ? name : '',
-            speciesFallback: level !== requested,
-            placeFallback: !!country && !here.length,
-            place: here.length ? country : '',
-          }
+        const hit = await indexLookup(names)
+        if (!hit) continue
+        const lc = country.toLowerCase()
+        const here = country ? hit.photos.filter((p) => String(p.country || '').toLowerCase() === lc) : []
+        return {
+          photos: tagLevel((here.length ? here : hit.photos).slice(0, PER_PAGE), level),
+          requested, shownTaxon: hit.name, preferredSubspecies: '',
+          resolvedAs: hit.name !== level ? hit.name : '',
+          speciesFallback: level !== requested,
+          placeFallback: !!country && !here.length,
+          place: here.length ? country : '',
         }
       }
     }
@@ -238,7 +369,7 @@ export function createInatClient({
           const r = await observations(name, pid, { priority })
           if (r.photos.length) {
             return {
-              photos: r.photos, requested, shownTaxon: name,
+              photos: tagLevel(r.photos, level), requested, shownTaxon: name, preferredSubspecies: '',
               // found under another name of the taxon: say which
               resolvedAs: r.resolvedAs || (name !== level ? name : ''),
               speciesFallback: level !== requested,
