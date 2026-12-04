@@ -128,15 +128,17 @@ export function computeDisplayConfidence(betaCal, topSpecies, geMap) {
   }
 }
 
-// Backend /metadata, fetched once per session (null without a backend or on a
-// network error; a failed fetch is forgotten so the next call retries).
+// Backend /metadata, fetched once per session (null without a backend). A failed,
+// non-OK or slow (5 s) fetch is kept as null for the session, so it never delays
+// later photos or crops; resetMetadataCache() clears it.
 let metadataMemo = null
 export function getMetadata() {
   if (!API_BASE) return Promise.resolve(null)
   if (!metadataMemo) {
-    metadataMemo = fetch(`${API_BASE}/metadata`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`Backend ${res.status}`))))
-      .catch(() => { metadataMemo = null; return null })
+    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined
+    metadataMemo = fetch(`${API_BASE}/metadata`, { signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null)
   }
   return metadataMemo
 }
@@ -227,7 +229,6 @@ async function predictOneRaw(f, i = 0, { box = null, yolo = 'auto', jobId = null
         wing_box: r.wing_box || null, boxes: r.boxes || [], mock: !!json.mock,
         life_stage: json.mock ? null : normalizeLifeStage(r.life_stage),
         beta_calibration: betaCal || null,
-        display_confidence: r.display_confidence ?? json.display_confidence ?? null,
       }
     } catch (e) {
       lastErr = e

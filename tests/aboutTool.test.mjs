@@ -88,7 +88,11 @@ test('About names the three-backbone classifier, its calibration and guides, wit
   assert.equal(createHash('sha256').update(lic).digest('hex'), '25d122eb8f5b880fd23c736fb6ea8018ee45c12237e00b8a86d14c653904999e')
   const entry = about.split('<strong>4 December 2026:</strong>')[1].split('<strong>27 October 2026:</strong>')[0].replace(/\s+/g, ' ')
   for (const copy of ['three image backbones', 'BioCLIP 2.5-H, DINOv2-S and Meta DINOv3-S', 'calibrated confidence',
-    'Visual comparison guides', 'still describe the previous classifier']) assert.ok(entry.includes(copy), copy)
+    'Visual comparison guides', 'The AI Identifier accuracy tables above still describe the previous classifier']) assert.ok(entry.includes(copy), copy)
+  // the identifier tables say which classifier they measured; the calibration says what it was fitted on
+  for (const copy of ['<strong>AI Identifier accuracy (previous BioCLIP 2.5-H classifier)</strong>',
+    '<strong>AI Identifier accuracy on moths (previous BioCLIP 2.5-H classifier)</strong>',
+    'fitted on held-out butterfly field photos']) assert.ok(current.includes(copy), copy)
   assert.doesNotMatch(entry, /\d+(\.\d+)?%/, 'no new benchmark numbers')
   const text = about.replace(/href="[^"]*"/g, '')
   assert.doesNotMatch(text, /\u2014/)

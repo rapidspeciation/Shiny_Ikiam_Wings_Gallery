@@ -7,10 +7,13 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { parse } from '@vue/compiler-sfc'
+import { createServer } from 'vite'
+import { createSSRApp, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import {
   resolveConfirmarVisualCard, resolveRegionalRoute, confirmarContextForLoc, resolveAssetUrl, honestNoteForStatus,
   normSubspecies, ecuadorSideFromGps, ecuadorSideLeanFromGps, loadConfirmarManifest, resetConfirmarManifestCache,
-  CONFIRMAR_MANIFEST_PATH, SSP_MIN, SSP_SHARE,
+  isInContinentalEcuador, resolveConfirmarForSide, CONFIRMAR_MANIFEST_PATH, SSP_MIN, SSP_SHARE,
 } from '../src/utils/confirmarVisualRouter.js'
 
 const manifest = JSON.parse(readFileSync('public/confirmar/confirmar_visual_manifest.json', 'utf8'))
@@ -122,6 +125,29 @@ test('Ecuador regions, coordinates and other countries map to the guide context'
   assert.equal(ecuadorSideLeanFromGps(-0.99, -77.81), null)
 })
 
+test('GPS points count only inside continental Ecuador (exact outline, a small Pacific-coast margin)', () => {
+  const outside = { Mocoa: [1.15, -76.65], Pasto: [1.21, -77.28], Iquitos: [-3.75, -73.25], Galapagos: [-0.74, -90.31],
+    Tumbes: [-3.57, -80.45], Ipiales: [0.83, -77.64], Lima: [-12.05, -77.04] }
+  const inside = { Quito: [-0.18, -78.47], Tena: [-0.99, -77.81], Mindo: [-0.05, -78.78], Guayaquil: [-2.17, -79.92],
+    Tiputini: [-0.64, -76.15], Esmeraldas: [0.96, -79.65], Loja: [-4.0, -79.2], Zamora: [-4.07, -78.96],
+    'Puerto Lopez': [-1.55, -80.81], 'Salinas (beach, just off the simplified coast)': [-2.21, -80.97] }
+  for (const [name, [lat, lon]] of Object.entries(outside)) {
+    assert.equal(isInContinentalEcuador(lat, lon), false, name)
+    assert.deepEqual(confirmarContextForLoc({ mode: 'coords', lat, lon }), { hide: true, sideAndes: null, sideLean: null }, name)
+  }
+  for (const [name, [lat, lon]] of Object.entries(inside)) {
+    assert.equal(isInContinentalEcuador(lat, lon), true, name)
+    assert.equal(confirmarContextForLoc({ mode: 'coords', lat, lon }).hide, false, name)
+  }
+  assert.equal(isInContinentalEcuador(NaN, -78), false)
+  assert.equal(isInContinentalEcuador('x', -78), false)
+  // Mocoa (Colombia, east of the Andes) no longer gets an Ecuador east-side guide
+  const p01 = [P('Heliconius erato', 0.6), P('Heliconius melpomene', 0.3)]
+  assert.equal(confirmarContextForLoc({ mode: 'coords', lat: 1.15, lon: -76.65 }).hide, true)
+  const tena = confirmarContextForLoc({ mode: 'coords', lat: -0.99, lon: -77.81 })
+  assert.equal(resolve(p01, { sideAndes: tena.sideAndes }).cardId, 'p01_east_napo')
+})
+
 test('regions steer the routing: Costa shows the West plate, a west lean hides an east-only guide', () => {
   const p01 = [P('Heliconius erato', 0.6), P('Heliconius melpomene', 0.3)]
   const ctx = (loc) => confirmarContextForLoc(loc)
@@ -135,6 +161,33 @@ test('regions steer the routing: Costa shows the West plate, a west lean hides a
   assert.equal(resolve(p02, { sideAndes: lean.sideAndes, sideLean: lean.sideLean }).displayKind, 'hidden')
   assert.equal(resolve(p02).displayKind, 'card')
   assert.equal(resolve(p02, { sideAndes: 'West' }).displayKind, 'hidden')
+})
+
+test('one matched subspecies against an unknown other form asks for the region instead of asserting it', () => {
+  // erato with a form no route lists, melpomene malleti (East): not settled, so ask
+  const route = resolveRegionalRoute(manifest, { pairId: 'p01', subspeciesA: 'Heliconius erato venus',
+    subspeciesB: 'Heliconius melpomene malleti', locale: 'en', baseUrl: BASE })
+  assert.equal(route.cardId, 'p01_east_napo')
+  assert.equal(route.regionFallback, true)
+  assert.equal(route.canSwitchRegion, true)
+  assert.equal(route.guideSide, 'East')
+  // the person can switch region from it, and a known side still decides
+  const switched = resolveRegionalRoute(manifest, { pairId: 'p01', subspeciesA: 'Heliconius erato venus',
+    subspeciesB: 'Heliconius melpomene malleti', preferredCardId: 'p01_west', locale: 'en', baseUrl: BASE })
+  assert.equal(switched.cardId, 'p01_west')
+  assert.equal(switched.canSwitchRegion, true)
+  assert.equal(resolveRegionalRoute(manifest, { pairId: 'p01', subspeciesA: 'Heliconius erato venus',
+    subspeciesB: 'Heliconius melpomene malleti', sideAndes: 'East', locale: 'en' }).regionFallback, false)
+  // one matched subspecies with nothing given for the other keeps the confident region
+  const lativitta = resolveRegionalRoute(manifest, { pairId: 'p01', subspeciesA: 'Heliconius erato lativitta', locale: 'en' })
+  assert.equal(lativitta.cardId, 'p01_east_napo')
+  assert.equal(lativitta.regionFallback, false)
+  assert.equal(lativitta.canSwitchRegion, false)
+  // through the predictions as well
+  const preds = [P('Heliconius erato', 0.6, [P('Heliconius erato venus', 0.5)]), P('Heliconius melpomene', 0.3, [P('Heliconius melpomene malleti', 0.25)])]
+  const m = resolve(preds)
+  assert.equal(m.cardId, 'p01_east_napo')
+  assert.equal(m.regionFallback, true)
 })
 
 test('pairs photos cannot separate, or without a checked guide, give a short note', () => {
@@ -195,23 +248,96 @@ test('the manifest loads once under the base path and retries after a failure', 
   }
 })
 
-test('the AI Identifier shows the guide under the predictions on phones and in a wide area elsewhere', () => {
+// The AI Identifier's guide flow: the side chosen on the card, through the same router
+// call the tab makes (resolveConfirmarForSide with the place before the choice), rendered
+// by the real ConfirmarVisualCard.
+let vite, Card
+test.before(async () => {
+  vite = await createServer({ configFile: 'vite.config.js', server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
+  Card = (await vite.ssrLoadModule('/src/components/ConfirmarVisualCard.vue')).default
+})
+test.after(async () => { await vite?.close() })
+const renderCard = (match) => renderToString(createSSRApp({ render: () => h(Card, { match, userPhotoSrc: '' }) }))
+const guideFor = (preds, loc, chosenSide) => {
+  const ctx = confirmarContextForLoc(loc, chosenSide)
+  if (ctx.hide) return null
+  const unchosen = chosenSide ? confirmarContextForLoc(loc, null) : undefined
+  const m = resolveConfirmarForSide(manifest, { topPredictions: preds, sideAndes: ctx.sideAndes, sideLean: ctx.sideLean,
+    locale: 'en', baseUrl: BASE }, chosenSide, unchosen)
+  return m && m.displayKind !== 'hidden' ? m : null
+}
+
+test('choosing a side on the guide: the side with a guide shows it, the other keeps a way back', async () => {
+  // p02 (Mechanitis messenoides vs. Melinaea mothone) has a guide for East Ecuador only
+  const preds = [P('Mechanitis messenoides', 0.5), P('Melinaea mothone', 0.3)]
+  const start = guideFor(preds, null, null)
+  assert.equal(start.displayKind, 'card')
+  assert.equal(start.regionFallback, true)
+  assert.equal(start.guideSide, 'East')
+  let html = await renderCard(start)
+  assert.match(html, /This guide is for East Ecuador\. Where was the photo taken\?/)
+  assert.match(html, /data-testid="confirmar-side-West"/)
+  assert.match(html, /data-testid="confirmar-side-East"/)
+
+  // West: no guide there, but the card stays as one line with the switch, West pressed
+  const west = guideFor(preds, null, 'West')
+  assert.equal(west.displayKind, 'side_empty')
+  assert.equal(west.chosenSide, 'West')
+  assert.equal(west.alternateSide, 'East')
+  html = await renderCard(west)
+  assert.match(html, /data-testid="confirmar-side-empty"/)
+  assert.match(html, /No checked visual guide for West Ecuador\./)
+  assert.match(html, /<button[^>]*class="[^"]*\bon\b[^"]*"[^>]*aria-pressed="true"[^>]*data-testid="confirmar-side-West"/)
+  assert.match(html, /<button[^>]*aria-pressed="false"[^>]*data-testid="confirmar-side-East"/)
+  assert.doesNotMatch(html, /confirmar-card-image|\u2014/)
+
+  // East again: the guide is back, now for a known side
+  const east = guideFor(preds, null, 'East')
+  assert.equal(east.displayKind, 'card')
+  assert.equal(east.cardId, 'p02')
+  assert.equal(east.regionFallback, false)
+  html = await renderCard(east)
+  assert.match(html, /data-testid="confirmar-card-image"/)
+  assert.match(html, /Enlarge guide to read details/)
+  assert.doesNotMatch(html, /Where was the photo taken/)
+
+  // in Ecuador with no side known the same holds; a place that fixes the side never offers the switch
+  assert.equal(guideFor(preds, { mode: 'country', iso: 'EC' }, 'West').displayKind, 'side_empty')
+  assert.equal(guideFor(preds, { mode: 'region', region: 'Costa' }, 'West'), null)
+  assert.equal(guideFor(preds, { mode: 'region', region: 'Costa' }, null), null)
+  // outside Ecuador nothing shows, side or not
+  assert.equal(guideFor(preds, { mode: 'coords', lat: 1.15, lon: -76.65 }, 'East'), null)
+})
+
+test('a guide for both regions switches region with pills; a side always resolves to its own plate', async () => {
+  const preds = [P('Heliconius erato', 0.6), P('Heliconius melpomene', 0.3)]
+  const start = guideFor(preds, null, null)
+  const html = await renderCard(start)
+  assert.match(html, /data-testid="confirmar-region-switcher"/)
+  assert.match(html, /data-testid="confirmar-region-opt-p01_east_napo"/)
+  assert.equal(guideFor(preds, null, 'West').cardId, 'p01_west')
+  assert.equal(guideFor(preds, null, 'East').cardId, 'p01_east_napo')
+  // a pair with no guide at all on either side is not turned into a side switch
+  assert.equal(guideFor([P('Catonephele acontius', 0.6), P('Catonephele orites', 0.3)], null, 'West').displayKind, 'honest_note')
+  assert.equal(guideFor([P('Danaus plexippus', 0.9), P('Danaus gilippus', 0.05)], null, 'West'), null)
+})
+
+test('the AI Identifier wires the guide: phones under the predictions, a wide area elsewhere, tablets after the list', () => {
   const tab = parse(readFileSync('src/components/AIIdTab.vue', 'utf8')).descriptor
   const tpl = tab.template.content
   assert.equal((tpl.match(/<ConfirmarVisualCard /g) || []).length, 2)
   assert.match(tpl, /v-if="isMobile && activeConfirmarMatch" class="guide-inline"/)
   assert.match(tpl, /v-if="!isMobile && activeConfirmarMatch" ref="guideArea" class="area-guide"/)
-  assert.match(tab.scriptSetup.content, /confirmarContextForLoc\(r\.loc \? toRaw\(r\.loc\) : null, r\.confirmarSide\)/)
+  assert.match(tab.scriptSetup.content, /resolveConfirmarForSide\(manifest, \{/)
   assert.match(tab.scriptSetup.content, /\.slice\(0, 5\)/)
   assert.match(tab.scriptSetup.content, /r\.confirmarSide = null; r\.confirmarPreferredCard = null; r\.confirmarPreferredPair = null/)
   const css = tab.styles.map((s) => s.content).join('\n')
   assert.match(css, /grid-template-areas: "cands photo ref" "cands guide guide"/)
-  assert.match(css, /grid-template-areas: "photo ref" "guide guide" "cands cands"/)
+  assert.match(css, /grid-template-areas: "photo ref" "cands cands" "guide guide"/)
   assert.match(css, /max-width: 860px/)
   const card = parse(readFileSync('src/components/ConfirmarVisualCard.vue', 'utf8')).descriptor
   assert.doesNotMatch(card.template.content + card.scriptSetup.content, /—/)
   assert.match(card.scriptSetup.content, /usePhotoLightbox/)
-  assert.match(card.template.content, /Enlarge guide/)
   assert.match(card.styles[0].content, /@media \(pointer: coarse\)/)
   assert.match(card.styles[0].content, /prefers-reduced-motion/)
   assert.doesNotMatch(card.template.content, /class="[^"]*\b(rounded-lg|bg-surface|text-fg|px-3\.5|max-sm:)/)

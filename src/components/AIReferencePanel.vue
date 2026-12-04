@@ -180,7 +180,7 @@ const altFor = (p, i) => (tab.value === 'field'
     <header class="ref-head">
       <div class="ref-title">
         <em>{{ taxon || 'No taxon selected' }}</em>
-        <span v-if="prob != null" class="ref-pct">{{ fmtPct(prob) }}<span v-if="calibrated" class="ref-cal" title="Calibrated confidence">cal.</span></span>
+        <span v-if="prob != null" class="ref-pct">{{ fmtPct(prob) }}<span v-if="calibrated" class="ref-cal" title="Calibrated confidence" aria-label="calibrated">calibrated</span></span>
         <span v-if="formerly" class="ref-formerly">{{ formerly }}</span>
       </div>
       <div v-if="links.length" class="guides">

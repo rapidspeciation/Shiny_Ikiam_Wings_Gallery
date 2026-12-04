@@ -7,7 +7,9 @@
 //    than one; when the side of the Andes is not known and the guide is for one side
 //    only, a line at the top says so, with West / East to choose; or
 //  - a short note when the pair cannot be told apart in photos or has no checked guide
-//    for the region.
+//    for the region; or
+//  - one line when the side the person chose has no guide, with West / East still there
+//    so the other side brings the guide back.
 import { computed, ref, watch } from 'vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 
@@ -133,7 +135,7 @@ function enlarge() {
           :class="{ pending: !imgLoaded }" data-testid="confirmar-card-image"
           @load="imgLoaded = true" @error="imgError = true" />
       </span>
-      <span class="cv-zoom-row" aria-hidden="true">&#x2922; Enlarge guide</span>
+      <span class="cv-zoom-row" aria-hidden="true">&#x2922; Enlarge guide to read details</span>
     </button>
     <p v-else class="cv-error mb-0" role="status" data-testid="confirmar-img-error">Couldn't load the visual guide.</p>
 
@@ -147,6 +149,19 @@ function enlarge() {
         <i>{{ sideNotePair.b.species }}</i><template v-if="sideNotePair.b.form">{{ ' ' }}<i>{{ sideNotePair.b.form }}</i></template>:
         {{ sideNote.honestNote }}
       </p>
+    </div>
+  </section>
+
+  <!-- the side chosen has no guide: say so on one line and keep the switch -->
+  <section v-else-if="match.displayKind === 'side_empty'" class="cv-card cv-empty" aria-label="Visual guide"
+    data-testid="confirmar-side-empty" :data-pair-id="match.pairId">
+    <div class="cv-unknown">
+      <p class="cv-unknown-text mb-0" role="status">No checked visual guide for {{ SIDE_REGION[match.chosenSide] || 'this region' }}.</p>
+      <div class="cv-seg" role="group" aria-label="The photo's side of the Andes">
+        <button v-for="s in SIDES" :key="s" type="button" class="cv-seg-btn" :class="{ on: match.chosenSide === s }"
+          :aria-pressed="match.chosenSide === s" :data-testid="`confirmar-side-${s}`"
+          @click="emit('select-side', s)">{{ s }}</button>
+      </div>
     </div>
   </section>
 
@@ -176,6 +191,8 @@ function enlarge() {
 .cv-seg-btn + .cv-seg-btn { border-left: 1px solid var(--wg-control-border); }
 .cv-seg-btn:hover { background: var(--wg-chip-bg); color: var(--wg-chip-text); }
 .cv-seg-btn:active { background: var(--wg-chip-hover); }
+.cv-seg-btn.on { background: var(--wg-chip-bg); color: var(--wg-chip-text); box-shadow: inset 0 0 0 1px var(--wg-guide-accent); }
+.cv-empty .cv-unknown { border-bottom: 0; }
 
 /* head: badges, pair, switchers */
 .cv-head { padding: .65rem .85rem .7rem; border-bottom: 1px solid var(--wg-line); }
@@ -225,7 +242,9 @@ function enlarge() {
 
 /* phones: the plate edge to edge, one taxon per line, the zoom action under the plate */
 @media (max-width: 767.98px) {
-  .cv-zoom-btn { display: none; }
+  .cv-card { border-left-width: 0; border-right-width: 0; border-radius: 0; box-shadow: none; }
+  /* beats the global touch rule that makes every .btn inline-flex */
+  .cv-badges .cv-zoom-btn.btn { display: none; }
   .cv-taxon { display: block; }
   .cv-plate-btn { padding: 0; }
   .cv-plate { border-radius: 0; border-width: 0 0 1px; }

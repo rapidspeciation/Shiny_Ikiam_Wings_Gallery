@@ -232,10 +232,21 @@ export function resolveRegionalRoute(manifest, input) {
 
     const matched = matchesA.length > 0 ? matchesA : matchesB
     if (matched.length > 0) {
+      // Only one of the two given subspecies matched (the other matched no route), so the
+      // region is not settled: without a side, ask where the photo was taken and let the
+      // person switch region rather than assert the matched route's region.
+      const partial = matchesA.length > 0 ? sspB.length > 0 : sspA.length > 0
+      if (!side && partial) {
+        const chosen = input.preferredCardId
+          ? pair.routes.find((r) => r.status === 'active' && r.card_id === input.preferredCardId && !routeRejectsSubspecies(r))
+          : null
+        if (chosen) return buildActiveResolution(pair, chosen, locale, false, true, input.baseUrl)
+      }
       const route = (side ? matched.find((r) => r.side_andes.includes(side)) : null) ?? matched[0]
       if (side && !route.side_andes.includes(side)) return buildNullResolution(pair, 'conflicting_side_and_subspecies', locale, route)
       if (route.status !== 'active') return buildNullResolution(pair, mapNonActiveStatus(route.status), locale, route)
-      return buildActiveResolution(pair, route, locale, false, false, input.baseUrl)
+      const ask = !side && partial
+      return buildActiveResolution(pair, route, locale, ask, ask, input.baseUrl)
     }
 
     // Neither subspecies matched: fail closed without a side, or when a strict subspecies
@@ -301,8 +312,72 @@ export function ecuadorSideLeanFromGps(lat, lon) {
   return null
 }
 
-// Continental Ecuador and its border strip; points outside get no guides.
-const inEcuadorBox = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && !(lat > 2.5 || lat < -6.0 || lon < -82.0 || lon > -74.0)
+// Continental Ecuador as the ithomiini_database identifier draws it (countries.json,
+// EC rings east of 82 degrees W: the mainland, Puna island and an islet off San Lorenzo),
+// flat [lon, lat, lon, lat, ...] lists in thousandths of a degree.
+const EC_SCALE = 1000
+const EC_CONTINENTAL_RINGS = [
+  [
+    -75284,-107,-75340,-142,-75476,-157,-75626,-123,-75632,-158,-75491,-248,-75425,-409,-75263,-555,-75259,-590,-75284,-707,-75250,-952,-75272,-967,-75348,-967,-75408,-924,-75571,-1531,-76090,-2133,
+    -76679,-2563,-77861,-2982,-77938,-3047,-78183,-3350,-78195,-3380,-78161,-3432,-78158,-3465,-78226,-3489,-78284,-3399,-78345,-3397,-78398,-3595,-78400,-3674,-78421,-3706,-78420,-3777,-78471,-3843,-78509,-3952,
+    -78550,-3987,-78603,-4157,-78679,-4326,-78685,-4384,-78653,-4458,-78686,-4562,-78862,-4665,-78908,-4714,-78926,-4771,-78919,-4858,-78975,-4873,-79033,-4969,-79076,-4991,-79187,-4958,-79268,-4958,-79331,-4928,
+    -79456,-4766,-79502,-4671,-79516,-4539,-79639,-4455,-79797,-4476,-80140,-4296,-80197,-4311,-80293,-4417,-80383,-4464,-80424,-4461,-80479,-4430,-80488,-4394,-80353,-4208,-80454,-4205,-80488,-4166,-80510,-4070,
+    -80490,-4010,-80437,-3979,-80303,-4005,-80267,-3949,-80194,-3906,-80179,-3878,-80229,-3739,-80221,-3613,-80244,-3577,-80274,-3425,-80325,-3388,-80160,-3324,-80027,-3228,-79963,-3158,-79922,-3090,-79823,-2777,
+    -79730,-2579,-79746,-2485,-79822,-2357,-79842,-2067,-79893,-2146,-79880,-2424,-79926,-2549,-79989,-2579,-80030,-2557,-80007,-2354,-80053,-2391,-80127,-2528,-80249,-2631,-80285,-2707,-80450,-2626,-80685,-2397,
+    -80839,-2349,-80932,-2269,-80963,-2189,-80770,-2077,-80761,-1935,-80763,-1823,-80835,-1632,-80801,-1383,-80820,-1286,-80902,-1079,-80841,-975,-80624,-899,-80554,-848,-80505,-684,-80455,-585,-80358,-625,
+    -80282,-621,-80385,-584,-80468,-436,-80482,-368,-80321,-166,-80237,-113,-80133,-6,-80046,155,-80025,410,-80088,785,-80036,835,-79904,860,-79796,922,-79741,980,-79613,971,-79465,1060,
+    -79229,1105,-78900,1206,-78827,1296,-78860,1455,-78737,1359,-78682,1283,-78512,1199,-78312,1046,-78181,969,-78037,899,-77830,825,-77703,838,-77649,724,-77601,690,-77468,637,-77423,425,
+    -77396,394,-77293,360,-77114,355,-77002,296,-76829,248,-76768,242,-76739,251,-76729,272,-76603,241,-76495,235,-76427,261,-76413,379,-76388,405,-76311,448,-76271,439,-76068,346,
+    -75880,151,-75777,89,-75617,63,-75464,-38,-75284,-107,
+  ],
+  [
+    -80132,-2973,-80151,-3012,-80273,-2996,-80250,-2812,-80224,-2753,-80081,-2669,-79997,-2674,-79909,-2726,-80013,-2820,-80093,-2846,-80132,-2973,
+  ],
+  [
+    -78909,1253,-78966,1245,-78992,1293,-78900,1360,-78909,1253,
+  ],
+]
+// A simplified coastline cuts off beaches: up to COAST_TOL_DEG past a Pacific-coast edge
+// still counts. Coast edges run from the Zarumilla mouth (Peru border) to the Mataje
+// mouth (Colombia border), plus the islands; land borders get no tolerance.
+const COAST_TOL_DEG = 0.05
+const isCoastPoint = (x, y) => x < -78800 && y >= -3388
+
+// Even-odd ray casting (photoCountry.ts inside()).
+function insideRing(ring, x, y) {
+  let odd = false
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+    const xi = ring[i], yi = ring[i + 1], xj = ring[j], yj = ring[j + 1]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) odd = !odd
+  }
+  return odd
+}
+
+function segmentDistance(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay
+  const len2 = dx * dx + dy * dy
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy)
+}
+
+// True inside continental Ecuador (or just off its Pacific coast); false for the
+// Galapagos, Colombia, Peru and anywhere else.
+export function isInContinentalEcuador(lat, lon) {
+  lat = Number(lat); lon = Number(lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false
+  const x = lon * EC_SCALE, y = lat * EC_SCALE
+  let odd = false
+  for (const ring of EC_CONTINENTAL_RINGS) if (insideRing(ring, x, y)) odd = !odd
+  if (odd) return true
+  const tol = COAST_TOL_DEG * EC_SCALE
+  for (const ring of EC_CONTINENTAL_RINGS) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      if (!isCoastPoint(ring[j], ring[j + 1]) || !isCoastPoint(ring[i], ring[i + 1])) continue
+      if (segmentDistance(x, y, ring[j], ring[j + 1], ring[i], ring[i + 1]) <= tol) return true
+    }
+  }
+  return false
+}
 
 // The gallery's per-photo location (r.loc) as the router's context:
 //   null (Any) | { mode: 'country', iso } | { mode: 'region', region } | { mode: 'coords', lat, lon }
@@ -323,7 +398,7 @@ export function confirmarContextForLoc(loc, manualSide = null) {
   }
   if (loc.mode === 'coords') {
     const lat = Number(loc.lat), lon = Number(loc.lon)
-    if (!inEcuadorBox(lat, lon)) return hidden
+    if (!isInContinentalEcuador(lat, lon)) return hidden
     return {
       hide: false,
       sideAndes: ecuadorSideFromGps(lat, lon) || manual || null,
@@ -571,6 +646,20 @@ export function resolveConfirmarVisualCard(manifest, input) {
 
   const first = resolved[0]
   return first ? finish(first.resolution, first.source) : null
+}
+
+// The side the person chose on the card has no guide: rather than hide the card (and the
+// West / East switch with it), a "side_empty" match when the same predictions have a guide
+// without that side, so choosing the other side brings it back.
+// unchosen: { sideAndes, sideLean } of the place before the person chose a side.
+export function resolveConfirmarForSide(manifest, input, chosenSide, unchosen = { sideAndes: null, sideLean: null }) {
+  const m = resolveConfirmarVisualCard(manifest, input)
+  const side = normalizeSide(chosenSide)
+  if (m && m.displayKind !== 'hidden') return m
+  if (!side || normalizeSide(input.sideAndes) !== side || normalizeSide(unchosen.sideAndes)) return m
+  const fallback = resolveConfirmarVisualCard(manifest, { ...input, sideAndes: null, sideLean: unchosen.sideLean ?? null, preferredCardId: null })
+  if (!fallback || fallback.displayKind !== 'card' || !fallback.guideSide || fallback.guideSide === side) return m
+  return { ...(m || fallback), displayKind: 'side_empty', chosenSide: side, alternateSide: fallback.guideSide }
 }
 
 export const CONFIRMAR_MANIFEST_PATH = 'confirmar/confirmar_visual_manifest.json'

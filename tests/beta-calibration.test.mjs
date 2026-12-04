@@ -1,12 +1,13 @@
 // Smooth Beta display calibration of the AI Identifier: the formula and its sealed
 // golden values, parameter parsing, the recalculation after the location prior
 // (raw shares and order unchanged), the legacy fallback, the /metadata fallback in
-// predictOne, and the calibrated low-confidence banner text.
+// predictOne, and the calibrated low-confidence cut (0.70 raw, about 86% calibrated) and banner text.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'vite'
-import { lowConfidenceMessage } from '../src/utils/aiCandidates.js'
+import { lowConfidenceMessage, LOW_CONFIDENCE, CALIBRATED_SPECIES_CUT } from '../src/utils/aiCandidates.js'
 
 // the sealed calibration of the served head (species and genus)
 const CAL = {
@@ -129,11 +130,12 @@ test('predictOne carries the calibration from the response or from /metadata', a
   const server = await createServer({ configFile: 'vite.config.js', server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' })
   const calls = []
   let respond = {}
-  globalThis.fetch = async (url) => {
+  const metaOpts = []
+  globalThis.fetch = async (url, opts) => {
     const u = String(url)
     calls.push(u)
     if (u.endsWith('/predict_raw')) return new Response(JSON.stringify(respond), { status: 200 })
-    if (u.endsWith('/metadata')) return new Response(JSON.stringify({ beta_calibration: CAL }), { status: 200 })
+    if (u.endsWith('/metadata')) { metaOpts.push(opts); return new Response(JSON.stringify({ beta_calibration: CAL }), { status: 200 }) }
     return new Response('', { status: 404 })
   }
   try {
@@ -144,16 +146,19 @@ test('predictOne carries the calibration from the response or from /metadata', a
     respond = { mock: false, results: [{ leaves, beta_calibration: CAL, display_confidence: { species: 0.9, genus: 0.95 } }] }
     let raw = await mod.predictOne({ name: 'a.jpg', blob: new Blob(['x']) })
     assert.deepEqual(raw.beta_calibration.species, CAL.species_slot1_frozen)
-    assert.deepEqual(raw.display_confidence, { species: 0.9, genus: 0.95 })
+    // the response's own display_confidence is not passed on: rankLeaves recomputes it after the prior
+    assert.ok(!('display_confidence' in raw))
     assert.equal(calls.filter((u) => u.endsWith('/metadata')).length, 0)
     // from /metadata, fetched once per session
     respond = { mock: false, results: [{ leaves }] }
     raw = await mod.predictOne({ name: 'b.jpg', blob: new Blob(['x']) })
     assert.deepEqual(raw.beta_calibration.genus, CAL.genus_slot1_frozen)
-    assert.equal(raw.display_confidence, null)
+    assert.ok(!('display_confidence' in raw))
     await mod.predictOne({ name: 'c.jpg', blob: new Blob(['x']) })
     assert.equal(calls.filter((u) => u.endsWith('/metadata')).length, 1)
-    // an older Space without a calibration: null, and a failed /metadata is retried later
+    // the /metadata request gives up after 5 s
+    assert.ok(metaOpts[0]?.signal instanceof AbortSignal, 'a timeout signal')
+    // an older Space without a calibration: null, and a failed /metadata stays null for the session
     mod.resetMetadataCache()
     globalThis.fetch = async (url) => {
       const u = String(url)
@@ -167,7 +172,23 @@ test('predictOne carries the calibration from the response or from /metadata', a
     assert.equal(await mod.getMetadata(), null)
     const before = calls.filter((u) => u.endsWith('/metadata')).length
     await mod.getMetadata()
-    assert.equal(calls.filter((u) => u.endsWith('/metadata')).length, before + 1, 'retried after a failure')
+    await mod.predictOne({ name: 'e.jpg', blob: new Blob(['x']) })
+    assert.equal(calls.filter((u) => u.endsWith('/metadata')).length, before, 'a failed /metadata is not fetched again')
+    // a non-OK /metadata is kept as null too; resetMetadataCache() allows a new try
+    mod.resetMetadataCache()
+    let metaStatus = 503
+    globalThis.fetch = async (url) => {
+      const u = String(url)
+      calls.push(u)
+      if (u.endsWith('/predict_raw')) return new Response(JSON.stringify(respond), { status: 200 })
+      if (u.endsWith('/metadata')) return metaStatus === 200 ? new Response(JSON.stringify({ beta_calibration: CAL }), { status: 200 }) : new Response('', { status: metaStatus })
+      return new Response('', { status: 404 })
+    }
+    assert.equal(await mod.getMetadata(), null)
+    metaStatus = 200
+    assert.equal(await mod.getMetadata(), null, 'still null for the session')
+    mod.resetMetadataCache()
+    assert.deepEqual((await mod.getMetadata()).beta_calibration, CAL)
   } finally {
     globalThis.fetch = realFetch
     delete process.env.VITE_AIID_API
@@ -180,6 +201,42 @@ test('legacy and demo results keep the old banner; calibrated ones name the cali
   assert.equal(lowConfidenceMessage(at(0.16, null)), 'Uncertain: the top guess is only 16%. Compare the candidates below.')
   assert.equal(lowConfidenceMessage(at(0.16, undefined)), 'Uncertain: the top guess is only 16%. Compare the candidates below.')
   assert.equal(lowConfidenceMessage(at(0.16, { species: 0.3778, genus: 0.6 })), 'Uncertain: 38% calibrated confidence. Compare the candidates below.')
-  assert.equal(lowConfidenceMessage(at(0.5, { species: 0.73, genus: 0.9 })), '')
+  // calibrated: the cut is 0.70 raw, so raw 0.50 (73% calibrated) is still uncertain
+  assert.equal(lowConfidenceMessage(at(0.5, { species: 0.73, genus: 0.9 })), 'Uncertain: 73% calibrated confidence. Compare the candidates below.')
+  assert.equal(lowConfidenceMessage(at(0.7, { species: 0.8592, genus: 0.9 })), '')
+  // legacy: the old 0.50 cut and wording
+  assert.equal(lowConfidenceMessage(at(0.56, null)), '')
   assert.doesNotMatch(lowConfidenceMessage(at(0.16, { species: 0.3778, genus: 0.6 })), /—/)
+})
+
+test('the calibrated cut is 0.70 raw (about 86% calibrated): raw 0.56 is uncertain, raw 0.72 is not', () => {
+  assert.equal(LOW_CONFIDENCE, 0.5)
+  assert.equal(CALIBRATED_SPECIES_CUT, 0.7)
+  const cal = predict.parseBetaDisplayCal(CAL)
+  close(predict.evalBetaDisplay(CALIBRATED_SPECIES_CUT, cal.species), 0.859214)
+  const at = (p) => ({ species: [['Mechanitis messenoides', p, 0, []]], display_confidence: { species: predict.evalBetaDisplay(p, cal.species), genus: 0.95 } })
+  // raw 0.56 -> 78% calibrated: uncertain (the old 0.50 cut would have missed it)
+  assert.equal(Math.round(predict.evalBetaDisplay(0.56, cal.species) * 100), 78)
+  assert.equal(lowConfidenceMessage(at(0.56)), 'Uncertain: 78% calibrated confidence. Compare the candidates below.')
+  // raw 0.72 -> 87% calibrated: not uncertain
+  assert.equal(Math.round(predict.evalBetaDisplay(0.72, cal.species) * 100), 87)
+  assert.equal(lowConfidenceMessage(at(0.72)), '')
+  // the Top match card uses the same cut, with a moderate or low hint and no em dash
+  const src = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  assert.match(src, /uncertain: typeof top\[1\] === 'number' && top\[1\] < CALIBRATED_SPECIES_CUT/)
+  assert.match(src, /topMatch\.speciesPct >= 0\.6 \? 'Moderate confidence: compare the candidates below\.' : 'Low confidence: compare the candidates below\.'/)
+  assert.doesNotMatch(src.split('<template>')[1].split('About this tool')[0], /\u2014/)
+})
+
+test('every crop keeps its calibration with its leaves, and the guide follows the ranked location', () => {
+  const src = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  assert.match(src, /r\.predCache\[key\] = \{ version: PREDICTION_CACHE_VERSION, leaves, betaCal: betaCal \?\? null \}/)
+  // cache hits and fresh predictions set r.betaCal (null included) right before applyLeaves
+  assert.equal((src.match(/r\.betaCal = cached\.betaCal; applyLeaves\(r, cached\.leaves\)/g) || []).length, 3)
+  assert.equal((src.match(/r\.betaCal = betaCal\n\s+applyLeaves\(r, raw\.leaves\)/g) || []).length, 4)
+  assert.doesNotMatch(src, /applyLeaves\(r, cached\)/)
+  assert.match(src, /function applyRank\(r, prior, country = '', appliedLoc = null\) \{[\s\S]*?r\.rankedLoc = appliedLoc/)
+  assert.match(src, /if \(!r\.pred\) applyRank\(r, null\) /)
+  assert.match(src, /applyRank\(r, prior, '', loc\)/)
+  assert.match(src, /const loc = r\.rankedLoc \? toRaw\(r\.rankedLoc\) : null/)
 })

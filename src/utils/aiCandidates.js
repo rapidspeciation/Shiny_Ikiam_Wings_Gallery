@@ -2,8 +2,13 @@
 // output (so they already reflect the current geographic re-rank). The tree
 // itself lives in taxonTree.js. Unit tested in tests/ai-candidates.test.mjs.
 
-// Below this top-species probability the results show the "Uncertain" banner.
+// Below this top-species probability the results show the "Uncertain" banner
+// (uncalibrated and demo predictions).
 export const LOW_CONFIDENCE = 0.5
+// With a calibrated head: below this raw top-species probability the call is
+// uncertain. The ithomiini_database identifier uses the same cut (0.70), which the
+// smooth Beta calibration maps to about 86% calibrated confidence.
+export const CALIBRATED_SPECIES_CUT = 0.7
 
 // Rounded percentage; never "100%" (a rounded 100 reads as certainty), so ">99%".
 export function fmtPct(p) {
@@ -32,10 +37,12 @@ export function taxonInfo(pred, taxon) {
 // number, so it never contradicts the "Top match" card.
 export function lowConfidenceMessage(pred, hasLocation = false) {
   const top = pred?.species?.[0]
-  if (!top || typeof top[1] !== 'number' || !(top[1] < LOW_CONFIDENCE)) return ''
+  if (!top || typeof top[1] !== 'number') return ''
   const cal = pred?.display_confidence?.species
   if (typeof cal === 'number' && Number.isFinite(cal)) {
+    if (!(top[1] < CALIBRATED_SPECIES_CUT)) return ''
     return `Uncertain: ${fmtPct(cal)} calibrated confidence. Compare the candidates below.`
   }
+  if (!(top[1] < LOW_CONFIDENCE)) return ''
   return `Uncertain: the top guess is only ${fmtPct(top[1])}. Compare the candidates below.`
 }

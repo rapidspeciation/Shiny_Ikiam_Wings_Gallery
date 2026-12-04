@@ -26,10 +26,10 @@ import AIReferencePanel from './AIReferencePanel.vue'
 import AIPhotoView from './AIPhotoView.vue'
 import InferenceProgress from './InferenceProgress.vue'
 import ConfirmarVisualCard from './ConfirmarVisualCard.vue'
-import { taxonInfo, fmtPct, lowConfidenceMessage, LOW_CONFIDENCE } from '../utils/aiCandidates.js'
+import { taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT } from '../utils/aiCandidates.js'
 import { lifeStageNote } from '../utils/lifeStage.js'
 import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
-import { loadConfirmarManifest, resolveConfirmarVisualCard, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
+import { loadConfirmarManifest, resolveConfirmarForSide, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
 import { predictStream, predictOne, rankLeaves, getStatus, makeJobId, wakeBackend, HAS_BACKEND, PREDICTION_CACHE_VERSION } from '../utils/aiPredict.js'
 import { suggestLocations, speciesProbs, countryList, countryName, checklistCountry } from '../utils/geoPrior.js'
 import { getGeoPrior, getCountryPresence, resolvePrior, cachedPrior, suggestEcRegion } from '../utils/geoSpatial.js'
@@ -330,8 +330,11 @@ const progress = computed(() => {
 
 // Species / genera the table lists before "+ all species" (the *_all lists keep the rest).
 const TOP_SPECIES = 10
-function applyRank(r, prior, country = '') {
+// appliedLoc: the location this ranking uses (null for the unweighted one), so the
+// visual guide follows the ranking on screen, not a location still loading.
+function applyRank(r, prior, country = '', appliedLoc = null) {
   r.pred = rankLeaves(r.leaves, checklist.value, { prior, country, topK: TOP_SPECIES, betaCal: r.betaCal })
+  r.rankedLoc = appliedLoc
   // keep a user-picked taxon while the model still knows it, else follow the top species
   r.selected = keepSelection(r.pred, r.selected, r.userPicked)
 }
@@ -342,18 +345,18 @@ function rerank(r) {
   const seq = (r.rankSeq = (r.rankSeq || 0) + 1)
   const loc = r.loc ? toRaw(r.loc) : null
   const hit = loc ? cachedPrior(loc) : null
-  if (!loc || hit) { r.priorStatus = ''; applyRank(r, hit); return }
+  if (!loc || hit) { r.priorStatus = ''; applyRank(r, hit, '', loc); return }
   if (!r.pred) applyRank(r, null)            // show the unweighted ranking while the data loads
   r.priorStatus = 'loading'
   resolvePrior(loc).then((prior) => {
     if (seq !== r.rankSeq) return
     r.priorStatus = ''
-    applyRank(r, prior)
+    applyRank(r, prior, '', loc)
   }).catch(() => {
     if (seq !== r.rankSeq) return
     const fallback = loc.mode === 'country' ? checklistCountry(loc.iso) : loc.mode === 'region' ? checklistCountry('EC') : ''
     r.priorStatus = fallback ? 'Location data did not load; using the country checklist.' : 'Location data did not load; no location applied.'
-    applyRank(r, null, fallback)
+    applyRank(r, null, fallback, loc)
   })
 }
 // Location suggestions: top 3 countries from the country presence table, plus the
@@ -377,12 +380,13 @@ function applyLeaves(r, leaves) {
   rerank(r)
 }
 
+// Each crop keeps its own leaves and the calibration that came with them.
 function cachedLeaves(r, key) {
   const cached = r.predCache[key]
-  return cached?.version === PREDICTION_CACHE_VERSION ? cached.leaves : null
+  return cached?.version === PREDICTION_CACHE_VERSION ? { leaves: cached.leaves, betaCal: cached.betaCal ?? null } : null
 }
-function cacheLeaves(r, key, leaves) {
-  r.predCache[key] = { version: PREDICTION_CACHE_VERSION, leaves }
+function cacheLeaves(r, key, leaves, betaCal = null) {
+  r.predCache[key] = { version: PREDICTION_CACHE_VERSION, leaves, betaCal: betaCal ?? null }
 }
 
 const byId = (id) => results.value.find((r) => r.id === id)
@@ -412,7 +416,7 @@ async function run() {
       loading: true, error: null, mock: false, leaves: null,
       boxes: [], unionBox: null, usedIndex: -1, predCache: {}, maskLoading: false, lifeStage: null,
       exifGps: it.gps || null, loc: exifLoc(it.gps),   // EXIF GPS applies at once; otherwise Any
-      priorStatus: '', rankSeq: 0,
+      priorStatus: '', rankSeq: 0, rankedLoc: null,
       suggest: [], pred: null, selected: '', userPicked: false, betaCal: null,
       confirmarSide: null, confirmarPreferredCard: null, confirmarPreferredPair: null,
     }
@@ -431,11 +435,12 @@ async function run() {
         r.unionBox = raw.wing_box || null          // union of all masks (the default crop)
         r.usedIndex = r.boxes.length ? -2 : -1     // -2 = all wings (union), -1 = full image, >=0 = one mask
         r.predCache = {}
-        cacheLeaves(r, r.boxes.length ? 'all' : 'full', raw.leaves)
+        const betaCal = raw.beta_calibration || null   // the head's confidence calibration (null: none)
+        cacheLeaves(r, r.boxes.length ? 'all' : 'full', raw.leaves, betaCal)
         r.lifeStage = raw.life_stage || null      // from the photo's default crop; mask switches keep it
-        r.betaCal = raw.beta_calibration || null  // the head's confidence calibration (null: none)
         r.mock = raw.mock; r.loading = false
         ensureConfirmar()
+        r.betaCal = betaCal
         applyLeaves(r, raw.leaves)
       },
       onError: (e, i, file) => {
@@ -455,12 +460,14 @@ async function run() {
 async function selectMask(r, i) {
   if (i === r.usedIndex || !r.boxes[i] || r.maskLoading) return
   const cached = cachedLeaves(r, i)
-  if (cached) { r.usedIndex = i; applyLeaves(r, cached); return }
+  if (cached) { r.usedIndex = i; r.betaCal = cached.betaCal; applyLeaves(r, cached.leaves); return }
   r.maskLoading = true
   try {
     const raw = await predictOne(r.file, 0, { box: r.boxes[i].box })
-    cacheLeaves(r, i, raw.leaves)
+    const betaCal = raw.beta_calibration || null
+    cacheLeaves(r, i, raw.leaves, betaCal)
     r.usedIndex = i
+    r.betaCal = betaCal
     applyLeaves(r, raw.leaves)
   } catch (e) {
     errorMsg.value = e.message || 'Mask prediction failed.'
@@ -471,12 +478,14 @@ async function selectMask(r, i) {
 async function useFull(r) {
   if (r.usedIndex === -1 || r.maskLoading) return
   const cached = cachedLeaves(r, 'full')
-  if (cached) { r.usedIndex = -1; applyLeaves(r, cached); return }
+  if (cached) { r.usedIndex = -1; r.betaCal = cached.betaCal; applyLeaves(r, cached.leaves); return }
   r.maskLoading = true
   try {
     const raw = await predictOne(r.file, 0, { yolo: 'off' })
-    cacheLeaves(r, 'full', raw.leaves)
+    const betaCal = raw.beta_calibration || null
+    cacheLeaves(r, 'full', raw.leaves, betaCal)
     r.usedIndex = -1
+    r.betaCal = betaCal
     applyLeaves(r, raw.leaves)
   } catch (e) {
     errorMsg.value = e.message || 'Full-image prediction failed.'
@@ -488,12 +497,14 @@ async function useFull(r) {
 async function useAll(r) {
   if (r.usedIndex === -2 || r.maskLoading || !r.unionBox) return
   const cached = cachedLeaves(r, 'all')
-  if (cached) { r.usedIndex = -2; applyLeaves(r, cached); return }
+  if (cached) { r.usedIndex = -2; r.betaCal = cached.betaCal; applyLeaves(r, cached.leaves); return }
   r.maskLoading = true
   try {
     const raw = await predictOne(r.file, 0, { box: r.unionBox })
-    cacheLeaves(r, 'all', raw.leaves)
+    const betaCal = raw.beta_calibration || null
+    cacheLeaves(r, 'all', raw.leaves, betaCal)
     r.usedIndex = -2
+    r.betaCal = betaCal
     applyLeaves(r, raw.leaves)
   } catch (e) {
     errorMsg.value = e.message || 'Prediction failed.'
@@ -540,7 +551,7 @@ const topMatch = computed(() => {
   return {
     species: top[0], speciesPct: dc.species,
     genus: dc.genusName || top[0].split(/\s+/)[0], genusPct: dc.genus,
-    uncertain: typeof top[1] === 'number' && top[1] < LOW_CONFIDENCE,
+    uncertain: typeof top[1] === 'number' && top[1] < CALIBRATED_SPECIES_CUT,
   }
 })
 // The Top match card says an uncertain call itself, so the banner is not shown beside it.
@@ -570,7 +581,9 @@ const activeConfirmarMatch = computed(() => {
   const r = active.value
   const manifest = confirmarManifest.value
   if (!manifest || !r?.pred || r.loading || r.error) return null
-  const ctx = confirmarContextForLoc(r.loc ? toRaw(r.loc) : null, r.confirmarSide)
+  // the location of the ranking on screen (r.rankedLoc), never one still loading
+  const loc = r.rankedLoc ? toRaw(r.rankedLoc) : null
+  const ctx = confirmarContextForLoc(loc, r.confirmarSide)
   if (ctx.hide) return null
   const topPredictions = (r.pred.species || []).slice(0, 5).map(([name, p, , subs]) => ({
     name, p, subspecies: (subs || []).map(([n, sp]) => ({ name: n, p: sp })),
@@ -578,10 +591,12 @@ const activeConfirmarMatch = computed(() => {
   if (!topPredictions.length) return null
   const sel = r.selected && rankOf(r.selected) !== 'genus' ? speciesOf(r.selected) : ''
   const comparedSpecies = r.userPicked && sel && sel !== topPredictions[0].name ? sel : null
-  const m = resolveConfirmarVisualCard(manifest, {
+  // a side chosen on the card with no guide keeps a switch back (displayKind 'side_empty')
+  const unchosen = r.confirmarSide ? confirmarContextForLoc(loc, null) : undefined
+  const m = resolveConfirmarForSide(manifest, {
     topPredictions, comparedSpecies, sideAndes: ctx.sideAndes, sideLean: ctx.sideLean, locale: 'en',
     preferredCardId: r.confirmarPreferredCard, preferredPairId: r.confirmarPreferredPair, baseUrl: BASE,
-  })
+  }, r.confirmarSide, unchosen)
   return m && m.displayKind !== 'hidden' ? m : null
 })
 function onGuideCard(r, cardId) { r.confirmarPreferredCard = cardId }
@@ -738,7 +753,7 @@ const showAbout = ref(false)
               </button>
               <div class="mini-text">
                 <div class="mini-lbl">Selected</div>
-                <div class="mini-name"><em>{{ active.selected }}</em> <span v-if="miniCal !== null">{{ fmtPct(miniCal) }} <span class="cal-tag" title="Calibrated confidence">cal.</span></span><span v-else-if="selectedInfo">{{ fmtPct(selectedInfo.prob) }}</span></div>
+                <div class="mini-name"><em>{{ active.selected }}</em><span v-if="miniCal !== null" class="mini-score">{{ fmtPct(miniCal) }} <span class="cal-tag" title="Calibrated confidence" aria-label="calibrated">cal.</span></span><span v-else-if="selectedInfo" class="mini-score">{{ fmtPct(selectedInfo.prob) }}</span></div>
               </div>
               <button type="button" class="btn btn-sm btn-primary" @click="openSheet">Compare</button>
             </div>
@@ -765,7 +780,7 @@ const showAbout = ref(false)
                       <span class="tm-pct">{{ fmtPct(topMatch.speciesPct) }}</span>
                       <span class="tm-cal">Calibrated confidence</span>
                     </span>
-                    <span v-if="topMatch.uncertain" class="tm-hint">Compare the candidates below.</span>
+                    <span v-if="topMatch.uncertain" class="tm-hint">{{ topMatch.speciesPct >= 0.6 ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
                   </button>
                   <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
                   <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>
@@ -778,7 +793,7 @@ const showAbout = ref(false)
                     @select="(t) => selectTaxon(active, t)" @activate="openSheet" />
                   <!-- wide screens: the guide sits under the photo, so say it is there -->
                   <button v-if="!isMobile && activeConfirmarMatch" type="button" class="btn btn-sm btn-outline-primary guide-jump"
-                    @click="scrollToGuide">{{ activeConfirmarMatch.displayKind === 'card' ? 'Visual guide' : 'Look-alike note' }} &darr;</button>
+                    @click="scrollToGuide">{{ activeConfirmarMatch.displayKind === 'honest_note' ? 'Look-alike note' : 'Visual guide' }} &darr;</button>
                 </div>
                 <!-- phones: the guide right under the predictions, full width -->
                 <div v-if="isMobile && activeConfirmarMatch" class="guide-inline">
@@ -868,7 +883,7 @@ const showAbout = ref(false)
           YOLO26n-seg butterfly segmentation model trained on wing outlines made automatically with SAM 3 and other
           segmentation models.</p>
           <p><strong>Confidence and look-alikes:</strong> the Top match card gives a calibrated confidence for the top
-          species and its genus. A smooth Beta calibration, fitted on held-out photos, maps the model's score to how often
+          species and its genus. A smooth Beta calibration, fitted on held-out butterfly field photos, maps the model's score to how often
           calls with that score were right in testing, and it follows the location you choose. The percentages in the
           table stay relative shares across candidates. For look-alike Neotropical butterflies, a visual comparison guide
           shows the features that tell the two apart, for the right region of Ecuador when their forms differ.</p>
@@ -904,7 +919,7 @@ const showAbout = ref(false)
             many specimens, so that figure overstates accuracy for the collection as a whole.</p>
           </section>
           <section aria-labelledby="field-benchmark-title">
-            <p id="field-benchmark-title" class="mb-1"><strong>AI Identifier accuracy</strong> on 4,566 held-out
+            <p id="field-benchmark-title" class="mb-1"><strong>AI Identifier accuracy (previous BioCLIP 2.5-H classifier)</strong> on 4,566 held-out
             field photos from GBIF (iNaturalist Research Grade, 629 species from Ecuador, Colombia and Peru),
             recorded between 12 February and 7 September 2026, after BioCLIP 2.5-H was released. No location selected;
             identifications scored under current names:</p>
@@ -917,7 +932,7 @@ const showAbout = ref(false)
             </table>
           </section>
           <section aria-labelledby="moth-benchmark-title">
-            <p id="moth-benchmark-title" class="mb-1"><strong>AI Identifier accuracy on moths</strong> on 10,582
+            <p id="moth-benchmark-title" class="mb-1"><strong>AI Identifier accuracy on moths (previous BioCLIP 2.5-H classifier)</strong> on 10,582
             iNaturalist Research Grade moth photos from 1,387 observers whose photos were not used for training
             (recorded before 12 February 2026, before BioCLIP 2.5-H was released, so the backbone may have seen some of
             them). No location selected; species scores cover the 9,750 photos of species in the label space:</p>
@@ -998,8 +1013,8 @@ const showAbout = ref(false)
           <p class="mb-1"><strong>4 December 2026:</strong></p>
           <ul class="mb-2">
             <li>The AI Identifier classifier now combines three image backbones (BioCLIP 2.5-H, DINOv2-S and Meta DINOv3-S)
-            with a classification head stored in 8-bit form. The accuracy tables above still describe the previous
-            classifier.</li>
+            with a classification head stored in 8-bit form. The AI Identifier accuracy tables above still describe the
+            previous classifier.</li>
             <li>A Top match card gives the calibrated confidence of the top species and its genus, and updates when the
             location changes. The table keeps the relative shares across candidates.</li>
             <li>Visual comparison guides for 73 pairs of look-alike Neotropical butterflies, chosen by region of Ecuador
@@ -1128,11 +1143,15 @@ const showAbout = ref(false)
 .preview-grid.small .preview { flex: 0 0 auto; width: 56px; }
 .preview-grid.small .preview img { height: 48px; }
 .preview-grid.small .preview .rm { width: 20px; height: 20px; font-size: .8rem; }
-/* touch: the remove button keeps its look but takes taps over 44 x 44 px */
+/* touch: the remove button is a real 44 x 44 px target in the thumbnail's corner (a
+   22 px dark circle inside), so it never spills onto the next thumbnail or gets clipped */
 @media (pointer: coarse) {
-  .preview { overflow: visible; }
-  .preview img { border-radius: 5px; }
-  .preview .rm::after { content: ""; position: absolute; inset: calc((100% - 44px) / 2); }
+  .preview-grid.small { gap: .5rem; }
+  .preview-grid.small .preview { width: 72px; flex: 0 0 72px; }
+  .preview-grid.small .preview img { height: 54px; }
+  .preview .rm, .preview-grid.small .preview .rm { top: 0; right: 0; width: 44px; height: 44px; display: flex; align-items: flex-start; justify-content: flex-end; padding: 3px; border-radius: 0; background: transparent; color: transparent; font-size: 0; }
+  .preview .rm::before { content: "\00d7"; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; font-size: .95rem; line-height: 1; }
+  .preview .rm:active::before { background: rgba(0,0,0,.8); }
 }
 .identify-btn { min-width: 12rem; }
 .mask-bar { margin-bottom: .35rem; }
@@ -1161,6 +1180,10 @@ const showAbout = ref(false)
 .cal-tag { font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--wg-top-text); border: 1px solid var(--wg-top-accent); border-radius: 3px; padding: 0 3px; vertical-align: 1px; }
 .cands-main .btn.guide-jump { display: none; margin-top: .6rem; }
 .guide-inline { order: -1; margin-top: 1rem; min-width: 0; }
+/* phones: the plate bleeds to the card's edges */
+@media (max-width: 767.98px) {
+  .guide-inline { margin-inline: calc(-1 * var(--bs-card-spacer-x, 1rem)); }
+}
 
 /* photo tabs */
 .photo-tabs { display: flex; gap: .5rem; overflow-x: auto; padding: 2px 4px .5rem; scroll-padding-inline: .5rem; -webkit-overflow-scrolling: touch; }
@@ -1191,8 +1214,10 @@ const showAbout = ref(false)
   .res-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "photo ref" "cands cands"; }
   .area-cands { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1.25rem; align-items: start; }
   .cands-main { margin-top: 0; }
-  .res-grid.has-guide { grid-template-areas: "photo ref" "guide guide" "cands cands"; }
+  /* tablets: top match, predictions and where taken come before the tall plate */
+  .res-grid.has-guide { grid-template-areas: "photo ref" "cands cands" "guide guide"; }
   .res-grid.has-guide .area-guide { justify-self: center; }
+  .cands-main .btn.guide-jump { display: inline-flex; }
 }
 /* desktop: predictions | photo (sticky) | reference */
 @media (min-width: 1200px) {
@@ -1204,7 +1229,6 @@ const showAbout = ref(false)
   /* the guide under the photo and reference, beside the predictions; the list says it is there */
   .res-grid.has-guide { grid-template-areas: "cands photo ref" "cands guide guide"; grid-template-rows: auto 1fr; }
   .res-grid.has-guide .area-guide { align-self: start; }
-  .cands-main .btn.guide-jump { display: inline-flex; }
 }
 
 /* phones: sticky mini-bar */
@@ -1213,7 +1237,10 @@ const showAbout = ref(false)
 .mini-thumb img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; display: block; }
 .mini-text { min-width: 0; flex: 1 1 auto; }
 .mini-lbl { font-size: .65rem; text-transform: uppercase; letter-spacing: .04em; color: var(--wg-muted); }
-.mini-name { font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* only the name shortens; the score always stays in view */
+.mini-name { display: flex; align-items: baseline; gap: .35rem; min-width: 0; font-size: .88rem; }
+.mini-name em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-score { flex: 0 0 auto; white-space: nowrap; }
 
 /* phones: bottom sheet (teleported to body) */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 1060; background: rgba(15,23,42,.45); display: flex; align-items: flex-end; }
