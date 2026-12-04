@@ -193,7 +193,7 @@ test('museum photos and guide links resolve new names through the old names', as
 
 test('AI Identifier shows "formerly" notes; the Collection does not', () => {
   const ai = parse(readFileSync('src/components/AIIdTab.vue', 'utf8')).descriptor.template.content
-  assert.equal((ai.match(/<AIReferencePanel[^>]*former-names/g) || []).length, 2)
+  assert.equal((ai.match(/<AIReferencePanel[^>]*former-names/g) || []).length, 1)
   assert.match(ai, /<TaxonTree[^>]*former-names/)
   for (const f of ['src/components/PredictionPanel.vue', 'src/components/TaxonDrawer.vue', 'src/components/CollectionTab.vue']) {
     assert.doesNotMatch(readFileSync(f, 'utf8'), /former-names/)

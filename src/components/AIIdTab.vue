@@ -8,22 +8,22 @@
 // YOLO wing-crop returns selectable masks: the largest runs on Identify, others run
 // lazily when their bbox is clicked.
 //
-// Results view, per photo (photos switch via tabs): the "Where taken?" chips
-// (AILocationChips), a low-confidence banner and the shared taxonomy table
-// (TaxonTree: genus > species > subspecies with every taxon browsable), the
-// uploaded photo (sticky; on phones below the predictions), and a reference panel for the selected taxon with
-// iNaturalist field photos and museum photos (AIReferencePanel; a genus shows its
-// top species). Phones get a sticky mini-bar and a bottom sheet that pins the
-// user's photo above the reference photos.
-// With a calibrated head, a "Top match" card above the table gives the top species'
-// calibrated confidence (the table keeps the relative shares). A visual guide for
-// look-alike pairs (ConfirmarVisualCard, utils/confirmarVisualRouter.js) shows under
-// the predictions on phones and in its own wide area on larger screens.
+// Results view, per photo (photos switch via tabs): a "Top match" card (calibrated
+// confidence of the top species; the table keeps the relative shares), the user's
+// photo and a reference photo of the selected taxon side by side, always on screen
+// (AIReferencePanel in compare mode: iNaturalist field photos and museum photos, a
+// genus shows its top species; either photo opens the lightbox), the shared taxonomy
+// table (TaxonTree), the "Where taken?" chips (AILocationChips) and a visual guide for
+// look-alike pairs (ConfirmarVisualCard, utils/confirmarVisualRouter.js).
+// Phones: top match, the pair, predictions, guide, where taken. Tablets: top match,
+// the pair, predictions beside where taken, guide. Computers: top match, predictions
+// and where taken on the left, the pair (sticky) on the right, the guide under it.
+// Tapping a candidate swaps the reference photo in place and brings the pair back
+// into view when it has scrolled away.
 import { ref, shallowRef, computed, watch, nextTick, toRaw, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue'
 import AILocationChips from './AILocationChips.vue'
 import TaxonTree from './TaxonTree.vue'
 import AIReferencePanel from './AIReferencePanel.vue'
-import AIPhotoView from './AIPhotoView.vue'
 import InferenceProgress from './InferenceProgress.vue'
 import ConfirmarVisualCard from './ConfirmarVisualCard.vue'
 import { taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT, MODERATE_CONFIDENCE } from '../utils/aiCandidates.js'
@@ -99,7 +99,7 @@ function removeItem(id) {
 }
 function clearAll() {
   items.value.forEach((it) => it.previewUrl && URL.revokeObjectURL(it.previewUrl))
-  items.value = []; results.value = []; errorMsg.value = ''; activeId.value = ''; sheetOpen.value = false
+  items.value = []; results.value = []; errorMsg.value = ''; activeId.value = ''
 }
 const validItems = computed(() => items.value.filter((i) => i.status === 'ready' && i.blob))
 
@@ -149,7 +149,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('drop', onWinDrop)
   window.removeEventListener('paste', onPaste)
   mobileMq?.removeEventListener?.('change', onMq)
-  lockScroll(false)
   stopPolling()
   items.value.forEach((it) => it.previewUrl && URL.revokeObjectURL(it.previewUrl))
 })
@@ -175,11 +174,11 @@ function setLoc(r, loc) {
 }
 function resetLocation(r) { setLoc(r, null) }
 
-// ---- layout: phones get the mini-bar + bottom sheet ----
+// ---- layout: phones keep the guide in the flow (no "Visual guide" jump button) ----
 const MOBILE_QUERY = '(max-width: 767.98px)'
 const isMobile = ref(false)
 let mobileMq = null
-function onMq(e) { isMobile.value = e.matches; if (!e.matches) closeSheet() }
+function onMq(e) { isMobile.value = e.matches }
 
 // ---- run ----
 const results = ref([])   // see placeholder shape in run()
@@ -537,7 +536,14 @@ const active = computed(() => results.value.find((r) => r.id === activeId.value)
 function selectTaxon(r, taxon) {
   r.selected = taxon; r.userPicked = true
   r.confirmarPreferredCard = null; r.confirmarPreferredPair = null
+  revealCompare()
 }
+// the reference column shows a candidate other than the top species
+const compared = computed(() => {
+  const r = active.value
+  const top = r?.pred?.species?.[0]?.[0]
+  return !!(r?.selected && top && r.selected !== top)
+})
 const selectedInfo = computed(() => (active.value ? taxonInfo(active.value.pred, active.value.selected) : null))
 // a genus selection shows photos of its top species
 const selectedMembers = computed(() => (active.value && rankOf(active.value.selected) === 'genus'
@@ -556,13 +562,41 @@ const topMatch = computed(() => {
 })
 // The Top match card says an uncertain call itself, so the banner is not shown beside it.
 const lowConfidence = computed(() => (active.value?.pred && !topMatch.value ? lowConfidenceMessage(active.value.pred, hasLocation(active.value)) : ''))
-// the mini-bar repeats the card's calibrated number while the top species is selected
-const miniCal = computed(() => (topMatch.value && active.value?.selected === topMatch.value.species ? topMatch.value.speciesPct : null))
+// the reference panel gets the card's calibrated number while the top species is selected
+const selectedCal = computed(() => (topMatch.value && active.value?.selected === topMatch.value.species ? topMatch.value.speciesPct : null))
 function selectTop(r) {
   if (!topMatch.value) return
   r.selected = topMatch.value.species; r.userPicked = false   // follows the top species again
   r.confirmarPreferredCard = null; r.confirmarPreferredPair = null
-  if (isMobile.value) openSheet()
+  revealCompare()
+}
+
+// ---- the side-by-side pair ----
+// "Zoom to wings" frames the user's photo on the wings the model used (all, or the
+// chosen mask); off shows the whole photo. It only changes the view, not the model input.
+const framed = ref(true)
+function unionOf(boxes) {
+  if (!boxes?.length) return null
+  return [Math.min(...boxes.map((b) => b.box[0])), Math.min(...boxes.map((b) => b.box[1])),
+    Math.max(...boxes.map((b) => b.box[2])), Math.max(...boxes.map((b) => b.box[3]))]
+}
+const userPhoto = computed(() => {
+  const r = active.value
+  if (!r) return null
+  const has = !!r.boxes?.length
+  const box = framed.value && has ? (r.usedIndex >= 0 && r.boxes[r.usedIndex] ? r.boxes[r.usedIndex].box : r.unionBox || unionOf(r.boxes)) : null
+  return { src: r.previewUrl, alt: `Your photo: ${r.filename}`, box, loading: !!r.maskLoading, framed: has ? framed.value : null }
+})
+// Tapping a candidate (or the top match) swaps the reference photo in place; when the
+// pair has scrolled up out of view (phones, tablets) it scrolls back into view.
+const cmpEl = ref(null)
+function revealCompare() {
+  nextTick(() => {
+    const el = cmpEl.value
+    if (!el?.getBoundingClientRect || el.getBoundingClientRect().top >= 56) return
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
+  })
 }
 
 // ---- visual guide for look-alike pairs ----
@@ -621,35 +655,6 @@ function onPhotoTabKey(e) {
 }
 const topLabel = (r) => (r.loading ? 'Identifying…' : r.error ? 'Failed' : r.pred?.species?.[0]?.[0] || '')
 
-// ---- mobile bottom sheet ----
-const sheetOpen = ref(false)
-const sheetEl = ref(null)
-const sheetPanel = ref(null)
-const photoArea = ref(null)
-let sheetReturnFocus = null
-function lockScroll(on) { if (typeof document !== 'undefined') document.body.style.overflow = on ? 'hidden' : '' }
-function openSheet() {
-  if (!isMobile.value || !active.value) return
-  sheetReturnFocus = document.activeElement
-  sheetOpen.value = true
-  lockScroll(true)
-  nextTick(() => sheetEl.value?.focus())
-}
-function closeSheet() {
-  if (!sheetOpen.value) return
-  sheetOpen.value = false
-  lockScroll(false)
-  sheetReturnFocus?.focus?.()
-}
-function onSheetKey(e) {
-  if (e.key === 'Escape') { e.preventDefault(); closeSheet() }
-  else if (e.target === sheetEl.value && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-    e.preventDefault(); sheetPanel.value?.step(e.key === 'ArrowLeft' ? -1 : 1)
-  }
-}
-function scrollToPhoto() { photoArea.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
-onDeactivated(() => closeSheet())
-
 const showAbout = ref(false)
 </script>
 
@@ -674,18 +679,18 @@ const showAbout = ref(false)
         <div class="preview-grid small">
           <div v-for="it in items" :key="it.id" class="preview" :class="{ invalid: it.status === 'invalid' }">
             <img v-if="it.previewUrl" :src="it.previewUrl" :alt="it.name" />
-            <button class="rm" @click="removeItem(it.id)" :aria-label="`Remove ${it.name}`">&times;</button>
+            <button class="rm" @click="removeItem(it.id)" :aria-label="`Remove ${it.name}`"></button>
           </div>
         </div>
         <button type="button" class="btn btn-outline-primary btn-sm" @click="fileInput.click()">Add photos</button>
         <button v-if="isTouch" type="button" class="btn btn-outline-secondary btn-sm" @click="cameraInput.click()">Take photo</button>
         <span class="small text-success-emphasis">&#10003; Identified</span>
-        <button class="btn btn-link btn-sm p-0 ms-auto text-nowrap" @click="clearAll">Clear photos</button>
+        <button class="btn btn-link btn-sm p-0 ms-auto text-nowrap clear-btn" @click="clearAll">Clear photos</button>
       </div>
       <div v-else class="card-body">
         <div class="d-flex justify-content-between align-items-center">
           <h6 class="card-title mb-0">Upload butterfly or moth photo(s)</h6>
-          <button v-if="items.length || results.length" class="btn btn-link btn-sm p-0 ms-2 text-nowrap" @click="clearAll">Clear photos</button>
+          <button v-if="items.length || results.length" class="btn btn-link btn-sm p-0 ms-2 text-nowrap clear-btn" @click="clearAll">Clear photos</button>
         </div>
         <div class="dropzone mt-2" :class="{ over: isOver, compact: results.length }"
           @click="fileInput.click()" @dragover.prevent="isOver = true" @dragleave.prevent="isOver = false"
@@ -709,7 +714,7 @@ const showAbout = ref(false)
           <div v-if="items.length" class="preview-grid flex-grow-1" :class="{ small: results.length }">
             <div v-for="it in items" :key="it.id" class="preview" :class="{ invalid: it.status === 'invalid' }">
               <img v-if="it.previewUrl" :src="it.previewUrl" :alt="it.name" />
-              <button class="rm" @click="removeItem(it.id)" :aria-label="`Remove ${it.name}`">&times;</button>
+              <button class="rm" @click="removeItem(it.id)" :aria-label="`Remove ${it.name}`"></button>
               <div v-if="it.status === 'invalid'" class="small text-danger px-1">{{ it.error }}</div>
             </div>
           </div>
@@ -749,29 +754,11 @@ const showAbout = ref(false)
           <div v-else-if="active.error" class="alert alert-warning py-2 small mb-0">{{ active.filename }}: {{ active.error }}</div>
 
           <template v-else>
-            <!-- phones: sticky mini-bar with the user's photo + selected taxon -->
-            <div v-if="isMobile" class="mini-bar">
-              <button type="button" class="mini-thumb" @click="scrollToPhoto" aria-label="Scroll to your photo">
-                <img :src="active.previewUrl" alt="Your photo" />
-              </button>
-              <div class="mini-text">
-                <div class="mini-lbl">Selected</div>
-                <div class="mini-name"><em>{{ active.selected }}</em><span v-if="miniCal !== null" class="mini-score">{{ fmtPct(miniCal) }} <span class="cal-tag" title="Calibrated confidence" aria-label="calibrated">cal.</span></span><span v-else-if="selectedInfo" class="mini-score">{{ fmtPct(selectedInfo.prob) }}</span></div>
-              </div>
-              <button type="button" class="btn btn-sm btn-primary" @click="openSheet">Compare</button>
-            </div>
-
-            <div class="res-grid" :class="{ 'has-guide': !isMobile && !!activeConfirmarMatch }">
-              <div class="area-cands">
-                <div class="cands-side">
-                  <AILocationChips :key="active.id" :suggest="active.suggest" :loc="active.loc" :exif-gps="active.exifGps"
-                    :country-options="countryOptions" :status="active.priorStatus"
-                    @any="resetLocation(active)" @suggest="(s) => applySuggestion(active, s)"
-                    @set-country="(v) => setCountry(active, v)" @set-region="(v) => setRegion(active, v)"
-                    @set-pin="(p) => setPin(active, p)" @use-exif="useExif(active)" />
-                </div>
-                <div class="cands-main">
-                  <!-- calibrated confidence of the top species; a click selects it -->
+            <div class="res-grid" :class="{ 'has-guide': !!activeConfirmarMatch }">
+              <!-- computers: one left column; phones and tablets place its parts around the pair -->
+              <div class="col-left">
+                <div class="area-top">
+                  <!-- calibrated confidence of the top species; a click shows it beside your photo again -->
                   <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
                     :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
                     <span class="tm-main">
@@ -787,57 +774,57 @@ const showAbout = ref(false)
                   </button>
                   <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
                   <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>
+                </div>
+                <div class="area-preds">
                   <div class="preds-head">
                     <div class="col-title" id="preds-lbl">Predictions</div>
                     <span v-if="topMatch" class="preds-note">Relative shares across candidates</span>
                   </div>
                   <TaxonTree :pred="active.pred" :selected="active.selected" :reset-key="treeKey(active)"
                     browse="vocabulary" thumbs former-names :genus-limit="4" label="Predictions"
-                    @select="(t) => selectTaxon(active, t)" @activate="openSheet" />
-                  <!-- wide screens: the guide sits under the photo, so say it is there -->
+                    @select="(t) => selectTaxon(active, t)" />
+                  <!-- tablets and computers: the guide sits further down, so say it is there -->
                   <button v-if="!isMobile && activeConfirmarMatch" type="button" class="btn btn-sm btn-outline-primary guide-jump"
                     @click="scrollToGuide">{{ activeConfirmarMatch.displayKind === 'honest_note' ? 'Look-alike note' : 'Visual guide' }} &darr;</button>
                 </div>
-                <!-- phones: the guide right under the predictions, full width -->
-                <div v-if="isMobile && activeConfirmarMatch" class="guide-inline">
-                  <ConfirmarVisualCard :match="activeConfirmarMatch" :user-photo-src="active.previewUrl || ''"
-                    @select-card="(id) => onGuideCard(active, id)" @select-side="(sd) => onGuideSide(active, sd)"
-                    @select-guide="(id) => onGuidePair(active, id)" />
+                <div class="area-where">
+                  <AILocationChips :key="active.id" :suggest="active.suggest" :loc="active.loc" :exif-gps="active.exifGps"
+                    :country-options="countryOptions" :status="active.priorStatus"
+                    @any="resetLocation(active)" @suggest="(s) => applySuggestion(active, s)"
+                    @set-country="(v) => setCountry(active, v)" @set-region="(v) => setRegion(active, v)"
+                    @set-pin="(p) => setPin(active, p)" @use-exif="useExif(active)" />
                 </div>
               </div>
 
-              <div ref="photoArea" class="area-photo">
-                <div class="photo-sticky">
-                  <div class="col-title">Your photo</div>
-                  <AIPhotoView :key="active.id" :src="active.previewUrl" :boxes="active.boxes" :used-index="active.usedIndex"
-                    :loading="active.maskLoading" :alt="`Your photo: ${active.filename}`" @select="(i) => selectMask(active, i)" />
-                  <!-- mask controls -->
-                  <div class="mask-bar small text-muted">
-                    <template v-if="active.boxes.length">
-                      <!-- one set of wings: nothing to choose, so no count or "using" sentence -->
-                      <template v-if="active.boxes.length > 1">
-                        {{ active.boxes.length }} wing masks found.
-                        <span v-if="active.usedIndex === -2">Using all wings together.</span>
-                        <span v-else-if="active.usedIndex >= 0">Using mask {{ active.usedIndex + 1 }}.</span>
-                        <span v-else>Using full image.</span>
-                        Double-click a box to use just that one.
+              <!-- your photo beside the selected taxon's reference photo, always on screen -->
+              <div class="area-cmp">
+                <div ref="cmpEl" class="cmp-sticky">
+                  <AIReferencePanel :user="userPhoto" :compared="compared" former-names
+                    :taxon="active.selected" :prob="selectedCal ?? selectedInfo?.prob ?? null" :calibrated="selectedCal !== null"
+                    :members="selectedMembers" :country="refCountry(active)" @frame="framed = !framed">
+                    <template #user-caption>
+                      <!-- which part of the photo the model reads: all wings, one set of wings, or the whole photo -->
+                      <div v-if="active.boxes.length > 1" class="mask-ctl" role="group" aria-label="Wings the model reads">
+                        <button type="button" class="mask-opt" :class="{ on: active.usedIndex === -2 }" :aria-pressed="active.usedIndex === -2"
+                          :disabled="active.maskLoading" @click="useAll(active)">All wings</button>
+                        <button v-for="(b, i) in active.boxes" :key="i" type="button" class="mask-opt" :class="{ on: active.usedIndex === i }"
+                          :aria-pressed="active.usedIndex === i" :aria-label="`Use wings ${i + 1} only`" :disabled="active.maskLoading"
+                          @click="selectMask(active, i)">{{ i + 1 }}</button>
+                        <button type="button" class="mask-opt" :class="{ on: active.usedIndex === -1 }" :aria-pressed="active.usedIndex === -1"
+                          :disabled="active.maskLoading" @click="useFull(active)">Full image</button>
+                      </div>
+                      <template v-else-if="active.boxes.length">
+                        <button v-if="active.usedIndex !== -1" type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useFull(active)">Use full image</button>
+                        <button v-else type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useAll(active)">Use all wings</button>
                       </template>
-                      <span v-else-if="active.usedIndex === -1">Using full image.</span>
-                      <button v-if="active.usedIndex !== -2" class="btn btn-link btn-sm p-0 ms-1" @click="useAll(active)">Use all wings</button>
-                      <button v-if="active.usedIndex !== -1" class="btn btn-link btn-sm p-0 ms-1" @click="useFull(active)">Use full image</button>
+                      <span v-else class="mask-note">No wings detected, using the centre of the photo.</span>
                     </template>
-                    <template v-else>No wings detected, using the centre of the photo.</template>
-                  </div>
+                  </AIReferencePanel>
                 </div>
               </div>
 
-              <div v-if="!isMobile" class="area-ref">
-                <AIReferencePanel :taxon="active.selected" :prob="miniCal ?? selectedInfo?.prob ?? null" :calibrated="miniCal !== null" :members="selectedMembers" former-names
-                  :country="refCountry(active)" />
-              </div>
-
-              <!-- tablets and computers: the guide in its own wide area, never the narrow column -->
-              <div v-if="!isMobile && activeConfirmarMatch" ref="guideArea" class="area-guide">
+              <!-- the visual guide for look-alike pairs: under the predictions on phones, in its own wide area elsewhere -->
+              <div v-if="activeConfirmarMatch" ref="guideArea" class="area-guide">
                 <ConfirmarVisualCard :match="activeConfirmarMatch" :user-photo-src="active.previewUrl || ''"
                   @select-card="(id) => onGuideCard(active, id)" @select-side="(sd) => onGuideSide(active, sd)"
                   @select-guide="(id) => onGuidePair(active, id)" />
@@ -848,31 +835,10 @@ const showAbout = ref(false)
       </div>
     </section>
 
-    <!-- phones: bottom sheet pins the user's photo above the reference photos -->
-    <Teleport to="body">
-      <div v-if="sheetOpen && isMobile && active" class="sheet-backdrop" @click.self="closeSheet">
-        <div ref="sheetEl" class="sheet" role="dialog" aria-modal="true" aria-label="Compare with reference photos"
-          tabindex="-1" @keydown="onSheetKey">
-          <div class="sheet-head">
-            <span class="sheet-title">Compare</span>
-            <button type="button" class="btn-close" aria-label="Close" @click="closeSheet"></button>
-          </div>
-          <div class="sheet-user">
-            <img :src="active.previewUrl" :alt="`Your photo: ${active.filename}`" />
-            <span class="sheet-user-lbl">Your photo</span>
-          </div>
-          <div class="sheet-scroll">
-            <AIReferencePanel ref="sheetPanel" compact former-names :taxon="active.selected" :prob="miniCal ?? selectedInfo?.prob ?? null" :calibrated="miniCal !== null"
-              :members="selectedMembers" :country="refCountry(active)" />
-          </div>
-        </div>
-      </div>
-    </Teleport>
-
     <!-- About (simplified) -->
     <div class="card mt-3">
       <div class="card-body">
-        <button class="btn btn-link p-0 fw-bold" @click="showAbout = !showAbout" :aria-expanded="showAbout">
+        <button class="btn btn-link p-0 fw-bold about-btn" @click="showAbout = !showAbout" :aria-expanded="showAbout">
           About this tool {{ showAbout ? '▾' : '▸' }}
         </button>
         <div v-show="showAbout" class="small mt-2">
@@ -1139,7 +1105,9 @@ const showAbout = ref(false)
 .preview { position: relative; border: 1px solid var(--wg-line); border-radius: 6px; overflow: hidden; background: var(--wg-card-2); }
 .preview.invalid { border-color: #dc3545; }
 .preview img { width: 100%; height: 84px; object-fit: cover; display: block; }
-.preview .rm { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; border: none; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; line-height: 1; cursor: pointer; }
+.preview .rm { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; line-height: 1; cursor: pointer; }
+/* the cross is drawn, not text, so no invisible glyph sits in the button */
+.preview .rm::before { content: "\00d7"; font-size: 1rem; line-height: 1; }
 .dropzone.compact { display: flex; align-items: center; justify-content: center; gap: .6rem; flex-wrap: wrap; padding: .5rem 1rem; }
 /* after a run: one row that scrolls sideways, so 5 to 10 photos never stack into tall rows on a phone */
 .preview-grid.small { display: flex; flex: 1 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; gap: 0.45rem; padding: 2px 2px 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
@@ -1157,7 +1125,6 @@ const showAbout = ref(false)
   .preview .rm:active::before { background: rgba(0,0,0,.8); }
 }
 .identify-btn { min-width: 12rem; }
-.mask-bar { margin-bottom: .35rem; }
 .life-note { font-size: .78rem; color: var(--wg-text-2); background: var(--wg-hover); border: 1px solid var(--wg-line-strong); border-radius: 6px; padding: .35rem .55rem; margin-bottom: .45rem; }
 .low-conf { font-size: .78rem; color: var(--wg-warn-text); background: var(--wg-warn-bg); border: 1px solid var(--wg-warn-border); border-radius: 6px; padding: .35rem .55rem; margin-bottom: .45rem; }
 .col-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--wg-muted); margin-bottom: .35rem; }
@@ -1165,12 +1132,12 @@ const showAbout = ref(false)
 .preds-note { font-size: .75rem; color: var(--wg-muted); margin-bottom: .35rem; }
 
 /* Top match: calibrated confidence of the top species, boxed with a coloured edge */
-.top-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; width: 100%; margin-bottom: .65rem; padding: .6rem .8rem .6rem .75rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card-2); border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
+.top-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; width: 100%; padding: .6rem .8rem .6rem .75rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card-2); border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
 .top-match:hover { transform: translateY(-1px); box-shadow: 0 4px 12px var(--wg-shadow); }
 .top-match:active { transform: translateY(0) scale(.99); box-shadow: none; }
 .top-match.uncertain { border-color: var(--wg-uncertain-accent); }
 .tm-main { display: flex; flex-direction: column; min-width: 0; }
-.tm-lbl { display: flex; align-items: center; gap: .4rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--wg-muted); }
+.tm-lbl { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; white-space: nowrap; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--wg-muted); }
 .tm-flag { padding: 0 .4rem; border: 1px solid var(--wg-uncertain-accent); border-radius: 4px; color: var(--wg-uncertain-text); letter-spacing: .03em; }
 .tm-species { font-size: 1.12rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .tm-genus { margin-top: .15rem; font-size: .82rem; color: var(--wg-text-3); }
@@ -1181,12 +1148,7 @@ const showAbout = ref(false)
 .tm-hint { grid-column: 1 / -1; margin-top: .4rem; padding-top: .35rem; border-top: 1px solid var(--wg-line-strong); font-size: .8rem; color: var(--wg-uncertain-text); }
 @media (prefers-reduced-motion: reduce) { .top-match, .top-match:hover, .top-match:active { transition: none; transform: none; } }
 .cal-tag { font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--wg-top-text); border: 1px solid var(--wg-top-accent); border-radius: 3px; padding: 0 3px; vertical-align: 1px; }
-.cands-main .btn.guide-jump { display: none; margin-top: .6rem; }
-.guide-inline { order: -1; margin-top: 1rem; min-width: 0; }
-/* phones: the plate bleeds to the card's edges */
-@media (max-width: 767.98px) {
-  .guide-inline { margin-inline: calc(-1 * var(--bs-card-spacer-x, 1rem)); }
-}
+.area-preds .btn.guide-jump { display: none; margin-top: .6rem; }
 
 /* photo tabs */
 .photo-tabs { display: flex; gap: .5rem; overflow-x: auto; padding: 2px 4px .5rem; scroll-padding-inline: .5rem; -webkit-overflow-scrolling: touch; }
@@ -1199,61 +1161,51 @@ const showAbout = ref(false)
 .pt-name { color: var(--wg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* results grid: phones show the predictions first, then where taken, then the photo
-   (the mini-bar thumbnail scrolls to it; the reference opens in a sheet) */
-.res-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "cands" "photo"; }
-.area-cands { grid-area: cands; min-width: 0; }
-.cands-main { margin-top: 1rem; min-width: 0; }
-@media (max-width: 767.98px) {
-  .area-cands { display: flex; flex-direction: column; }
-  .cands-main { order: -1; margin-top: 0; }
-  .cands-side { margin-top: 1rem; }
-}
-.area-photo { grid-area: photo; min-width: 0; scroll-margin-top: 130px; }
-.area-ref { grid-area: ref; min-width: 0; }
-.area-guide { grid-area: guide; min-width: 0; width: 100%; max-width: 860px; scroll-margin-top: 70px; }
-/* medium: photo and reference side by side, predictions below */
+/* results grid. Phones: top match, the pair, predictions, guide, where taken.
+   The left column's parts join the grid (display: contents) until computers. */
+.res-grid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.25rem;
+  grid-template-areas: "top" "cmp" "preds" "guide" "where"; }
+.col-left { display: contents; }
+.area-top { grid-area: top; min-width: 0; }
+.area-preds { grid-area: preds; min-width: 0; margin-top: 1rem; }
+.area-where { grid-area: where; min-width: 0; margin-top: 1rem; }
+.area-cmp { grid-area: cmp; min-width: 0; }
+.cmp-sticky { scroll-margin-top: 64px; }
+.area-guide { grid-area: guide; min-width: 0; width: 100%; max-width: 860px; margin-top: 1rem; scroll-margin-top: 70px; }
+.top-match { margin-bottom: .75rem; }
+/* tablets: top match over the pair, then predictions beside where taken, then the guide */
 @media (min-width: 768px) {
-  .res-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "photo ref" "cands cands"; }
-  .area-cands { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1.25rem; align-items: start; }
-  .cands-main { margin-top: 0; }
-  /* tablets: top match, predictions and where taken come before the tall plate */
-  .res-grid.has-guide { grid-template-areas: "photo ref" "cands cands" "guide guide"; }
+  .res-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"; }
   .res-grid.has-guide .area-guide { justify-self: center; }
-  .cands-main .btn.guide-jump { display: inline-flex; }
+  .area-preds, .area-where { margin-top: 1.1rem; }
+  .area-preds .btn.guide-jump { display: inline-flex; }
 }
-/* desktop: predictions | photo (sticky) | reference */
+/* computers: top match, predictions and where taken | the pair (sticky), the guide under the pair */
 @media (min-width: 1200px) {
-  .res-grid { grid-template-columns: minmax(280px, .9fr) minmax(0, 1fr) minmax(0, 1.15fr); grid-template-areas: "cands photo ref"; }
-  .area-cands { display: block; }
-  .cands-main { margin-top: 1rem; }
-  .photo-sticky { position: sticky; top: 70px; }
-  .photo-sticky :deep(.ai-photo) { height: 440px; }
-  /* the guide under the photo and reference, beside the predictions; the list says it is there */
-  .res-grid.has-guide { grid-template-areas: "cands photo ref" "cands guide guide"; grid-template-rows: auto 1fr; }
-  .res-grid.has-guide .area-guide { align-self: start; }
+  .res-grid { grid-template-columns: minmax(300px, .9fr) minmax(0, 2.15fr);
+    grid-template-areas: "left cmp" "left guide"; grid-template-rows: auto 1fr; }
+  .col-left { display: block; grid-area: left; min-width: 0; }
+  .cmp-sticky { position: sticky; top: 70px; }
+  .area-guide { align-self: start; }
 }
 
-/* phones: sticky mini-bar */
-.mini-bar { position: sticky; top: 56px; z-index: 20; display: flex; align-items: center; gap: .6rem; margin: -.25rem -.25rem .75rem; padding: .4rem .5rem; background: var(--wg-float-bg); border: 1px solid var(--wg-line); border-radius: 8px; box-shadow: 0 2px 8px rgba(15,23,42,.08); }
-.mini-thumb { padding: 0; border: none; background: none; flex: 0 0 auto; }
-.mini-thumb img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; display: block; }
-.mini-text { min-width: 0; flex: 1 1 auto; }
-.mini-lbl { font-size: .65rem; text-transform: uppercase; letter-spacing: .04em; color: var(--wg-muted); }
-/* only the name shortens; the score always stays in view */
-.mini-name { display: flex; align-items: baseline; gap: .35rem; min-width: 0; font-size: .88rem; }
-.mini-name em { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-score { flex: 0 0 auto; white-space: nowrap; }
-
-/* phones: bottom sheet (teleported to body) */
-.sheet-backdrop { position: fixed; inset: 0; z-index: 1060; background: rgba(15,23,42,.45); display: flex; align-items: flex-end; }
-.sheet { width: 100%; max-height: 92vh; display: flex; flex-direction: column; background: var(--wg-card); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.25); outline: none; }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: .6rem .9rem .3rem; }
-.sheet-title { font-weight: 600; }
-.sheet-user { position: relative; flex: 0 0 auto; margin: 0 .75rem; background: #0f172a; border-radius: 8px; overflow: hidden; }
-.sheet-user img { display: block; width: 100%; height: 20vh; object-fit: contain; }
-.sheet-user-lbl { position: absolute; left: 6px; top: 6px; font-size: .68rem; color: #fff; background: rgba(0,0,0,.55); border-radius: 4px; padding: 0 5px; }
-.sheet-scroll { overflow-y: auto; padding: .6rem .75rem 1rem; }
+/* under your photo: which part of the photo the model reads */
+.mask-btn { padding: 0; font-size: .75rem; text-align: left; }
+.mask-note { display: block; font-size: .75rem; color: var(--wg-muted); }
+.mask-ctl { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--wg-control-border); border-radius: 6px; overflow: hidden; background: var(--wg-card); }
+.mask-opt { min-height: 30px; min-width: 30px; padding: 0 .5rem; border: 0; background: transparent; color: var(--wg-text-strong); font-size: .75rem; font-weight: 600; }
+.mask-opt + .mask-opt { border-left: 1px solid var(--wg-control-border); }
+.mask-opt:hover { background: var(--wg-chip-bg); color: var(--wg-chip-text); }
+.mask-opt.on { background: var(--wg-sel-bg); color: var(--wg-text-strong); box-shadow: inset 0 0 0 1px #16a34a; }
+.mask-opt:focus-visible { outline-offset: -4px; }
+/* touch: every control here is a 44 px target */
+@media (pointer: coarse) {
+  .mask-btn { display: inline-flex; align-items: center; min-height: 44px; }
+  .mask-opt { min-height: 44px; min-width: 44px; }
+  .clear-btn { display: inline-flex; align-items: center; min-height: 44px; }
+  .about-btn { display: inline-flex; align-items: center; min-height: 44px; }
+}
 
 .drop-overlay { position: fixed; inset: 0; z-index: 1080; background: rgba(13,110,253,.12); backdrop-filter: blur(1px); display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .drop-overlay-inner { border: 3px dashed #0d6efd; border-radius: 16px; padding: 2rem 3rem; background: var(--wg-card); color: #0d6efd; font-weight: 600; font-size: 1.1rem; box-shadow: 0 8px 30px rgba(0,0,0,.15); }

@@ -345,15 +345,18 @@ test('a guide for both regions switches region with pills; a side always resolve
 test('the AI Identifier wires the guide: phones under the predictions, a wide area elsewhere, tablets after the list', () => {
   const tab = parse(readFileSync('src/components/AIIdTab.vue', 'utf8')).descriptor
   const tpl = tab.template.content
-  assert.equal((tpl.match(/<ConfirmarVisualCard /g) || []).length, 2)
-  assert.match(tpl, /v-if="isMobile && activeConfirmarMatch" class="guide-inline"/)
-  assert.match(tpl, /v-if="!isMobile && activeConfirmarMatch" ref="guideArea" class="area-guide"/)
+  assert.equal((tpl.match(/<ConfirmarVisualCard /g) || []).length, 1)
+  assert.match(tpl, /v-if="activeConfirmarMatch" ref="guideArea" class="area-guide"/)
+  // no full-bleed negative margin (it pushed the page sideways on phones)
+  assert.doesNotMatch(tpl, /guide-inline/)
   assert.match(tab.scriptSetup.content, /resolveConfirmarForSide\(manifest, \{/)
   assert.match(tab.scriptSetup.content, /\.slice\(0, 5\)/)
   assert.match(tab.scriptSetup.content, /r\.confirmarSide = null; r\.confirmarPreferredCard = null; r\.confirmarPreferredPair = null/)
   const css = tab.styles.map((s) => s.content).join('\n')
-  assert.match(css, /grid-template-areas: "cands photo ref" "cands guide guide"/)
-  assert.match(css, /grid-template-areas: "photo ref" "cands cands" "guide guide"/)
+  assert.match(css, /grid-template-areas: "left cmp" "left guide"/)
+  assert.match(css, /grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"/)
+  assert.match(css, /grid-template-areas: "top" "cmp" "preds" "guide" "where"/)
+  assert.doesNotMatch(css, /margin-inline: calc\(-1/)
   assert.match(css, /max-width: 860px/)
   const card = parse(readFileSync('src/components/ConfirmarVisualCard.vue', 'utf8')).descriptor
   assert.doesNotMatch(card.template.content + card.scriptSetup.content, /—/)

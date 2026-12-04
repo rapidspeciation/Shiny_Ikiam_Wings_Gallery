@@ -205,8 +205,8 @@ function focusRow(key) {
 function choose(r) {
   if (!isTaxonRow(r)) { toggle(r); return }
   focusKey.value = r.key
-  // a collapsed row only opens (and selects) on the first tap; 'activate' (the
-  // mobile photo sheet) waits for a tap on an open row or a leaf
+  // a collapsed row only opens (and selects) on the first tap; 'activate' waits
+  // for a tap on an open row or a leaf
   const opening = r.expandable && !r.open
   if (opening) toggle(r)
   emit('select', r.taxon)

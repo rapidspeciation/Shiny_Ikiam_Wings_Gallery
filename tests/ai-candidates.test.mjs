@@ -75,12 +75,11 @@ test('low-confidence banner shows below 50% and leaves the location advice to th
 test('results view wiring: tabs, table, banner, reference tabs and no licence text', () => {
   const tab = parse(readFileSync('src/components/AIIdTab.vue', 'utf8')).descriptor
   assert.match(tab.template.content, /role="tablist" aria-label="Your photos"/)
-  assert.match(tab.template.content, /role="dialog" aria-modal="true"/)
   assert.match(tab.scriptSetup.content, /topK: TOP_SPECIES/)
   assert.doesNotMatch(tab.template.content, /PredictionPanel|AIReferenceGallery/)
   assert.match(tab.template.content, /Predictions<\/div>/)
   assert.match(tab.template.content, /v-if="lowConfidence" class="low-conf" role="status"/)
-  assert.match(tab.template.content, /@activate="openSheet"/)
+  assert.match(tab.template.content, /@select="\(t\) => selectTaxon\(active, t\)"/)
   const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
   assert.match(panel.scriptSetup.content, /const tab = ref\('field'\)/)   // Field photos is the default tab
   assert.match(panel.template.content, /Field photos \(/)
@@ -94,4 +93,49 @@ test('results view wiring: tabs, table, banner, reference tabs and no licence te
     const t = parse(readFileSync(f, 'utf8')).descriptor.template.content.split('<!-- About (simplified) -->')[0]
     assert.doesNotMatch(t, /—/, `${f} uses an em dash`)
   }
+})
+
+test('the side-by-side comparison is inline: no Compare button, mini-bar or bottom sheet', () => {
+  const tab = parse(readFileSync('src/components/AIIdTab.vue', 'utf8')).descriptor
+  const tpl = tab.template.content
+  const js = tab.scriptSetup.content
+  const css = tab.styles.map((s) => s.content).join('\n')
+  // the old phone flow is gone
+  assert.doesNotMatch(tpl, /mini-bar|sheet-backdrop|role="dialog"|>Compare</)
+  assert.doesNotMatch(js, /sheetOpen|openSheet|closeSheet/)
+  assert.doesNotMatch(css, /\.mini-bar|\.sheet\b/)
+  // one reference panel, in compare mode, with the user's photo beside it at every width
+  assert.equal((tpl.match(/<AIReferencePanel /g) || []).length, 1)
+  assert.match(tpl, /<AIReferencePanel :user="userPhoto" :compared="compared"/)
+  assert.doesNotMatch(tpl, /v-if="!isMobile" class="area-ref"/)
+  // a candidate tap swaps the photo in place and scrolls the pair back into view when it has scrolled away
+  assert.match(js, /function revealCompare\(\)/)
+  assert.match(js, /scrollIntoView\(\{ behavior: reduce \? 'auto' : 'smooth', block: 'start' \}\)/)
+  assert.match(js, /function selectTop\(r\) \{[\s\S]*?revealCompare\(\)/)
+  assert.match(js, /function selectTaxon\(r, taxon\) \{[\s\S]*?revealCompare\(\)\n\}/)
+  // phones: top match, the pair, predictions, guide, where taken; computers keep a left column
+  assert.match(css, /grid-template-areas: "top" "cmp" "preds" "guide" "where"/)
+  assert.match(css, /grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"/)
+  assert.match(css, /grid-template-areas: "left cmp" "left guide"/)
+  assert.match(tpl, /data-testid="top-match"/)
+
+  const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
+  const ptpl = panel.template.content
+  for (const id of ['inline-compare', 'compare-user', 'compare-ref', 'compare-ref-taxon', 'zoom-user-photo', 'zoom-ref-photo']) {
+    assert.match(ptpl, new RegExp(`data-testid="${id}"`), id)
+  }
+  // both photos open the shared lightbox, your photo first
+  assert.match(panel.scriptSetup.content, /usePhotoLightbox/)
+  assert.match(panel.scriptSetup.content, /openLightbox\(\{ photos: \[\{ src: props\.user\.src/)
+  // two matching frames side by side
+  const pcss = panel.styles.map((s) => s.content).join('\n')
+  assert.match(pcss, /\.cmp-grid \{ display: grid; grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/)
+  assert.match(pcss, /aspect-ratio: 1 \/ 1/)
+  // readable scrims and 44 px photo buttons
+  assert.match(pcss, /rgba\(15, 23, 42, 0\.72\)/)
+  assert.match(pcss, /\.ov-btn \{[^}]*width: 44px; height: 44px/)
+  // the Collection drawer keeps the classic panel
+  const drawer = readFileSync('src/components/TaxonDrawer.vue', 'utf8')
+  assert.match(drawer, /<AIReferencePanel ref="refPanel" :compact="isMobile"/)
+  assert.doesNotMatch(drawer, /:user=/)
 })
