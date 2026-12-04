@@ -305,6 +305,8 @@ defineExpose({ rows })
   .with-badges .tt-label { flex-direction: column; align-items: flex-start; gap: 1px; }
   .with-badges .tt-label .tt-name { max-width: 100%; }
 }
+/* narrowest phones: a shorter bar, so species names such as Peridroma chersotoides fit */
+@media (max-width: 400px) { .tt-bar { flex: 0 0 22px; } }
 /* touch screens: every row, the "+ all" rows too, is a 44 px tap target */
 @media (pointer: coarse) {
   .taxon-tree .tt-row, .taxon-tree.with-thumbs .tt-row,

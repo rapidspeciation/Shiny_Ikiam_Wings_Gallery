@@ -353,7 +353,7 @@ test('the AI Identifier wires the guide: phones under the predictions, a wide ar
   assert.match(tab.scriptSetup.content, /\.slice\(0, 5\)/)
   assert.match(tab.scriptSetup.content, /r\.confirmarSide = null; r\.confirmarPreferredCard = null; r\.confirmarPreferredPair = null/)
   const css = tab.styles.map((s) => s.content).join('\n')
-  assert.match(css, /grid-template-areas: "left cmp" "left guide"/)
+  assert.match(css, /grid-template-areas: "top cmp" "preds cmp" "where cmp" "guide guide"/)
   assert.match(css, /grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"/)
   assert.match(css, /grid-template-areas: "top" "cmp" "preds" "guide" "where"/)
   assert.doesNotMatch(css, /margin-inline: calc\(-1/)

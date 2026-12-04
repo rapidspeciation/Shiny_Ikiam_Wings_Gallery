@@ -5,6 +5,8 @@ import { createServer } from 'vite'
 import { parse } from '@vue/compiler-sfc'
 import { taxonInfo, fmtPct, lowConfidenceMessage, LOW_CONFIDENCE } from '../src/utils/aiCandidates.js'
 import { buildTree, SUBSP_MIN } from '../src/utils/taxonTree.js'
+import { visiblePhotos, clampIndex, refTileState, sourceLabel } from '../src/utils/refPhotos.js'
+import { cropView, cropLayout, boxInFrame, CROP_MARGIN, MIN_GAIN } from '../src/utils/cropGeometry.js'
 
 const checklist = {
   'Pteronymia ozia': { countries: { Ecuador: 1, Bolivia: 1 }, East: 1, West: 0 },
@@ -116,7 +118,7 @@ test('the side-by-side comparison is inline: no Compare button, mini-bar or bott
   // phones: top match, the pair, predictions, guide, where taken; computers keep a left column
   assert.match(css, /grid-template-areas: "top" "cmp" "preds" "guide" "where"/)
   assert.match(css, /grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"/)
-  assert.match(css, /grid-template-areas: "left cmp" "left guide"/)
+  assert.match(css, /grid-template-areas: "top cmp" "preds cmp" "where cmp" "guide guide"/)
   assert.match(tpl, /data-testid="top-match"/)
 
   const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
@@ -138,4 +140,151 @@ test('the side-by-side comparison is inline: no Compare button, mini-bar or bott
   const drawer = readFileSync('src/components/TaxonDrawer.vue', 'utf8')
   assert.match(drawer, /<AIReferencePanel ref="refPanel" :compact="isMobile"/)
   assert.doesNotMatch(drawer, /:user=/)
+})
+
+test('a failed reference photo never strands the comparison on a blank frame', () => {
+  const set = (state, photos) => ({ state, photos })
+  const three = [{ url: 'a' }, { url: 'b' }, { url: 'c', thumb: 'c-t' }]
+  // the last of three fails while it is shown: two remain, the index steps back to the previous photo
+  const left = visiblePhotos(three, new Set(['c-t']))
+  assert.deepEqual(left.map((p) => p.url), ['a', 'b'])
+  assert.equal(clampIndex(2, left.length), 1)
+  assert.equal(clampIndex(1, left.length), 1)
+  assert.equal(clampIndex(5, 0), 0)
+  assert.equal(refTileState(set('ready', three), left.length), 'photo')
+  // the only photo fails: the set is still "ready" but the frame says so instead of staying blank
+  const none = visiblePhotos([{ url: 'a' }], new Set(['a']))
+  assert.equal(none.length, 0)
+  assert.equal(refTileState(set('ready', [{ url: 'a' }]), none.length), 'empty')
+  assert.equal(refTileState(set('empty', []), 0), 'empty')
+  assert.equal(refTileState(set('error', []), 0), 'error')
+  assert.equal(refTileState(set('loading', []), 0), 'loading')
+  // the switch labels: no "(…)" while loading, the number once loaded
+  assert.equal(sourceLabel('Museum', set('loading', []), 0), 'Museum')
+  assert.equal(sourceLabel('Museum', set('ready', three), 2), 'Museum (2)')
+  assert.equal(sourceLabel('Field photos', set('empty', []), 0), 'Field photos (0)')
+
+  const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
+  const js = panel.scriptSetup.content
+  const cmpTpl = panel.template.content.split('<section v-else class="ref-panel"')[0]
+  assert.match(js, /const current = computed\(\(\) => photos\.value\[clampIndex\(index\.value, photos\.value\.length\)\] \|\| null\)/)
+  assert.match(js, /watch\(\(\) => photos\.value\.length, \(n\) => \{ index\.value = clampIndex\(index\.value, n\) \}\)/)
+  assert.match(js, /const refState = computed\(\(\) => refTileState\(setOf\(tab\.value\), photos\.value\.length\)\)/)
+  // the unavailable state: a message, the other source when it has photos, iNaturalist for field photos
+  assert.match(cmpTpl, /v-else-if="refState !== 'photo'" class="cmp-empty" role="status" data-testid="ref-unavailable"/)
+  assert.match(cmpTpl, /No field photos available\./)
+  assert.match(cmpTpl, /No museum photos available\./)
+  assert.match(cmpTpl, /v-if="altCount"[^>]*data-testid="ref-switch-alt" @click="tab = altTab"/)
+  assert.match(cmpTpl, /v-if="tab === 'field' && taxon" :href="inatSearchUrl\(taxon\)"/)
+  assert.match(cmpTpl, /\{\{ srcLabel\('field'\) \}\}/)
+  assert.match(cmpTpl, /\{\{ srcLabel\('museum'\) \}\}/)
+})
+
+test('crop geometry: a clear margin, close-ups stay whole, the same layout with and without object-view-box', () => {
+  assert.ok(CROP_MARGIN <= 0.8 && MIN_GAIN >= 1.4)
+  const frame = { w: 300, h: 300 }
+  const nat = { w: 1600, h: 1200 }
+  // small wings in a wide shot: zoomed, the box fills at most 78% of the frame
+  const small = [0.4, 0.4, 0.55, 0.55]
+  const v = cropView(small, nat, frame, 'contain')
+  assert.ok(v)
+  const boxPx = (small[2] - small[0]) * nat.w / v.k
+  assert.ok(Math.abs(boxPx - 300 * CROP_MARGIN) < 1e-6, `box spans ${boxPx}px of 300`)
+  assert.ok(v.x >= 0 && v.y >= 0 && v.x + v.vw <= nat.w && v.y + v.vh <= nat.h)
+  // a close-up (the wings already fill most of the photo): the whole photo, nothing to zoom
+  const close = [0.15, 0.1, 0.8, 0.85]
+  assert.equal(cropView(close, nat, frame, 'contain'), null)
+  const whole = cropLayout({ box: close, nat, frame, fit: 'contain', hasViewBox: false })
+  assert.equal(whole.zoomable, false)
+  assert.equal(whole.imgClass, 'fit-contain')
+  assert.deepEqual(whole.rect, { left: 0, top: 37.5, width: 300, height: 225 })
+  // just under the 1.4x gain: still whole; clearly above it: zoomed
+  const gainOf = (b) => { const c = cropView(b, nat, frame, 'contain'); return c ? (1 / c.k) / (300 / 1600) : 0 }
+  assert.ok(gainOf(small) >= MIN_GAIN)
+  // "Zoom to wings" off: the whole photo, but the button still knows zooming would help
+  const off = cropLayout({ box: small, nat, frame, fit: 'contain', zoomed: false, hasViewBox: true })
+  assert.equal(off.view, null)
+  assert.equal(off.zoomable, true)
+  // Chromium (object-view-box) and Firefox / Safari (an enlarged img in the clipped frame) show the same view
+  const vb = cropLayout({ box: small, nat, frame, fit: 'contain', hasViewBox: true })
+  const fb = cropLayout({ box: small, nat, frame, fit: 'contain', hasViewBox: false })
+  assert.equal(vb.imgClass, 'fit-cover')
+  assert.match(vb.imgStyle.objectViewBox, /^inset\([\d.]+% [\d.]+% [\d.]+% [\d.]+%\)$/)
+  assert.equal(fb.imgClass, 'boxed')
+  assert.deepEqual(vb.rect, fb.rect)
+  const r = fb.rect
+  assert.equal(fb.imgStyle.maxWidth, 'none')
+  assert.equal(fb.imgStyle.width, `${Number(r.width.toFixed(2))}px`)
+  assert.equal(fb.imgStyle.left, `${Number(r.left.toFixed(2))}px`)
+  assert.ok(r.left <= 0 && r.top <= 0 && r.left + r.width >= 300 && r.top + r.height >= 300, 'the enlarged photo covers the frame')
+  // the inset percentages describe the same view rectangle
+  const [t, rt, b, l] = vb.imgStyle.objectViewBox.match(/[\d.]+/g).map(Number)
+  assert.ok(Math.abs(l / 100 * nat.w - v.x) < 0.1 && Math.abs(t / 100 * nat.h - v.y) < 0.1)
+  assert.ok(Math.abs((100 - l - rt) / 100 * nat.w - v.vw) < 0.1 && Math.abs((100 - t - b) / 100 * nat.h - v.vh) < 0.1)
+  // the wing box drawn on the photo lands centred in the frame with the margin
+  const m = boxInFrame(small, r)
+  assert.ok(Math.abs(m.left + m.width / 2 - 150) < 1 && Math.abs(m.width - 300 * CROP_MARGIN) < 1e-6)
+  // no size yet (image not loaded): no crop, no rect
+  assert.equal(cropLayout({ box: small, nat: { w: 0, h: 0 }, frame, fit: 'contain' }).rect, null)
+})
+
+test('inline compare round 2: focus order, sticky pair, numbered wings, source switch, framing', () => {
+  const tab = parse(readFileSync('src/components/AIIdTab.vue', 'utf8')).descriptor
+  const tpl = tab.template.content
+  const js = tab.scriptSetup.content
+  const css = tab.styles.map((s) => s.content).join('\n')
+  // page order = phone order = keyboard order
+  const at = (c) => tpl.indexOf(`class="${c}"`)
+  const order = ['area-top', 'area-cmp', 'area-preds', 'area-guide', 'area-where'].map(at)
+  assert.ok(order.every((i) => i > 0), 'all areas present')
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'top, pair, predictions, guide, where taken')
+  assert.doesNotMatch(tpl, /col-left/)
+  // computers: the pair's cell spans the three left rows, so the sticky pair has room to travel
+  assert.match(css, /grid-template-areas: "top cmp" "preds cmp" "where cmp"; grid-template-rows: auto auto minmax\(0, 1fr\)/)
+  assert.match(css, /\.cmp-sticky \{ position: sticky; top: 70px; \}/)
+  // the whole photo shows when the model reads the whole photo; numbered outlines for several wings
+  assert.match(js, /const box = has && r\.usedIndex !== -1 \?/)
+  assert.match(js, /const marks = r\.boxes\?\.length > 1 \? r\.boxes\.map/)
+  assert.match(tpl, /@mask="\(i\) => selectMask\(active, i\)"/)
+  // the model-crop controls say what they do, distinct from the view-only "Zoom to wings"
+  assert.match(tpl, />Identify whole photo</)
+  assert.match(tpl, />Identify wings only</)
+  assert.match(tpl, /Identify from:/)
+  assert.match(tpl, />Whole photo</)
+  assert.doesNotMatch(tpl, /Use full image|Use all wings/)
+
+  const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
+  const cmpTpl = panel.template.content.split('<section v-else class="ref-panel"')[0]
+  const classic = panel.template.content.split('<section v-else class="ref-panel"')[1]
+  // a plain pressed-button group, not tabs without a panel; arrow keys only on the photo and its strip
+  assert.match(cmpTpl, /class="cmp-seg" role="group" aria-label="Reference photo source"/)
+  assert.doesNotMatch(cmpTpl, /role="tab"|role="tablist"/)
+  assert.match(cmpTpl, /:aria-pressed="tab === 'field'"/)
+  assert.doesNotMatch(cmpTpl, /data-testid="inline-compare" @keydown/)
+  assert.match(cmpTpl, /class="cmp-tile ref" @keydown="onKey"/)
+  assert.match(classic, /role="tablist"/)        // the Collection drawer keeps its tabs
+  assert.match(classic, /@keydown="onKey"/)
+  assert.match(panel.scriptSetup.content, /const move = \(d\) => \(props\.user \? stepWrap\(d\) : step\(d\)\)/)
+  // your photo: keyed by its source, numbered wing outlines, "Zoom to wings" only when it changes the view
+  assert.match(cmpTpl, /<CropImg :key="user\.src"/)
+  assert.match(cmpTpl, /:marks="user\.marks\?\.length > 1 \? user\.marks : \[\]"/)
+  assert.match(cmpTpl, /v-if="user\.box && userZoomable"[^>]*data-testid="zoom-to-wings"|v-if="user\.box && userZoomable"[\s\S]*?data-testid="zoom-to-wings"/)
+  // museum photos keep their own wing-crop button
+  assert.match(cmpTpl, /v-if="heroBox && refZoomable"[\s\S]*?data-testid="toggle-ref-frame" @click="refFramed = !refFramed"/)
+  // the credit link has its own line and a text arrow (no emoji box)
+  assert.match(cmpTpl, /'View on iNaturalist' : 'View record' \}\} ↗&#xFE0E;/)
+  const pcss = panel.styles.map((s) => s.content).join('\n')
+  // light frame in light mode, the deep frame in dark mode; strip from tablets; switches in the reference column on computers
+  assert.match(pcss, /\.cmp-tile \{[^}]*background: var\(--wg-card-2\)/)
+  assert.match(pcss, /:global\(\[data-bs-theme="dark"\]\) \.cmp-tile \{ background: #0f172a; \}/)
+  assert.match(pcss, /@media \(min-width: 768px\) \{[^}]*\}\s*\.cmp \.strip \{ display: flex; \}/)
+  assert.match(pcss, /\.cmp-meta \{ grid-column: 2; grid-row: 4;/)
+  assert.match(pcss, /@media \(max-width: 480px\) \{\s*\.ov-prev \.dot, \.ov-next \.dot \{ width: 28px; height: 28px; \}/)
+  // CropImg draws the numbered outlines aligned to the rendered photo
+  const crop = parse(readFileSync('src/components/CropImg.vue', 'utf8')).descriptor
+  assert.match(crop.scriptSetup.content, /from '\.\.\/utils\/cropGeometry\.js'/)
+  assert.match(crop.template.content, /data-testid="wing-mark"/)
+  assert.match(crop.template.content, /@click\.stop="emit\('mark', i\)"/)
+  // narrowest phones: species names before the bar
+  assert.match(readFileSync('src/components/TaxonTree.vue', 'utf8'), /@media \(max-width: 400px\) \{ \.tt-bar \{ flex: 0 0 22px; \} \}/)
 })

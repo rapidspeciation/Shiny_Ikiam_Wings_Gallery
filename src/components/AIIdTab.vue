@@ -15,9 +15,11 @@
 // genus shows its top species; either photo opens the lightbox), the shared taxonomy
 // table (TaxonTree), the "Where taken?" chips (AILocationChips) and a visual guide for
 // look-alike pairs (ConfirmarVisualCard, utils/confirmarVisualRouter.js).
-// Phones: top match, the pair, predictions, guide, where taken. Tablets: top match,
-// the pair, predictions beside where taken, guide. Computers: top match, predictions
-// and where taken on the left, the pair (sticky) on the right, the guide under it.
+// The parts come in this order in the page (and so for keyboard focus): top match, the
+// pair, predictions, guide, where taken. Phones show them in that order. Tablets: top
+// match, the pair, predictions beside where taken, guide. Computers: top match,
+// predictions and where taken on the left, the pair on the right spanning all three (so
+// it stays pinned while the list scrolls), the guide below.
 // Tapping a candidate swaps the reference photo in place and brings the pair back
 // into view when it has scrolled away.
 import { ref, shallowRef, computed, watch, nextTick, toRaw, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue'
@@ -574,6 +576,8 @@ function selectTop(r) {
 // ---- the side-by-side pair ----
 // "Zoom to wings" frames the user's photo on the wings the model used (all, or the
 // chosen mask); off shows the whole photo. It only changes the view, not the model input.
+// When the model reads the whole photo, the whole photo shows. With several detected
+// wings, numbered outlines on the photo match the "Identify from" buttons.
 const framed = ref(true)
 function unionOf(boxes) {
   if (!boxes?.length) return null
@@ -584,8 +588,10 @@ const userPhoto = computed(() => {
   const r = active.value
   if (!r) return null
   const has = !!r.boxes?.length
-  const box = framed.value && has ? (r.usedIndex >= 0 && r.boxes[r.usedIndex] ? r.boxes[r.usedIndex].box : r.unionBox || unionOf(r.boxes)) : null
-  return { src: r.previewUrl, alt: `Your photo: ${r.filename}`, box, loading: !!r.maskLoading, framed: has ? framed.value : null }
+  const box = has && r.usedIndex !== -1 ? (r.usedIndex >= 0 && r.boxes[r.usedIndex] ? r.boxes[r.usedIndex].box : r.unionBox || unionOf(r.boxes)) : null
+  const marks = r.boxes?.length > 1 ? r.boxes.map((b, i) => ({ box: b.box, label: String(i + 1),
+    active: r.usedIndex === -2 || r.usedIndex === i, title: `Identify from wings ${i + 1}` })) : []
+  return { src: r.previewUrl, alt: `Your photo: ${r.filename}`, box, framed: framed.value, loading: !!r.maskLoading, marks }
 })
 // Tapping a candidate (or the top match) swaps the reference photo in place; when the
 // pair has scrolled up out of view (phones, tablets) it scrolls back into view.
@@ -755,45 +761,24 @@ const showAbout = ref(false)
 
           <template v-else>
             <div class="res-grid" :class="{ 'has-guide': !!activeConfirmarMatch }">
-              <!-- computers: one left column; phones and tablets place its parts around the pair -->
-              <div class="col-left">
-                <div class="area-top">
-                  <!-- calibrated confidence of the top species; a click shows it beside your photo again -->
-                  <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
-                    :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
-                    <span class="tm-main">
-                      <span class="tm-lbl">Top match<span v-if="topMatch.uncertain" class="tm-flag">Uncertain</span></span>
-                      <em class="tm-species">{{ topMatch.species }}</em>
-                      <span class="tm-genus">Genus: <em>{{ topMatch.genus }}</em> · {{ fmtPct(topMatch.genusPct) }}</span>
-                    </span>
-                    <span class="tm-score">
-                      <span class="tm-pct">{{ fmtPct(topMatch.speciesPct) }}</span>
-                      <span class="tm-cal">Calibrated confidence</span>
-                    </span>
-                    <span v-if="topMatch.uncertain" class="tm-hint">{{ topMatch.speciesPct >= MODERATE_CONFIDENCE ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
-                  </button>
-                  <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
-                  <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>
-                </div>
-                <div class="area-preds">
-                  <div class="preds-head">
-                    <div class="col-title" id="preds-lbl">Predictions</div>
-                    <span v-if="topMatch" class="preds-note">Relative shares across candidates</span>
-                  </div>
-                  <TaxonTree :pred="active.pred" :selected="active.selected" :reset-key="treeKey(active)"
-                    browse="vocabulary" thumbs former-names :genus-limit="4" label="Predictions"
-                    @select="(t) => selectTaxon(active, t)" />
-                  <!-- tablets and computers: the guide sits further down, so say it is there -->
-                  <button v-if="!isMobile && activeConfirmarMatch" type="button" class="btn btn-sm btn-outline-primary guide-jump"
-                    @click="scrollToGuide">{{ activeConfirmarMatch.displayKind === 'honest_note' ? 'Look-alike note' : 'Visual guide' }} &darr;</button>
-                </div>
-                <div class="area-where">
-                  <AILocationChips :key="active.id" :suggest="active.suggest" :loc="active.loc" :exif-gps="active.exifGps"
-                    :country-options="countryOptions" :status="active.priorStatus"
-                    @any="resetLocation(active)" @suggest="(s) => applySuggestion(active, s)"
-                    @set-country="(v) => setCountry(active, v)" @set-region="(v) => setRegion(active, v)"
-                    @set-pin="(p) => setPin(active, p)" @use-exif="useExif(active)" />
-                </div>
+              <!-- page order = phone order = focus order; computers place them in two columns -->
+              <div class="area-top">
+                <!-- calibrated confidence of the top species; a click shows it beside your photo again -->
+                <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
+                  :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
+                  <span class="tm-main">
+                    <span class="tm-lbl">Top match<span v-if="topMatch.uncertain" class="tm-flag">Uncertain</span></span>
+                    <em class="tm-species">{{ topMatch.species }}</em>
+                    <span class="tm-genus">Genus: <em>{{ topMatch.genus }}</em> · {{ fmtPct(topMatch.genusPct) }}</span>
+                  </span>
+                  <span class="tm-score">
+                    <span class="tm-pct">{{ fmtPct(topMatch.speciesPct) }}</span>
+                    <span class="tm-cal">Calibrated confidence</span>
+                  </span>
+                  <span v-if="topMatch.uncertain" class="tm-hint">{{ topMatch.speciesPct >= MODERATE_CONFIDENCE ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
+                </button>
+                <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
+                <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>
               </div>
 
               <!-- your photo beside the selected taxon's reference photo, always on screen -->
@@ -801,21 +786,25 @@ const showAbout = ref(false)
                 <div ref="cmpEl" class="cmp-sticky">
                   <AIReferencePanel :user="userPhoto" :compared="compared" former-names
                     :taxon="active.selected" :prob="selectedCal ?? selectedInfo?.prob ?? null" :calibrated="selectedCal !== null"
-                    :members="selectedMembers" :country="refCountry(active)" @frame="framed = !framed">
+                    :members="selectedMembers" :country="refCountry(active)" @frame="framed = !framed"
+                    @mask="(i) => selectMask(active, i)">
                     <template #user-caption>
                       <!-- which part of the photo the model reads: all wings, one set of wings, or the whole photo -->
-                      <div v-if="active.boxes.length > 1" class="mask-ctl" role="group" aria-label="Wings the model reads">
-                        <button type="button" class="mask-opt" :class="{ on: active.usedIndex === -2 }" :aria-pressed="active.usedIndex === -2"
-                          :disabled="active.maskLoading" @click="useAll(active)">All wings</button>
-                        <button v-for="(b, i) in active.boxes" :key="i" type="button" class="mask-opt" :class="{ on: active.usedIndex === i }"
-                          :aria-pressed="active.usedIndex === i" :aria-label="`Use wings ${i + 1} only`" :disabled="active.maskLoading"
-                          @click="selectMask(active, i)">{{ i + 1 }}</button>
-                        <button type="button" class="mask-opt" :class="{ on: active.usedIndex === -1 }" :aria-pressed="active.usedIndex === -1"
-                          :disabled="active.maskLoading" @click="useFull(active)">Full image</button>
+                      <div v-if="active.boxes.length > 1" class="mask-row">
+                        <span class="mask-lbl" id="mask-lbl">Identify from:</span>
+                        <div class="mask-ctl" role="group" aria-labelledby="mask-lbl">
+                          <button type="button" class="mask-opt" :class="{ on: active.usedIndex === -2 }" :aria-pressed="active.usedIndex === -2"
+                            :disabled="active.maskLoading" @click="useAll(active)">All wings</button>
+                          <button v-for="(b, i) in active.boxes" :key="i" type="button" class="mask-opt" :class="{ on: active.usedIndex === i }"
+                            :aria-pressed="active.usedIndex === i" :aria-label="`Wings ${i + 1} only`" :disabled="active.maskLoading"
+                            @click="selectMask(active, i)">{{ i + 1 }}</button>
+                          <button type="button" class="mask-opt" :class="{ on: active.usedIndex === -1 }" :aria-pressed="active.usedIndex === -1"
+                            :disabled="active.maskLoading" @click="useFull(active)">Whole photo</button>
+                        </div>
                       </div>
                       <template v-else-if="active.boxes.length">
-                        <button v-if="active.usedIndex !== -1" type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useFull(active)">Use full image</button>
-                        <button v-else type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useAll(active)">Use all wings</button>
+                        <button v-if="active.usedIndex !== -1" type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useFull(active)">Identify whole photo</button>
+                        <button v-else type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useAll(active)">Identify wings only</button>
                       </template>
                       <span v-else class="mask-note">No wings detected, using the centre of the photo.</span>
                     </template>
@@ -823,11 +812,32 @@ const showAbout = ref(false)
                 </div>
               </div>
 
+              <div class="area-preds">
+                <div class="preds-head">
+                  <div class="col-title" id="preds-lbl">Predictions</div>
+                  <span v-if="topMatch" class="preds-note">Relative shares across candidates</span>
+                </div>
+                <TaxonTree :pred="active.pred" :selected="active.selected" :reset-key="treeKey(active)"
+                  browse="vocabulary" thumbs former-names :genus-limit="4" label="Predictions"
+                  @select="(t) => selectTaxon(active, t)" />
+                <!-- tablets and computers: the guide sits further down, so say it is there -->
+                <button v-if="!isMobile && activeConfirmarMatch" type="button" class="btn btn-sm btn-outline-primary guide-jump"
+                  @click="scrollToGuide">{{ activeConfirmarMatch.displayKind === 'honest_note' ? 'Look-alike note' : 'Visual guide' }} &darr;</button>
+              </div>
+
               <!-- the visual guide for look-alike pairs: under the predictions on phones, in its own wide area elsewhere -->
               <div v-if="activeConfirmarMatch" ref="guideArea" class="area-guide">
                 <ConfirmarVisualCard :match="activeConfirmarMatch" :user-photo-src="active.previewUrl || ''"
                   @select-card="(id) => onGuideCard(active, id)" @select-side="(sd) => onGuideSide(active, sd)"
                   @select-guide="(id) => onGuidePair(active, id)" />
+              </div>
+
+              <div class="area-where">
+                <AILocationChips :key="active.id" :suggest="active.suggest" :loc="active.loc" :exif-gps="active.exifGps"
+                  :country-options="countryOptions" :status="active.priorStatus"
+                  @any="resetLocation(active)" @suggest="(s) => applySuggestion(active, s)"
+                  @set-country="(v) => setCountry(active, v)" @set-region="(v) => setRegion(active, v)"
+                  @set-pin="(p) => setPin(active, p)" @use-exif="useExif(active)" />
               </div>
             </div>
           </template>
@@ -1161,11 +1171,10 @@ const showAbout = ref(false)
 .pt-name { color: var(--wg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* results grid. Phones: top match, the pair, predictions, guide, where taken.
-   The left column's parts join the grid (display: contents) until computers. */
+/* results grid. The page order is the phone order: top match, the pair, predictions,
+   guide, where taken (so keyboard focus follows what is on screen). */
 .res-grid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 1.25rem;
   grid-template-areas: "top" "cmp" "preds" "guide" "where"; }
-.col-left { display: contents; }
 .area-top { grid-area: top; min-width: 0; }
 .area-preds { grid-area: preds; min-width: 0; margin-top: 1rem; }
 .area-where { grid-area: where; min-width: 0; margin-top: 1rem; }
@@ -1181,16 +1190,22 @@ const showAbout = ref(false)
   .area-preds, .area-where { margin-top: 1.1rem; }
   .area-preds .btn.guide-jump { display: inline-flex; }
 }
-/* computers: top match, predictions and where taken | the pair (sticky), the guide under the pair */
+/* computers: top match, predictions and where taken stacked on the left; the pair spans
+   all three rows on the right, so its cell is as tall as the left column and the pair
+   stays pinned (sticky) while a long candidate list scrolls; the guide below both */
 @media (min-width: 1200px) {
   .res-grid { grid-template-columns: minmax(300px, .9fr) minmax(0, 2.15fr);
-    grid-template-areas: "left cmp" "left guide"; grid-template-rows: auto 1fr; }
-  .col-left { display: block; grid-area: left; min-width: 0; }
+    grid-template-areas: "top cmp" "preds cmp" "where cmp"; grid-template-rows: auto auto minmax(0, 1fr); }
+  .res-grid.has-guide { grid-template-areas: "top cmp" "preds cmp" "where cmp" "guide guide"; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .area-top .top-match { margin-bottom: .5rem; }
+  .area-cmp { align-self: stretch; }
   .cmp-sticky { position: sticky; top: 70px; }
-  .area-guide { align-self: start; }
+  .res-grid.has-guide .area-guide { justify-self: center; align-self: start; margin-top: 1.5rem; }
 }
 
 /* under your photo: which part of the photo the model reads */
+.mask-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
+.mask-lbl { font-size: .75rem; color: var(--wg-muted); }
 .mask-btn { padding: 0; font-size: .75rem; text-align: left; }
 .mask-note { display: block; font-size: .75rem; color: var(--wg-muted); }
 .mask-ctl { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--wg-control-border); border-radius: 6px; overflow: hidden; background: var(--wg-card); }
@@ -1199,6 +1214,12 @@ const showAbout = ref(false)
 .mask-opt:hover { background: var(--wg-chip-bg); color: var(--wg-chip-text); }
 .mask-opt.on { background: var(--wg-sel-bg); color: var(--wg-text-strong); box-shadow: inset 0 0 0 1px #16a34a; }
 .mask-opt:focus-visible { outline-offset: -4px; }
+/* phones: the photo column is narrow, so the choices wrap as separate pills instead of a broken box */
+@media (max-width: 767.98px) {
+  .mask-ctl { gap: 4px; border: 0; border-radius: 0; overflow: visible; background: transparent; }
+  .mask-opt { border: 1px solid var(--wg-control-border); border-radius: 6px; background: var(--wg-card); }
+  .mask-opt + .mask-opt { border-left: 1px solid var(--wg-control-border); }
+}
 /* touch: every control here is a 44 px target */
 @media (pointer: coarse) {
   .mask-btn { display: inline-flex; align-items: center; min-height: 44px; }

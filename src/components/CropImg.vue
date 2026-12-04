@@ -1,20 +1,24 @@
 <script setup>
 // One photo filling its frame, optionally framed on a box (normalised [x1, y1, x2, y2],
-// e.g. the detected wings). With a box it shows the part of the photo around the box
-// in the frame's shape, so the box fits with a small margin and nothing outside the
-// photo shows; when the box covers most of the photo it shows the whole photo
-// (`fit`). The <img> always fills the frame: object-view-box where the browser has
-// it, else an enlarged image placed inside the clipped frame. Used by the inline
-// comparison (AIReferencePanel).
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+// e.g. the detected wings). With a box and `zoomed` it shows the part of the photo
+// around the box in the frame's shape, with a clear margin; a close-up (the box already
+// fills most of the photo) stays whole. Geometry: utils/cropGeometry.js (object-view-box
+// where the browser has it, else an enlarged image placed inside the clipped frame).
+// `marks` draws numbered outlines (e.g. several detected wings) on the photo, aligned
+// in both modes; clicking a number emits `mark`. Used by the inline comparison
+// (AIReferencePanel).
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { cropLayout, boxInFrame } from '../utils/cropGeometry.js'
 
 const props = defineProps({
   src: { type: String, default: '' },
   alt: { type: String, default: '' },
   box: { type: Array, default: null },
-  fit: { type: String, default: 'cover' },   // 'cover' | 'contain' (no box)
+  zoomed: { type: Boolean, default: true },   // false: the whole photo even with a box
+  fit: { type: String, default: 'cover' },     // 'cover' | 'contain' (whole photo)
+  marks: { type: Array, default: () => [] },   // [{ box, label, active, title }]
 })
-const emit = defineEmits(['load', 'error'])
+const emit = defineEmits(['load', 'error', 'zoomable', 'mark'])
 
 const frame = ref(null)
 const nat = ref({ w: 0, h: 0 })
@@ -27,30 +31,25 @@ function onLoad(e) {
 }
 
 const hasViewBox = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('object-view-box', 'inset(0% 0% 0% 0%)')
-// the part of the photo to show (natural px), in the frame's shape; null: show it whole
-const view = computed(() => {
-  const b = props.box
-  const { w: W, h: H } = nat.value
+const layout = computed(() => cropLayout({ box: props.box, nat: nat.value, frame: size.value, fit: props.fit, zoomed: props.zoomed, hasViewBox }))
+// tells the parent whether its "Zoom to wings" button would change anything
+watch(() => layout.value.zoomable, (z) => emit('zoomable', z), { immediate: true })
+
+const BADGE = 22
+const drawn = computed(() => {
+  const r = layout.value.rect
+  if (!r || !props.marks?.length) return []
   const { w: CW, h: CH } = size.value
-  if (!b || !W || !H || !CW || !CH) return null
-  const bw = Math.max(1, (b[2] - b[0]) * W), bh = Math.max(1, (b[3] - b[1]) * H)
-  const k = Math.max(bw / CW, bh / CH) / 0.94          // photo px per frame px
-  if (k >= Math.min(W / CW, H / CH)) return null       // the box fills most of the photo
-  const vw = CW * k, vh = CH * k
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
-  return { x: clamp(((b[0] + b[2]) / 2) * W - vw / 2, 0, W - vw), y: clamp(((b[1] + b[3]) / 2) * H - vh / 2, 0, H - vh), vw, vh, k }
+  return props.marks.map((m) => {
+    const b = boxInFrame(m.box, r)
+    if (!b) return null
+    // the number sits in the outline's top-left corner, kept inside the frame
+    const bx = Math.min(Math.max(b.left + 3, 3), CW - BADGE - 3)
+    const by = Math.min(Math.max(b.top + 3, 3), CH - BADGE - 3)
+    return { ...m, style: { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` },
+      badge: { left: `${bx}px`, top: `${by}px` } }
+  })
 })
-const pct = (v, of) => `${((v / of) * 100).toFixed(3)}%`
-const boxStyle = computed(() => {
-  const v = view.value
-  if (!v) return null
-  const { w: W, h: H } = nat.value
-  if (hasViewBox) {
-    return { objectViewBox: `inset(${pct(v.y, H)} ${pct(W - v.x - v.vw, W)} ${pct(H - v.y - v.vh, H)} ${pct(v.x, W)})` }
-  }
-  return { width: `${W / v.k}px`, height: `${H / v.k}px`, left: `${-v.x / v.k}px`, top: `${-v.y / v.k}px`, maxWidth: 'none' }
-})
-const imgClass = computed(() => (!boxStyle.value ? `fit-${props.fit}` : hasViewBox ? 'fit-cover' : 'boxed'))
 
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined' || !frame.value) return
@@ -63,8 +62,14 @@ onBeforeUnmount(() => ro?.disconnect())
 <template>
   <span ref="frame" class="crop-img">
     <img :src="src" :alt="alt" referrerpolicy="no-referrer" draggable="false"
-      :class="imgClass" :style="boxStyle || undefined"
+      :class="layout.imgClass" :style="layout.imgStyle || undefined"
       @load="onLoad" @error="emit('error', $event)" />
+    <template v-for="(m, i) in drawn" :key="i">
+      <span v-if="m" class="crop-mark" :class="{ on: m.active }" :style="m.style" aria-hidden="true"></span>
+      <button v-if="m" type="button" class="crop-mark-n" :class="{ on: m.active }" :style="m.badge" tabindex="-1"
+        :aria-label="m.title || `Wings ${m.label}`" :aria-pressed="!!m.active" data-testid="wing-mark"
+        @click.stop="emit('mark', i)">{{ m.label }}</button>
+    </template>
   </span>
 </template>
 
@@ -75,4 +80,16 @@ onBeforeUnmount(() => ro?.disconnect())
 .crop-img img.fit-cover { object-fit: cover; }
 .crop-img img.fit-contain { object-fit: contain; }
 .crop-img img.boxed { max-width: none; }
+/* numbered wing outlines: the wings the model reads in green, the others white */
+.crop-mark { position: absolute; z-index: 2; pointer-events: none; border: 2px dashed rgba(255, 255, 255, 0.9); border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.55), inset 0 0 0 1px rgba(15, 23, 42, 0.35); }
+.crop-mark.on { border: 2px solid #16a34a; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.crop-mark-n { position: absolute; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: .75rem; font-weight: 700; line-height: 1; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+.crop-mark-n.on { background: #16a34a; border-color: #fff; }
+.crop-mark-n:hover { transform: scale(1.1); }
+.crop-mark-n:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* touch: a 44 px target around the 22 px number */
+.crop-mark-n::before { content: ""; position: absolute; inset: -11px; }
 </style>

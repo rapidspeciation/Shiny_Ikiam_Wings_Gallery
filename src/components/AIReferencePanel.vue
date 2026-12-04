@@ -10,8 +10,10 @@
 // thumbnail strip.
 // Compare mode (`user` given, AI Identifier): the user's photo and the reference photo
 // side by side in two matching frames, always on screen. Either photo (or its zoom
-// button) opens the shared lightbox with [your photo, ...reference photos]. The
-// Field / Museum switch, guide links and place filter sit under the pair.
+// button) opens the shared lightbox with [your photo, ...reference photos]. Several
+// detected wings show as numbered outlines on the user's photo. The Field / Museum
+// switch, guide links and place filter sit under the pair (computers: under the
+// reference caption). A source with no photo left shows why, never a blank frame.
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import AIPhotoView from './AIPhotoView.vue'
 import CropImg from './CropImg.vue'
@@ -22,6 +24,7 @@ import { fieldPhotos, inatSearchUrl, isSubspecies } from '../utils/inatPhotos.js
 import { getBoxes, getLinks, SOURCE_KEYS, SOURCE_LABELS, SOURCE_FULL_NAMES } from '../composables/useCurationData.js'
 import { fmtPct } from '../utils/aiCandidates.js'
 import { fallbackToDirect, unproxiedUrl } from '../utils/imageProxy.js'
+import { photoKey, visiblePhotos, clampIndex, refTileState, sourceLabel } from '../utils/refPhotos.js'
 import { loadTaxonNames, taxonNamesVersion, formerlyText } from '../utils/taxonNames.js'
 
 const props = defineProps({
@@ -32,11 +35,12 @@ const props = defineProps({
   compact: { type: Boolean, default: false }, // bottom-sheet variant (smaller image)
   members: { type: Array, default: () => [] }, // genus selection: its top species
   formerNames: { type: Boolean, default: false }, // header adds "formerly <old name>" (AI Identifier)
-  // compare mode: { src, alt, box, loading } of the user's photo (box: normalised crop to frame, or null)
+  // compare mode: the user's photo { src, alt, box, framed, loading, marks }
+  // (box: the wings to frame on, or null; framed: "Zoom to wings" on; marks: numbered wing outlines)
   user: { type: Object, default: null },
   compared: { type: Boolean, default: false },  // showing a candidate other than the top match
 })
-const emit = defineEmits(['frame'])   // compare mode: the user's "Zoom to wings" button
+const emit = defineEmits(['frame', 'mask'])   // compare mode: the user's "Zoom to wings" button, a numbered wing outline
 
 const MUSEUM_MAX = 16
 const PER_MEMBER = 4   // genus mode: photos per species
@@ -60,10 +64,11 @@ const formerly = computed(() => {
 })
 
 const place = computed(() => (allPlaces.value ? '' : props.country))
-const photos = computed(() => (tab.value === 'field' ? field.value.photos : museum.value.photos)
-  .filter((p) => !broken.value.has(p.thumb || p.url)))
-function markBroken(p) { broken.value = new Set(broken.value).add(p.thumb || p.url) }
-const current = computed(() => photos.value[index.value] || null)
+const photos = computed(() => visiblePhotos(tab.value === 'field' ? field.value.photos : museum.value.photos, broken.value))
+function markBroken(p) { broken.value = new Set(broken.value).add(photoKey(p)) }
+// a failed photo drops out of the list: stay on a photo that still exists (the last one fails: step back)
+const current = computed(() => photos.value[clampIndex(index.value, photos.value.length)] || null)
+watch(() => photos.value.length, (n) => { index.value = clampIndex(index.value, n) })
 // Large image failed through the proxy: retry the original URL once, else hide it.
 function onHeroError() {
   const p = current.value
@@ -73,7 +78,15 @@ function onHeroError() {
   else markBroken(p)
 }
 const count = (s) => (s.state === 'ready' || s.state === 'empty'
-  ? String(s.photos.filter((p) => !broken.value.has(p.thumb || p.url)).length) : '…')
+  ? String(visiblePhotos(s.photos, broken.value).length) : '…')
+// compare mode: the switch labels ("Museum" while loading, "Museum (12)" once loaded),
+// what the reference frame shows, and the other source to offer when this one has nothing
+const setOf = (k) => (k === 'field' ? field.value : museum.value)
+const shown = (k) => visiblePhotos(setOf(k).photos, broken.value).length
+const srcLabel = (k) => sourceLabel(k === 'field' ? 'Field photos' : 'Museum', setOf(k), shown(k))
+const refState = computed(() => refTileState(setOf(tab.value), photos.value.length))
+const altTab = computed(() => (tab.value === 'field' ? 'museum' : 'field'))
+const altCount = computed(() => (setOf(altTab.value).state === 'ready' ? shown(altTab.value) : 0))
 
 // Genus mode: when the taxon is a genus with known member species.
 const groupMembers = computed(() => (isGenus.value ? props.members.slice(0, 3) : []))
@@ -165,23 +178,30 @@ function zoom(i) {
 }
 let swipedAt = 0
 function onHeroClick() { if (Date.now() - swipedAt > 400) zoom(index.value + 1) }
-// museum photo framed on its wings when "Zoom to wings" is on
+// museum photo: its wings, framed while "Zoom to wings" is on (starts from the navbar
+// preference, then the button on the reference photo switches it here)
+const refFramed = ref(zoomWings.value)
+watch(zoomWings, (v) => { refFramed.value = v })
+const refZoomable = ref(false)   // CropImg: framing on the wings changes the view
+const userZoomable = ref(false)
 const heroBox = computed(() => {
-  if (tab.value !== 'museum' || !zoomWings.value || !heroBoxes.value.length) return null
+  if (tab.value !== 'museum' || !heroBoxes.value.length) return null
   const bs = heroBoxes.value.map((b) => b.box || b).filter((b) => Array.isArray(b) && b.length === 4)
   if (!bs.length) return null
   return [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))]
 })
 
-// compare mode: the arrows go round, so both always show
+// compare mode: the arrows, arrow keys and swipes go round, so both arrows always show
 function stepWrap(d) {
   const n = photos.value.length
-  if (n > 1) index.value = (index.value + d + n) % n
+  if (n > 1) index.value = (clampIndex(index.value, n) + d + n) % n
 }
+const move = (d) => (props.user ? stepWrap(d) : step(d))
+// classic panel: on the whole panel; compare mode: only on the reference photo and its strip
 function onKey(e) {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return
-  if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
-  else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1) }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); move(1) }
 }
 // swipe left/right on the large image (phones)
 let touch = null
@@ -191,7 +211,7 @@ function onTouchEnd(e) {
   const t = e.changedTouches[0]
   const dx = t.clientX - touch.x, dy = t.clientY - touch.y
   touch = null
-  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swipedAt = Date.now(); step(dx < 0 ? 1 : -1) }
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swipedAt = Date.now(); move(dx < 0 ? 1 : -1) }
 }
 defineExpose({ step })
 
@@ -212,19 +232,20 @@ const altFor = (p, i) => (tab.value === 'field'
 
 <template>
   <!-- compare mode: the user's photo beside the reference photo, two matching frames -->
-  <section v-if="user" class="ref-panel cmp" aria-label="Your photo beside reference photos" data-testid="inline-compare" @keydown="onKey">
+  <section v-if="user" class="ref-panel cmp" aria-label="Your photo beside reference photos" data-testid="inline-compare">
     <div class="cmp-grid">
       <figure class="cmp-col" data-testid="compare-user">
         <div class="cmp-head"><span class="cmp-lbl">Your photo</span></div>
-        <div class="cmp-tile">
-          <button type="button" class="cmp-hit" tabindex="-1" @click="zoom(0)">
-            <CropImg :src="user.src" :alt="user.alt || 'Your photo'" :box="user.box || null" fit="contain" />
-          </button>
-          <!-- "Zoom to wings": frame the photo on the wings the model reads, or show all of it -->
-          <button v-if="user.framed === true || user.framed === false" type="button" class="ov-btn ov-frame" :aria-pressed="user.framed"
-            aria-label="Zoom to wings" :title="user.framed ? 'Show the whole photo' : 'Zoom to wings'" data-testid="zoom-to-wings" @click="emit('frame')">
+        <div class="cmp-tile user" :class="{ marked: user.marks?.length > 1 }">
+          <CropImg :key="user.src" :src="user.src" :alt="user.alt || 'Your photo'" :box="user.box || null" :zoomed="user.framed !== false"
+            fit="contain" :marks="user.marks?.length > 1 ? user.marks : []" @zoomable="(z) => (userZoomable = z)" @mark="(i) => emit('mask', i)" />
+          <!-- the photo opens the lightbox; the numbered wing outlines sit above it -->
+          <button type="button" class="cmp-hit" tabindex="-1" aria-label="Open your photo full size" @click="zoom(0)"></button>
+          <!-- "Zoom to wings": frame the photo on the wings the model reads, or show all of it (view only) -->
+          <button v-if="user.box && userZoomable" type="button" class="ov-btn ov-frame" :aria-pressed="user.framed !== false"
+            aria-label="Zoom to wings" :title="user.framed !== false ? 'Show the whole photo' : 'Zoom to wings'" data-testid="zoom-to-wings" @click="emit('frame')">
             <span class="dot">
-              <svg v-if="user.framed" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5" /></svg>
+              <svg v-if="user.framed !== false" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5" /></svg>
               <svg v-else viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><circle cx="12" cy="12" r="2.5" /></svg>
             </span>
           </button>
@@ -232,7 +253,7 @@ const altFor = (p, i) => (tab.value === 'field'
             data-testid="zoom-user-photo" @click="zoom(0)">
             <span class="dot"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6" /></svg></span>
           </button>
-          <div v-if="user.loading" class="cmp-busy" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Running this mask…</div>
+          <div v-if="user.loading" class="cmp-busy" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Identifying…</div>
         </div>
         <figcaption class="cmp-cap"><slot name="user-caption" /></figcaption>
       </figure>
@@ -241,20 +262,23 @@ const altFor = (p, i) => (tab.value === 'field'
         <div class="cmp-head">
           <span class="cmp-taxon" :class="{ compared }" data-testid="compare-ref-taxon"><em>{{ taxon || 'No taxon selected' }}</em> <span v-if="compared && prob != null" class="cmp-pct">{{ fmtPct(prob) }}</span></span>
         </div>
-        <div class="cmp-tile ref" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
-          <div v-if="(tab === 'field' ? field : museum).state === 'loading'" class="cmp-empty" role="status">
+        <!-- Left / Right step the photos only here and on the strip, not on the switches or links -->
+        <div class="cmp-tile ref" @keydown="onKey" @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
+          <div v-if="refState === 'loading'" class="cmp-empty" role="status">
             <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
             <span>Loading {{ tab === 'field' ? 'field' : 'museum' }} photos…</span>
           </div>
-          <div v-else-if="tab === 'field' && (field.state === 'empty' || field.state === 'error')" class="cmp-empty">
-            <span>{{ field.state === 'error' ? 'Could not load field photos.' : 'No field photos found.' }}</span>
-            <a v-if="taxon" :href="inatSearchUrl(taxon)" target="_blank" rel="noopener noreferrer" class="cmp-link">Search iNaturalist ↗</a>
+          <!-- nothing to show (none found, or every photo failed to load): say so, offer the other source -->
+          <div v-else-if="refState !== 'photo'" class="cmp-empty" role="status" data-testid="ref-unavailable">
+            <span class="cmp-empty-msg">{{ refState === 'error' ? 'Could not load field photos.' : tab === 'field' ? 'No field photos available.' : 'No museum photos available.' }}</span>
+            <button v-if="altCount" type="button" class="cmp-alt-btn" data-testid="ref-switch-alt" @click="tab = altTab">
+              {{ altTab === 'museum' ? 'Show museum photos' : 'Show field photos' }} ({{ altCount }})</button>
+            <a v-if="tab === 'field' && taxon" :href="inatSearchUrl(taxon)" target="_blank" rel="noopener noreferrer" class="cmp-link">Search iNaturalist ↗&#xFE0E;</a>
           </div>
-          <div v-else-if="tab === 'museum' && museum.state === 'empty'" class="cmp-empty">No museum photos found.</div>
           <template v-else-if="current">
             <button type="button" class="cmp-hit" tabindex="-1" @click="onHeroClick">
-              <CropImg :key="current.url" :src="current.url" :alt="altFor(current, index)" :box="heroBox"
-                :fit="tab === 'field' ? 'cover' : 'contain'" @error="onHeroError" />
+              <CropImg :key="current.url" :src="current.url" :alt="altFor(current, index)" :box="heroBox" :zoomed="refFramed"
+                :fit="tab === 'field' ? 'cover' : 'contain'" @zoomable="(z) => (refZoomable = z)" @error="onHeroError" />
             </button>
             <span v-if="photos.length > 1" class="counter" aria-live="polite">{{ index + 1 }} / {{ photos.length }}</span>
             <button v-if="photos.length > 1" type="button" class="ov-btn ov-prev" aria-label="Previous photo" @click="stepWrap(-1)">
@@ -262,6 +286,14 @@ const altFor = (p, i) => (tab.value === 'field'
             </button>
             <button v-if="photos.length > 1" type="button" class="ov-btn ov-next" aria-label="Next photo" @click="stepWrap(1)">
               <span class="dot"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
+            </button>
+            <!-- museum photos with wing boxes: their own "Zoom to wings" -->
+            <button v-if="heroBox && refZoomable" type="button" class="ov-btn ov-frame" :aria-pressed="refFramed"
+              aria-label="Zoom to wings" :title="refFramed ? 'Show the whole photo' : 'Zoom to wings'" data-testid="toggle-ref-frame" @click="refFramed = !refFramed">
+              <span class="dot">
+                <svg v-if="refFramed" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5" /></svg>
+                <svg v-else viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><circle cx="12" cy="12" r="2.5" /></svg>
+              </span>
             </button>
             <button type="button" class="ov-btn ov-zoom" aria-label="Open the reference photo full size" title="Full size"
               data-testid="zoom-ref-photo" @click="zoom(index + 1)">
@@ -271,20 +303,21 @@ const altFor = (p, i) => (tab.value === 'field'
         </div>
         <figcaption class="cmp-cap">
           <p v-if="current" class="cmp-credit">
-            <em v-if="current.group" class="cap-group">{{ current.group }}</em>
-            <template v-if="tab === 'field'">
-              <span v-if="current.place" class="cap-place">{{ current.place }}</span>
-              <span v-if="current.observer" class="cap-by">Photo: {{ current.observer }}</span>
-              <a v-if="current.link" :href="current.link" target="_blank" rel="noopener noreferrer" class="cap-link">View on iNaturalist ↗</a>
-            </template>
-            <template v-else>
-              <span v-if="current.caption" class="cap-place">{{ current.caption }}</span>
-              <span v-if="current.credit && current.source !== 'sanger'" class="cap-by">{{ current.credit }}</span>
-              <a v-if="current.link" :href="current.link" target="_blank" rel="noopener noreferrer" class="cap-link">View record ↗</a>
-            </template>
+            <span class="cmp-credit-txt">
+              <em v-if="current.group" class="cap-group">{{ current.group }}</em>
+              <template v-if="tab === 'field'">
+                <span v-if="current.place" class="cap-place">{{ current.place }}</span>
+                <span v-if="current.observer" class="cap-by">Photo: {{ current.observer }}</span>
+              </template>
+              <template v-else>
+                <span v-if="current.caption" class="cap-place">{{ current.caption }}</span>
+                <span v-if="current.credit && current.source !== 'sanger'" class="cap-by">{{ current.credit }}</span>
+              </template>
+            </span>
+            <a v-if="current.link" :href="current.link" target="_blank" rel="noopener noreferrer" class="cap-link">{{ tab === 'field' ? 'View on iNaturalist' : 'View record' }} ↗&#xFE0E;</a>
           </p>
         </figcaption>
-        <div v-if="current && photos.length > 1" class="strip" aria-label="Photos">
+        <div v-if="current && photos.length > 1" class="strip" aria-label="Photos" @keydown="onKey">
           <button v-for="(p, i) in photos" :key="`${i}|${p.url}`" type="button" class="thumb"
             :aria-label="`Show photo ${i + 1} of ${photos.length}${p.group ? `, ${p.group}` : ''}`" :aria-current="i === index ? 'true' : undefined"
             :title="p.group || undefined" :class="{ active: i === index, 'group-start': p.group && i > 0 && photos[i - 1].group !== p.group }"
@@ -295,11 +328,11 @@ const altFor = (p, i) => (tab.value === 'field'
       </figure>
 
       <div class="cmp-meta">
-        <div class="cmp-seg" role="tablist" aria-label="Reference photo source">
-          <button type="button" role="tab" class="cmp-seg-btn" :class="{ on: tab === 'field' }" :aria-selected="tab === 'field'"
-            data-testid="ref-set-field" @click="tab = 'field'">Field photos ({{ count(field) }})</button>
-          <button type="button" role="tab" class="cmp-seg-btn" :class="{ on: tab === 'museum' }" :aria-selected="tab === 'museum'"
-            data-testid="ref-set-museum" @click="tab = 'museum'">Museum ({{ count(museum) }})</button>
+        <div class="cmp-seg" role="group" aria-label="Reference photo source">
+          <button type="button" class="cmp-seg-btn" :class="{ on: tab === 'field' }" :aria-pressed="tab === 'field'"
+            data-testid="ref-set-field" @click="tab = 'field'">{{ srcLabel('field') }}</button>
+          <button type="button" class="cmp-seg-btn" :class="{ on: tab === 'museum' }" :aria-pressed="tab === 'museum'"
+            data-testid="ref-set-museum" @click="tab = 'museum'">{{ srcLabel('museum') }}</button>
         </div>
         <div v-if="links.length" class="cmp-guides">
           <span class="cmp-guides-lbl">Guides</span>
@@ -459,12 +492,20 @@ const altFor = (p, i) => (tab.value === 'field'
 /* a candidate other than the top match: the selected row's green, so it is clear which taxon is shown */
 .cmp-taxon.compared { padding: .1rem .45rem .1rem .6rem; border-radius: 4px; background: var(--wg-sel-bg); box-shadow: inset 3px 0 0 #16a34a; color: var(--wg-text-strong); font-weight: 600; }
 .cmp-pct { margin-left: .2rem; font-variant-numeric: tabular-nums; }
-.cmp-tile { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; background: #0f172a; border: 1px solid var(--wg-line-strong); }
+.cmp-tile { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; background: var(--wg-card-2); border: 1px solid var(--wg-line-strong); }
+/* light: a light neutral frame around a whole photo; dark: the deep frame */
+:global([data-bs-theme="dark"]) .cmp-tile { background: #0f172a; }
 .cmp-hit { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
-.cmp-hit :deep(img) { transition: transform .16s ease; }
-@media (hover: hover) { .cmp-hit:hover :deep(img) { transform: scale(1.03); } }
-.cmp-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; padding: .75rem; text-align: center; font-size: .8rem; color: #e2e8f0; }
-.cmp-empty .cmp-link { color: #9ec5fe; }
+.cmp-tile :deep(.crop-img > img) { transition: transform .16s ease; }
+/* hover zoom, except while numbered wing outlines are drawn (they must stay on the wings) */
+@media (hover: hover) { .cmp-tile:not(.marked):hover :deep(.crop-img > img) { transform: scale(1.03); } }
+.cmp-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: .75rem; text-align: center; font-size: .8rem; color: var(--wg-text-2); }
+.cmp-empty-msg { font-weight: 600; }
+.cmp-empty .cmp-link { display: inline-flex; align-items: center; min-height: 30px; }
+.cmp-alt-btn { min-height: 34px; padding: 0 .75rem; border: 1px solid var(--wg-chip-border); border-radius: 999px; background: var(--wg-chip-bg); color: var(--wg-chip-text); font-size: .8rem; font-weight: 600; }
+.cmp-alt-btn:hover { background: var(--wg-chip-hover); }
+:global([data-bs-theme="dark"]) .cmp-empty { color: #e2e8f0; }
+:global([data-bs-theme="dark"]) .cmp-empty .cmp-link { color: #9ec5fe; }
 .cmp-busy { position: absolute; left: 6px; bottom: 6px; right: 50px; z-index: 3; display: flex; align-items: center; gap: .35rem; padding: 3px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: .75rem; }
 .cmp .counter { top: 6px; left: 6px; z-index: 3; font-size: .75rem; line-height: 1.5; padding: 0 6px; color: #fff; background: rgba(15, 23, 42, 0.72); border-radius: 4px; pointer-events: none; }
 /* photo buttons: a 44 px round target with a 34 px dark disc, white icon */
@@ -480,11 +521,18 @@ const altFor = (p, i) => (tab.value === 'field'
 .ov-frame { right: 1px; top: 1px; }
 .cmp-cap { min-width: 0; font-size: .75rem; color: var(--wg-muted); }
 .cmp-credit { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
-.cmp-credit > span::after, .cmp-credit > em::after { content: " · "; font-style: normal; font-weight: 400; color: var(--wg-muted); }
-.cmp-credit > :last-child::after { content: none; }
+/* phones: place, photographer and link each on their own line (no dots to dangle);
+   wider frames: place · photographer on one line, the link under it */
+.cmp-credit-txt > span, .cmp-credit-txt > em { display: block; }
+.cmp-credit-txt:empty { display: none; }
+@media (min-width: 768px) {
+  .cmp-credit-txt > span, .cmp-credit-txt > em { display: inline; }
+  .cmp-credit-txt > span::after, .cmp-credit-txt > em::after { content: " · "; font-style: normal; font-weight: 400; color: var(--wg-muted); }
+  .cmp-credit-txt > :last-child::after { content: none; }
+}
 .cmp-credit .cap-place { font-weight: 600; color: var(--wg-text-2); }
 .cmp-credit .cap-group { font-weight: 600; color: var(--wg-top-text); }
-.cmp-credit .cap-link { white-space: nowrap; }
+.cmp-credit .cap-link { display: table; white-space: nowrap; }
 .cmp .strip { display: none; }
 .cmp-meta { grid-column: 1 / -1; grid-row: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin-top: .55rem; min-width: 0; }
 .cmp-seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--wg-control-border); border-radius: 6px; overflow: hidden; background: var(--wg-card); }
@@ -505,17 +553,26 @@ const altFor = (p, i) => (tab.value === 'field'
   .cmp-seg-btn { min-height: 44px; }
   .cmp-chip { min-height: 44px; min-width: 44px; }
   .cmp-place-btn { display: inline-flex; align-items: center; min-height: 44px; }
-  .cmp-credit .cap-link { padding-block: 14px; }
+  .cmp-credit .cap-link { display: flex; align-items: center; width: fit-content; min-height: 44px; }
+  .cmp-alt-btn, .cmp-empty .cmp-link { min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .cmp-hit :deep(img), .ov-btn .dot { transition: none; } .cmp-hit:hover :deep(img) { transform: none; } }
-/* tablets: wide, shorter frames so the top match and both photos fit one screen */
-@media (min-width: 768px) { .cmp-tile { aspect-ratio: auto; height: 300px; } }
-/* computers: taller frames, the reference strip under the reference photo */
+/* narrow phones: slimmer arrow discs inside the same 44 px targets, so more of the photo shows */
+@media (max-width: 480px) {
+  .ov-prev .dot, .ov-next .dot { width: 28px; height: 28px; }
+  .ov-prev svg, .ov-next svg { width: 15px; height: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .cmp-tile :deep(.crop-img > img), .ov-btn .dot { transition: none; } .cmp-tile:hover :deep(.crop-img > img) { transform: none; } }
+/* tablets: wide, shorter frames so the top match and both photos fit one screen; the reference strip shows */
+@media (min-width: 768px) {
+  .cmp-tile { aspect-ratio: auto; height: 300px; }
+  .cmp .strip { display: flex; }
+}
+/* computers: taller frames; the Field / Museum switch and guides under the reference caption, above its strip */
 @media (min-width: 1200px) {
   .cmp-tile { height: clamp(300px, calc(100vh - 400px), 440px); }
-  .cmp .strip { display: flex; }
   .cmp-grid { column-gap: .75rem; }
-  /* the switches fill the space under your photo, beside the reference strip */
-  .cmp-meta { grid-column: 1; grid-row: 4 / span 2; align-self: start; align-content: flex-start; margin-top: .1rem; }
+  .cmp-col[data-testid="compare-ref"] { grid-row: 1 / span 5; }
+  .cmp-col[data-testid="compare-ref"] > .strip { grid-row: 5; }
+  .cmp-meta { grid-column: 2; grid-row: 4; align-self: start; margin-top: .1rem; margin-bottom: .2rem; }
 }
 </style>
