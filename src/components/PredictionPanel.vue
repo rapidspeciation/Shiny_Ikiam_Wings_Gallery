@@ -57,6 +57,12 @@ const side = computed(() => pred.value?.side || '')
 // Out-of-fold or final-fit, and which file the row came from (predictionCoverage.js).
 const fitNote = computed(() => predictionFitNote(toRaw(pred.value)))
 const topSpeciesName = computed(() => pred.value?.species?.[0]?.[0] || '')
+// A direct prediction from a calibrated head carries the top species' calibrated
+// confidence (Collection predictions have none, so their header is unchanged).
+const calibratedPct = computed(() => {
+  const c = pred.value?.display_confidence?.species
+  return typeof c === 'number' && Number.isFinite(c) ? fmtPct(c) : ''
+})
 
 // "differs from recorded" badge uses the SAME helper as the gallery filter, and names
 // what differs: the species, the sex, or both.
@@ -180,6 +186,8 @@ watch([camid, () => props.prediction], load, { immediate: true })
       <span class="d-flex align-items-center gap-2 flex-wrap">
         <span class="fw-bold small" :title="fitNote.title">Model predictions</span>
         <span v-if="state === 'ready' && fitNote.badge" class="badge bg-body-tertiary border text-body-secondary fw-normal" :title="fitNote.title">{{ fitNote.badge }}</span>
+        <span v-if="state === 'ready' && calibratedPct" class="badge cal-badge fw-normal"
+          :title="`Calibrated confidence of the top species, ${topSpeciesName}`">{{ calibratedPct }} calibrated</span>
         <span v-if="state === 'ready' && side" class="badge bg-body-tertiary border text-body-secondary fw-normal" :title="`Recorded ${side}-of-Andes side; paired model predictions include geographic weighting.`">{{ side }} of Andes</span>
         <span
           v-if="differsText"
@@ -237,6 +245,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
 <style scoped>
 .pred-panel { font-size: 0.8rem; background: var(--wg-card); }
 .pred-sex { color: var(--wg-text-2); font-weight: 600; }
+.cal-badge { color: var(--wg-top-text); background: var(--wg-card); border: 1px solid var(--wg-top-accent); }
 .pred-head {
   background: var(--wg-hover);
   border: none;

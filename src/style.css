@@ -37,6 +37,11 @@
   --wg-nav-border: transparent;
   --wg-float-bg: rgba(255, 255, 255, 0.96);
   --wg-shadow: rgba(15, 23, 42, 0.12);
+  --wg-top-accent: #15803d;    /* AI Identifier "Top match" outline: 4.4:1 on the facts box */
+  --wg-top-text: #166534;      /* its calibrated percentage: 6.1:1 on the facts box */
+  --wg-uncertain-accent: #b45309; /* uncertain top match, look-alike notes: 4.9:1 on the facts box */
+  --wg-uncertain-text: #92400e;   /* 7.0:1 on the facts box */
+  --wg-guide-accent: #1d4ed8;  /* visual guide card outline: 6.7:1 on white */
   color-scheme: light;         /* Light chosen on a dark system: light scrollbars and form controls */
 }
 
@@ -72,6 +77,11 @@
   --wg-nav-border: #3e454e;
   --wg-float-bg: rgba(35, 39, 44, 0.96);
   --wg-shadow: rgba(0, 0, 0, 0.5);
+  --wg-top-accent: #4ade80;    /* 7.3:1 on the facts box */
+  --wg-top-text: #86efac;      /* 9.5:1 on the facts box */
+  --wg-uncertain-accent: #fbbf24;
+  --wg-uncertain-text: #fcd34d; /* 9:1 on the facts box */
+  --wg-guide-accent: #6ea8fe;  /* 6.2:1 on the card */
   color-scheme: dark;
 }
 

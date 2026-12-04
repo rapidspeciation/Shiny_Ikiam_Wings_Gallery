@@ -28,8 +28,14 @@ export function taxonInfo(pred, taxon) {
 
 // Banner text when the top species is a weak call ('' when it is not). The location
 // advice is not repeated here: the "Where taken?" chips above already say it.
+// With a calibrated confidence (pred.display_confidence) the banner names that
+// number, so it never contradicts the "Top match" card.
 export function lowConfidenceMessage(pred, hasLocation = false) {
   const top = pred?.species?.[0]
   if (!top || typeof top[1] !== 'number' || !(top[1] < LOW_CONFIDENCE)) return ''
+  const cal = pred?.display_confidence?.species
+  if (typeof cal === 'number' && Number.isFinite(cal)) {
+    return `Uncertain: ${fmtPct(cal)} calibrated confidence. Compare the candidates below.`
+  }
   return `Uncertain: the top guess is only ${fmtPct(top[1])}. Compare the candidates below.`
 }

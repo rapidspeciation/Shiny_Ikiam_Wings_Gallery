@@ -1,0 +1,5165 @@
+{
+  "schema": "confirmar-visual-cards/1",
+  "waves": [
+    {
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "2026-11-25-wave2-regional-v2",
+      "pairs": 15,
+      "active_cards": 16,
+      "non_active_pairs": 0,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "2026-11-25-wave3a-regional-v1",
+      "pairs": 16,
+      "active_cards": 11,
+      "non_active_pairs": 5,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "map_version": "2026-11-25-wave3b-non-ithomiini-v1",
+      "pairs": 16,
+      "active_cards": 8,
+      "non_active_pairs": 8,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "confirmar_regional_map_w4_v1",
+      "pairs": 16,
+      "active_cards": 12,
+      "non_active_pairs": 4,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "map_version": "2026-11-25-wave5-non-ithomiini-v1",
+      "pairs": 14,
+      "active_cards": 4,
+      "non_active_pairs": 10,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "confirmar_regional_map_w6_v1",
+      "pairs": 16,
+      "active_cards": 13,
+      "non_active_pairs": 3,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave7_dv",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "confirmar_regional_map_w7_v1",
+      "pairs": 5,
+      "active_cards": 5,
+      "non_active_pairs": 0,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave7_2_dv",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "confirmar_regional_map_w7_2_v1",
+      "pairs": 4,
+      "active_cards": 4,
+      "non_active_pairs": 0,
+      "audit_status": "PASS"
+    },
+    {
+      "wave": "wave7_3_dv",
+      "routing_mode": "subspecies_and_side",
+      "map_version": "confirmar_regional_map_w7_3_v1",
+      "pairs": 1,
+      "active_cards": 1,
+      "non_active_pairs": 0,
+      "audit_status": "PASS"
+    }
+  ],
+  "verification": {
+    "all_wave_receipts_passed": true,
+    "locked_or_blind_overlap": 0,
+    "canonical_locked_cams_cross_checked": 1583,
+    "canonical_locked_inat_obs_cross_checked": 32776,
+    "canonical_locked_inat_photos_cross_checked": 1368,
+    "verified_override_cards_applied": 17,
+    "webp_quality": 92,
+    "head_subspecies_checked": true,
+    "subspecies_sides_reachable": 119,
+    "subspecies_sides_without_head_subspecies": 5
+  },
+  "counts": {
+    "total_pairs": 101,
+    "active_pairs": 73,
+    "active_cards": 74,
+    "non_active_pairs": 28,
+    "superseded_pairs": 2,
+    "deferred_routes": 2,
+    "assets_total": 148,
+    "source_png_bytes": 121158447,
+    "webp_bytes": 30015620
+  },
+  "superseded_pairs": {
+    "w3a_01": "w5_01",
+    "w3a_03": "w5_02"
+  },
+  "pairs": {
+    "p01": {
+      "pair_id": "p01",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius erato",
+      "species_b": "Heliconius melpomene",
+      "classification": "multi_region_morph_split",
+      "default_card_id": "p01_west",
+      "routes": [
+        {
+          "card_id": "p01_west",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Heliconius erato cyrbia",
+          "taxon_b": "Heliconius melpomene cythera",
+          "subspecies_a_aliases": [
+            "cyrbia",
+            "Heliconius erato cyrbia"
+          ],
+          "subspecies_b_aliases": [
+            "cythera",
+            "cytherus",
+            "Heliconius melpomene cythera",
+            "Heliconius melpomene cytherus"
+          ],
+          "region_detail_es": "Occidente (Chocó y estribaciones occidentales)",
+          "region_detail_en": "West Ecuador (Chocó and western foothills)",
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p01_west.webp",
+              "width": 1400,
+              "height": 1590,
+              "bytes": 204880,
+              "sha256": "d4e6a8e02509ea559511b49d584d490670a821a4f11f3b1d16463960c7bac3c9",
+              "source_png_sha256": "1ced7b8f00c31e902dd35908788c89eb7e71880a3c48ab70436cdfb98c351fee"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p01_west.webp",
+              "width": 1400,
+              "height": 1539,
+              "bytes": 193562,
+              "sha256": "4e86aebd7e40645d0bc470fb67171e25f42fbdca2b63da8f747c7dfea0f20066",
+              "source_png_sha256": "fec4c579b59666ff3d4b3073496d72f9665e6fa8e3c4917afd81ae67877589d7"
+            }
+          }
+        },
+        {
+          "card_id": "p01_east_napo",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente · Napo y Amazonía",
+          "region_en": "East · Napo & Amazonia",
+          "taxon_a": "Heliconius erato lativitta",
+          "taxon_b": "Heliconius melpomene malleti",
+          "subspecies_a_aliases": [
+            "lativitta",
+            "lattivita",
+            "lativitta ilia",
+            "Heliconius erato lativitta"
+          ],
+          "subspecies_b_aliases": [
+            "malleti",
+            "malletti",
+            "aglaope",
+            "Heliconius melpomene malleti",
+            "Heliconius melpomene aglaope",
+            "schunkei",
+            "Heliconius melpomene schunkei"
+          ],
+          "region_detail_es": "Oriente amazónico (Napo, Orellana, Sucumbíos)",
+          "region_detail_en": "Amazonian lowlands (Napo, Orellana, Sucumbíos)",
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p01_east_napo.webp",
+              "width": 1400,
+              "height": 1651,
+              "bytes": 271102,
+              "sha256": "26deb2a80475dad5c3c1114113091d2f14bc6c5fa0696edf16aaa25a4f8c397d",
+              "source_png_sha256": "3ec2b9229fd9eb18a403bc4d18097a2517f608cf226500630ee28914c3f8ea4b"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p01_east_napo.webp",
+              "width": 1400,
+              "height": 1600,
+              "bytes": 258260,
+              "sha256": "b0ab082f670b87dc65308b3079d5a73b8480951cfa202a00a5838a9db5f068a4",
+              "source_png_sha256": "2fd6ab008fd6dbb5abb045f664986bfd61d840c74e65f866b7b5e552a008aaf8"
+            }
+          }
+        },
+        {
+          "card_id": null,
+          "status": "no_unlocked_museum_pair",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente · Piedemonte Pastaza",
+          "region_en": "East · Pastaza Foothills",
+          "taxon_a": "Heliconius erato notabilis",
+          "taxon_b": "Heliconius melpomene plesseni",
+          "subspecies_a_aliases": [
+            "notabilis",
+            "Heliconius erato notabilis"
+          ],
+          "subspecies_b_aliases": [
+            "plesseni",
+            "Heliconius melpomene plesseni"
+          ]
+        },
+        {
+          "card_id": null,
+          "status": "no_unlocked_museum_pair",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente · Sur (Macas / Zamora)",
+          "region_en": "East · South (Macas / Zamora)",
+          "taxon_a": "Heliconius erato etylus",
+          "taxon_b": "Heliconius melpomene ecuadorensis",
+          "subspecies_a_aliases": [
+            "etylus",
+            "Heliconius erato etylus"
+          ],
+          "subspecies_b_aliases": [
+            "ecuadorensis",
+            "Heliconius melpomene ecuadorensis"
+          ]
+        }
+      ]
+    },
+    "p02": {
+      "pair_id": "p02",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Mechanitis messenoides",
+      "species_b": "Melinaea mothone",
+      "classification": "single_region",
+      "default_card_id": "p02",
+      "routes": [
+        {
+          "card_id": "p02",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Mechanitis messenoides deceptus",
+          "taxon_b": "Melinaea mothone",
+          "subspecies_a_aliases": [
+            "deceptus",
+            "Mechanitis messenoides deceptus"
+          ],
+          "subspecies_b_aliases": [
+            "mothone",
+            "Melinaea mothone",
+            "Melinaea mothone mothone"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p02.webp",
+              "width": 1400,
+              "height": 1951,
+              "bytes": 199044,
+              "sha256": "d6570324c2357ffca72600b0d66793769ac3db5ccdd671e8da2ccb648426b341",
+              "source_png_sha256": "ed2f9374e612ca7b8f55dd1bd8b58dbc519be69022d79b6edf899cbeb280af8b"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p02.webp",
+              "width": 1400,
+              "height": 1925,
+              "bytes": 195504,
+              "sha256": "05e85897ce825f6c7827d15d44e00db81fa84d2bad2070e2c642924e0fba56f8",
+              "source_png_sha256": "4ff10a5fce4ce31d4520e50a5fed4e3416d7a4f678d81f123c2221469e5aa494"
+            }
+          }
+        }
+      ]
+    },
+    "p03": {
+      "pair_id": "p03",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Methona confusa",
+      "species_b": "Thyridia psidii",
+      "classification": "widespread_single_card",
+      "default_card_id": "p03",
+      "routes": [
+        {
+          "card_id": "p03",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Methona confusa",
+          "taxon_b": "Thyridia psidii",
+          "subspecies_a_aliases": [
+            "psamathe",
+            "Methona confusa psamathe",
+            "Methona confusa"
+          ],
+          "subspecies_b_aliases": [
+            "ino",
+            "Thyridia psidii ino",
+            "Thyridia psidii"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p03.webp",
+              "width": 1400,
+              "height": 1485,
+              "bytes": 174930,
+              "sha256": "a7657e5bb79bc5d9d55d1c292abf39f88ed8e9b1cb7fb9e3b7ef64b621c2f08b",
+              "source_png_sha256": "c4335e6508b6c41459452f18ee843778aa6f34239c44033ddcf625d5ca6fab01"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p03.webp",
+              "width": 1400,
+              "height": 1485,
+              "bytes": 171104,
+              "sha256": "c7b0be4fa63427f42f202895c52a684aaee75833420dc5181f29d019f15d77e2",
+              "source_png_sha256": "ac354c3dcb63c8f1ba4b8f2b94d3a70d552ebfd65f483e136a8d5a4f6806bf04"
+            }
+          }
+        }
+      ]
+    },
+    "p04": {
+      "pair_id": "p04",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Melinaea isocomma",
+      "species_b": "Melinaea mothone",
+      "classification": "single_region",
+      "default_card_id": "p04",
+      "routes": [
+        {
+          "card_id": "p04",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Melinaea isocomma simulator",
+          "taxon_b": "Melinaea mothone mothone",
+          "subspecies_a_aliases": [
+            "simulator",
+            "Melinaea isocomma simulator",
+            "Melinaea isocomma"
+          ],
+          "subspecies_b_aliases": [
+            "mothone",
+            "Melinaea mothone mothone",
+            "Melinaea mothone"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p04.webp",
+              "width": 1400,
+              "height": 1585,
+              "bytes": 190856,
+              "sha256": "ad91fbb5e96a816f7141ac07b764618c74af17df06ad845ab00612b4c6966243",
+              "source_png_sha256": "5a586924dc65abf391737ffa62d1061217d596641b78bac7e9019c133f7c7d22"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p04.webp",
+              "width": 1400,
+              "height": 1585,
+              "bytes": 188272,
+              "sha256": "5e38fef26f3038f26a11d5f7a66899f2eb0471e2537f39e243bf719d6fe00e09",
+              "source_png_sha256": "7ce23cf0591c1c01edf5e760be21c5f5ab53e83a4cd48464c9ee58c678ddb52b"
+            }
+          }
+        }
+      ]
+    },
+    "p05": {
+      "pair_id": "p05",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Mechanitis mazaeus",
+      "species_b": "Mechanitis messenoides",
+      "classification": "single_region",
+      "default_card_id": "p05",
+      "routes": [
+        {
+          "card_id": "p05",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Mechanitis mazaeus",
+          "taxon_b": "Mechanitis messenoides",
+          "subspecies_a_aliases": [
+            "fallax",
+            "mazaeus",
+            "Mechanitis mazaeus fallax",
+            "Mechanitis mazaeus mazaeus"
+          ],
+          "subspecies_b_aliases": [
+            "deceptus",
+            "intermedia",
+            "messenoides",
+            "phasianita",
+            "Mechanitis messenoides deceptus",
+            "Mechanitis messenoides intermedia"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p05.webp",
+              "width": 1400,
+              "height": 1358,
+              "bytes": 149246,
+              "sha256": "5a857b4b66f2662a6a15883dc08435ea408dd9056ea98f25a69c14d01d95cd2e",
+              "source_png_sha256": "b53ec7928e399a75443f7bf8b727872a13ab20dc18b80963feac41e0150ee185",
+              "override_source": "confirmar_opus_audit_20261127/wave2"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p05.webp",
+              "width": 1400,
+              "height": 1358,
+              "bytes": 144652,
+              "sha256": "8904f965b65b0dbb17af0f154fdb1d23a656fc20497f574161d09e1d3e4b3516",
+              "source_png_sha256": "31d5dccae53b4db498a6703288308c00d2b2226c9934b311f62162f4db5313b6",
+              "override_source": "confirmar_opus_audit_20261127/wave2"
+            }
+          }
+        }
+      ]
+    },
+    "p06": {
+      "pair_id": "p06",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Mechanitis menapis",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region",
+      "default_card_id": "p06",
+      "routes": [
+        {
+          "card_id": "p06",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Mechanitis menapis mantineus",
+          "taxon_b": "Mechanitis polymnia chimborazona",
+          "subspecies_a_aliases": [
+            "mantineus",
+            "Mechanitis menapis mantineus"
+          ],
+          "subspecies_b_aliases": [
+            "chimborazona",
+            "Mechanitis polymnia chimborazona"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p06.webp",
+              "width": 1400,
+              "height": 1356,
+              "bytes": 158842,
+              "sha256": "57abc70172b33868402db55fc4fdedb6f5cadc6b176ddef83b9196d1311568f2",
+              "source_png_sha256": "fed395805eb0232e63d5e0f89f8f966f7889477fc5f579708b461a8b5a2209f2"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p06.webp",
+              "width": 1400,
+              "height": 1356,
+              "bytes": 156708,
+              "sha256": "371bb956184786383bbe47625ca3e597bc9e8f361fea1ae08fd1d0aef0f64397",
+              "source_png_sha256": "f15149aef49569967be9129b4683eb38ce93f5385af0ab5bcea12b3ce02ba09c"
+            }
+          }
+        }
+      ]
+    },
+    "p07": {
+      "pair_id": "p07",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris euclea intermedia",
+      "species_b": "Hypothyris euclea pyrippe",
+      "classification": "single_region",
+      "default_card_id": "p07",
+      "routes": [
+        {
+          "card_id": "p07",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris euclea intermedia",
+          "taxon_b": "Hypothyris euclea pyrippe",
+          "subspecies_a_aliases": [
+            "intermedia",
+            "Hypothyris euclea intermedia"
+          ],
+          "subspecies_b_aliases": [
+            "pyrippe",
+            "Hypothyris euclea pyrippe"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p07.webp",
+              "width": 1400,
+              "height": 1535,
+              "bytes": 170342,
+              "sha256": "ab55e3195f63f65ac5680f87462237591e242fe1f857e89e6e183bd7fd3322b4",
+              "source_png_sha256": "249dad123a214fd5714fd3642eb4e062629abe351c0789746dbf40b2721fd335",
+              "override_source": "confirmar_opus_audit_20261127/wave2_en_visual"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p07.webp",
+              "width": 1400,
+              "height": 1535,
+              "bytes": 162960,
+              "sha256": "12d8b4ec8cb47adeaab5cfb15493b573b66cd5b6d128264b0a882ac24cc3ffba",
+              "source_png_sha256": "c025585f908f1ab8c722b106b19fd098b581ede2cc932889fbb2858fd2737543",
+              "override_source": "confirmar_opus_audit_20261127/wave2_en_visual"
+            }
+          }
+        }
+      ]
+    },
+    "p08": {
+      "pair_id": "p08",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria onega",
+      "species_b": "Oleria tigilla",
+      "classification": "single_region",
+      "default_card_id": "p08",
+      "routes": [
+        {
+          "card_id": "p08",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria onega",
+          "taxon_b": "Oleria tigilla",
+          "subspecies_a_aliases": [
+            "janarilla",
+            "jaranilla",
+            "astigara",
+            "Oleria onega janarilla",
+            "Oleria onega astigara"
+          ],
+          "subspecies_b_aliases": [
+            "tigilla",
+            "Oleria tigilla tigilla",
+            "Oleria tigilla"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p08.webp",
+              "width": 1400,
+              "height": 1574,
+              "bytes": 169630,
+              "sha256": "8fe26a7ac5df0745232e3007da4e1426eddbb0490ec07d30a3de7e3c0137cbe5",
+              "source_png_sha256": "54d4e816788d307bc0552f2ab0a53f362488af4c680d7c34c66507e04115062b"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p08.webp",
+              "width": 1400,
+              "height": 1574,
+              "bytes": 162842,
+              "sha256": "74ea781ea8cdcdd2b620972470ada8cdd011da8efd1f0d681813236405601a6d",
+              "source_png_sha256": "0b4de1fc50d0d14d4eb6a8e299df50bef4de3ca3d1ba9edd158ec907d330e742"
+            }
+          }
+        }
+      ]
+    },
+    "p09": {
+      "pair_id": "p09",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Greta andromica",
+      "species_b": "Hypomenitis polissena",
+      "classification": "widespread_single_card",
+      "default_card_id": "p09",
+      "routes": [
+        {
+          "card_id": "p09",
+          "status": "active",
+          "side_andes": [
+            "West",
+            "East"
+          ],
+          "side_default_for": [
+            "West",
+            "East"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Greta andromica",
+          "taxon_b": "Hypomenitis polissena",
+          "subspecies_a_aliases": [
+            "andromica",
+            "andania",
+            "Greta andromica andromica",
+            "Greta andromica andania"
+          ],
+          "subspecies_b_aliases": [
+            "polissena",
+            "Hypomenitis polissena polissena"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p09.webp",
+              "width": 1400,
+              "height": 1459,
+              "bytes": 176268,
+              "sha256": "b4103cba20990b59c3117486b8dd89ea4e45662788e2683d6b98833c5806b028",
+              "source_png_sha256": "194fbc986782d1b03dccc58cfa9691f6ffe8e80f6202befa87d12518b8570582"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p09.webp",
+              "width": 1400,
+              "height": 1459,
+              "bytes": 168726,
+              "sha256": "a3d937c478f2c6cbc4ec828098702f9324d401f092ae147e86b7e50ff48a19f9",
+              "source_png_sha256": "030feff029d5a94fe8eb87a7543f066410fcaf3dd7267eedaade7c69498e145b"
+            }
+          }
+        }
+      ]
+    },
+    "p10": {
+      "pair_id": "p10",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Ithomia agnosia",
+      "species_b": "Ithomia pseudoagalla",
+      "classification": "cross_andes_allopatric_single_card",
+      "default_card_id": "p10",
+      "routes": [
+        {
+          "card_id": "p10",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente vs. Occidente",
+          "region_en": "East vs. West Ecuador",
+          "taxon_a": "Ithomia agnosia",
+          "taxon_b": "Ithomia pseudoagalla",
+          "subspecies_a_aliases": [
+            "agnosia",
+            "Ithomia agnosia agnosia"
+          ],
+          "subspecies_b_aliases": [
+            "pseudoagalla",
+            "Ithomia pseudoagalla"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p10.webp",
+              "width": 1400,
+              "height": 1560,
+              "bytes": 173092,
+              "sha256": "b10b96f3434b31fdfb634c95f2c5f47fdcc0e47eae8833f09bc503042ec5f4bb",
+              "source_png_sha256": "f54f471e2fd340267ed363cf660a524415fa69a0b438ed48a551559b43b6b4cf"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p10.webp",
+              "width": 1400,
+              "height": 1560,
+              "bytes": 166664,
+              "sha256": "ce6164b6e009a51020767f0531c01e297d5be7a158b015fb2a6b465287cbe5eb",
+              "source_png_sha256": "64b0870320c4f4c8322827e75a5951fffe9342937fbcde3d4a2f3360e2084b20"
+            }
+          }
+        }
+      ]
+    },
+    "p11": {
+      "pair_id": "p11",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Napeogenes duessa",
+      "species_b": "Napeogenes zurippa",
+      "classification": "single_region",
+      "default_card_id": "p11",
+      "routes": [
+        {
+          "card_id": "p11",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Andes",
+          "taxon_a": "Napeogenes duessa",
+          "taxon_b": "Napeogenes zurippa",
+          "subspecies_a_aliases": [
+            "orellana",
+            "duessa",
+            "Napeogenes duessa orellana",
+            "Napeogenes duessa duessa"
+          ],
+          "subspecies_b_aliases": [
+            "otaxes",
+            "Napeogenes zurippa otaxes",
+            "Napeogenes zurippa"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p11.webp",
+              "width": 1400,
+              "height": 1556,
+              "bytes": 158362,
+              "sha256": "cd044e70596e96e9e6ae8dadd30140afbfc9d9fd08c091a0a0e162de42b83ede",
+              "source_png_sha256": "cceeae984c639cd4c3557489f2425723be2b9552f76f1d175c1bd2f2f26c477d"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p11.webp",
+              "width": 1400,
+              "height": 1556,
+              "bytes": 154334,
+              "sha256": "8c1b45139a0d82444ee1f5e6bc0df682fc00fc5589646e43206e459103a5dd8d",
+              "source_png_sha256": "b947f6a88bb0e930ef7a6218cd342efbcac0f1ed761cc6bfddaf97ae85e654cf"
+            }
+          }
+        }
+      ]
+    },
+    "p12": {
+      "pair_id": "p12",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hyposcada anchiala",
+      "species_b": "Hyposcada illinissa",
+      "classification": "single_region",
+      "default_card_id": "p12",
+      "routes": [
+        {
+          "card_id": "p12",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hyposcada anchiala",
+          "taxon_b": "Hyposcada illinissa",
+          "subspecies_a_aliases": [
+            "ecuadorina",
+            "Hyposcada anchiala ecuadorina",
+            "Hyposcada anchiala"
+          ],
+          "subspecies_b_aliases": [
+            "ida",
+            "cynthia",
+            "cascada",
+            "Hyposcada illinissa ida",
+            "Hyposcada illinissa cynthia",
+            "Hyposcada illinissa cascada"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p12.webp",
+              "width": 1400,
+              "height": 1409,
+              "bytes": 149710,
+              "sha256": "b3f0ec8031a40d0145b42693681c11f9fcf6a9b4c9028de2d6d2a5bde6a7829a",
+              "source_png_sha256": "c7b21e82d052fde5f5add3aed0189ac3f5d40410fdaee89d715ce0ff5d2bff31"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p12.webp",
+              "width": 1400,
+              "height": 1383,
+              "bytes": 147058,
+              "sha256": "90ca12c1739c24fdcd3509488703845491dc54b09b180203d7903c82bbca13e8",
+              "source_png_sha256": "893f9619291a7996b65d1c57b2364d7362e55b9538ded1539829259bdf7b7c05"
+            }
+          }
+        }
+      ]
+    },
+    "p13": {
+      "pair_id": "p13",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypomenitis lydia",
+      "species_b": "Pteronymia oneida",
+      "classification": "single_region",
+      "default_card_id": "p13",
+      "routes": [
+        {
+          "card_id": "p13",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypomenitis lydia",
+          "taxon_b": "Pteronymia oneida",
+          "subspecies_a_aliases": [
+            "lydia",
+            "Hypomenitis lydia"
+          ],
+          "subspecies_b_aliases": [
+            "oneida",
+            "Pteronymia oneida oneida",
+            "Pteronymia oneida"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p13.webp",
+              "width": 1400,
+              "height": 1422,
+              "bytes": 155108,
+              "sha256": "61b75af52e17a4de10348983085429fcac24b45e1c50cda6b511df6570006799",
+              "source_png_sha256": "3e32b9a86b3ef8b7ecb5e60d10e94d0b7bc5b1b71e7c777dd829f7b73b4adc80"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p13.webp",
+              "width": 1400,
+              "height": 1422,
+              "bytes": 150188,
+              "sha256": "a9ea6008120ae990dc6f34eadbb86519c06f7593e88e60d0bc7f59979ea30530",
+              "source_png_sha256": "29f556b376b9204e4690dcd9b6edadffff4829cde9c03078278d542c357740ed"
+            }
+          }
+        }
+      ]
+    },
+    "p14": {
+      "pair_id": "p14",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius cydno",
+      "species_b": "Heliconius timareta",
+      "classification": "cross_andes_allopatric_single_card",
+      "default_card_id": "p14",
+      "routes": [
+        {
+          "card_id": "p14",
+          "status": "active",
+          "side_andes": [
+            "West",
+            "East"
+          ],
+          "side_default_for": [
+            "West",
+            "East"
+          ],
+          "region_bucket": "both",
+          "region_es": "Occidente vs. Oriente",
+          "region_en": "West vs. East Ecuador",
+          "taxon_a": "Heliconius cydno",
+          "taxon_b": "Heliconius timareta",
+          "subspecies_a_aliases": [
+            "white",
+            "yellow",
+            "intermedia",
+            "Heliconius cydno white",
+            "Heliconius cydno yellow",
+            "Heliconius cydno intermedia",
+            "alithea",
+            "Heliconius cydno alithea"
+          ],
+          "subspecies_b_aliases": [
+            "timareta",
+            "insolita/contigua",
+            "Heliconius timareta timareta",
+            "Heliconius timareta insolita/contigua"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p14.webp",
+              "width": 1400,
+              "height": 2127,
+              "bytes": 254482,
+              "sha256": "f994ecfb53fa1dedf731c020df00da2dd573192a9c2f90b8b9d3558d7b61a083",
+              "source_png_sha256": "308755f7aecd1a00ffddb2936b85ada6d16ca02080ca40c0727297e8e96c3ad7",
+              "override_source": "confirmar_opus_audit_20261127/wave2"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p14.webp",
+              "width": 1400,
+              "height": 2153,
+              "bytes": 249338,
+              "sha256": "cb9fd06ed581b85aa92573aa9459f308dfbbf70021d18d11e186718e79742ab4",
+              "source_png_sha256": "750dc6212de13b9d02b19ff9013388d5ced6e48eca6086a47b7a6b5e703ade28",
+              "override_source": "confirmar_opus_audit_20261127/wave2"
+            }
+          }
+        }
+      ]
+    },
+    "p15": {
+      "pair_id": "p15",
+      "wave": "wave2_regional",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Godyris zavaleta matronalis",
+      "species_b": "Godyris zavaleta telesilla",
+      "classification": "cross_andes_allopatric_single_card",
+      "default_card_id": "p15",
+      "routes": [
+        {
+          "card_id": "p15",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente vs. Occidente",
+          "region_en": "East vs. West Ecuador",
+          "taxon_a": "Godyris zavaleta matronalis",
+          "taxon_b": "Godyris zavaleta telesilla",
+          "subspecies_a_aliases": [
+            "matronalis",
+            "Godyris zavaleta matronalis"
+          ],
+          "subspecies_b_aliases": [
+            "telesilla",
+            "Godyris zavaleta telesilla"
+          ],
+          "view_badge_es": "Vista ventral",
+          "view_badge_en": "Underside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/p15.webp",
+              "width": 1400,
+              "height": 1474,
+              "bytes": 172812,
+              "sha256": "d01df08f174398919105a8ff427e0a90ff2d0cb2be53c9f1615aa1f63b3cfe0e",
+              "source_png_sha256": "eff70c3464de01aa4b9888e36db217ac6be3e6028c987b8db6f0a76c6b542228"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/p15.webp",
+              "width": 1400,
+              "height": 1474,
+              "bytes": 171046,
+              "sha256": "44003bc95aacf44d76ec3c19d38a4076799462c4dc99f9f7c867a32152262dd3",
+              "source_png_sha256": "08fc5490d922a877dabd6935eb3c090b44d6fee13dbb4eff3d537463ccec4825"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_02": {
+      "pair_id": "w3a_02",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Opsiphanes cassiae",
+      "species_b": "Opsiphanes invirae",
+      "classification": "held_suspect_reference_labels",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "held_suspect_reference_labels",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Opsiphanes cassiae",
+          "taxon_b": "Opsiphanes invirae aequatorialis",
+          "subspecies_a_aliases": [
+            "rubigatus",
+            "Opsiphanes cassiae rubigatus",
+            "Opsiphanes cassiae"
+          ],
+          "subspecies_b_aliases": [
+            "aequatorialis",
+            "Opsiphanes invirae aequatorialis",
+            "Opsiphanes invirae"
+          ]
+        }
+      ]
+    },
+    "w3a_04": {
+      "pair_id": "w3a_04",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Mechanitis mazaeus",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region",
+      "default_card_id": "w3a_04",
+      "routes": [
+        {
+          "card_id": "w3a_04",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Mechanitis mazaeus",
+          "taxon_b": "Mechanitis polymnia",
+          "subspecies_a_aliases": [
+            "fallax",
+            "mazaeus",
+            "Mechanitis mazaeus fallax",
+            "Mechanitis mazaeus mazaeus",
+            "Mechanitis mazaeus"
+          ],
+          "subspecies_b_aliases": [
+            "eurydice",
+            "proceriformis",
+            "Mechanitis polymnia eurydice",
+            "Mechanitis polymnia proceriformis",
+            "Mechanitis polymnia"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_04.webp",
+              "width": 1400,
+              "height": 2074,
+              "bytes": 261500,
+              "sha256": "80d310b10ebb459043c2a01bdfa4bb6aef97f1a62f2a1de2b2ef84d6a417dc3e",
+              "source_png_sha256": "4467906ed3f67ac187d6d76edbd967964e60b8f0327f4a55d7393ce655983444"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_04.webp",
+              "width": 1400,
+              "height": 2049,
+              "bytes": 251130,
+              "sha256": "2041b9f07ef56825bdcdca6845e01e34375f6ffae5976f0b02f1ecac2dde5ed9",
+              "source_png_sha256": "18a4cb873e8c15d207b895494765afcf3664026389914c367afc039b11787023"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_05": {
+      "pair_id": "w3a_05",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Mechanitis lysimnia",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region",
+      "default_card_id": "w3a_05",
+      "routes": [
+        {
+          "card_id": "w3a_05",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Mechanitis lysimnia roqueensis",
+          "taxon_b": "Mechanitis polymnia",
+          "subspecies_a_aliases": [
+            "roqueensis",
+            "ocona",
+            "Mechanitis lysimnia roqueensis",
+            "Mechanitis lysimnia"
+          ],
+          "subspecies_b_aliases": [
+            "eurydice",
+            "proceriformis",
+            "Mechanitis polymnia eurydice",
+            "Mechanitis polymnia proceriformis",
+            "Mechanitis polymnia"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_05.webp",
+              "width": 1400,
+              "height": 1521,
+              "bytes": 217128,
+              "sha256": "2a38b2c94f43fb06856f67b848ff64a032fa4fff5149fc865450411b3bbbdf03",
+              "source_png_sha256": "bc0741f448c9066ee2ef5258a8c65024368d6691d727cc766975685cb455b6e0",
+              "override_source": "confirmar_opus_audit_20261127/wave3a"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_05.webp",
+              "width": 1400,
+              "height": 1521,
+              "bytes": 213754,
+              "sha256": "4f5a49404570fa3a16a4e5723af82c55fb5463405f5783145f4c83d5fbdf6490",
+              "source_png_sha256": "372cdd1f5c684eb453a2b3a57987cab5b776f886dd2a08022f9f65c7e9d2aaff",
+              "override_source": "confirmar_opus_audit_20261127/wave3a"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_06": {
+      "pair_id": "w3a_06",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Forbestra olivencia",
+      "species_b": "Mechanitis mazaeus",
+      "classification": "single_region",
+      "default_card_id": "w3a_06",
+      "routes": [
+        {
+          "card_id": "w3a_06",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Forbestra olivencia juntana",
+          "taxon_b": "Mechanitis mazaeus",
+          "subspecies_a_aliases": [
+            "juntana",
+            "olivencia",
+            "Forbestra olivencia juntana",
+            "Forbestra olivencia olivencia",
+            "Forbestra olivencia"
+          ],
+          "subspecies_b_aliases": [
+            "fallax",
+            "mazaeus",
+            "Mechanitis mazaeus fallax",
+            "Mechanitis mazaeus mazaeus",
+            "Mechanitis mazaeus"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_06.webp",
+              "width": 1400,
+              "height": 2074,
+              "bytes": 277758,
+              "sha256": "557b95cfc4fd5f2554f9246daac23510a8bb6c7ca36877e2e6fda595d769c0e2",
+              "source_png_sha256": "cf3a98f6ca3a6cd3ff4c8ed92cff11b2e6fa07d118d5be527cc837b125a7a405"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_06.webp",
+              "width": 1400,
+              "height": 2074,
+              "bytes": 268542,
+              "sha256": "2106bd24aa3bc46717cd7908dee774f21761bf80047d40d373de660e830280be",
+              "source_png_sha256": "9493a8e2c3f1c07615f4954ca35f610a3ce72dbf52650ae4543c974100e559e7"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_07": {
+      "pair_id": "w3a_07",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris euclea",
+      "species_b": "Hypothyris ninonia",
+      "classification": "single_region",
+      "default_card_id": "w3a_07",
+      "routes": [
+        {
+          "card_id": "w3a_07",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris euclea",
+          "taxon_b": "Hypothyris ninonia",
+          "subspecies_a_aliases": [
+            "intermedia",
+            "pyrippe",
+            "peruviana",
+            "barii",
+            "Hypothyris euclea intermedia",
+            "Hypothyris euclea pyrippe",
+            "Hypothyris euclea"
+          ],
+          "subspecies_b_aliases": [
+            "mamercus",
+            "polymnides",
+            "completa",
+            "completomaculata",
+            "Hypothyris ninonia mamercus",
+            "Hypothyris ninonia"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_07.webp",
+              "width": 1400,
+              "height": 1541,
+              "bytes": 194680,
+              "sha256": "6ab97d70b2b7313662f5fca084135aa711d166c911fec786bcec5866264b7df2",
+              "source_png_sha256": "5be6a7c5495eaffde7c1ebd7ef3f1d0236f9d9af12945fe1ba3884d32eb6f2a3"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_07.webp",
+              "width": 1400,
+              "height": 1516,
+              "bytes": 188152,
+              "sha256": "d99c104268722231a66fb6147e6e637898d7b6d1ba7dd0b1805236f5fa0e414b",
+              "source_png_sha256": "6e35ee9e40a5c3fa6cfe46323c5f0016a55b6333ee5113ee2d492ccc2b929666"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_08": {
+      "pair_id": "w3a_08",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Scada reckia",
+      "species_b": "Scada zibia",
+      "classification": "single_region_one_way_caution",
+      "default_card_id": "w3a_08",
+      "routes": [
+        {
+          "card_id": "w3a_08",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Scada reckia ethica",
+          "taxon_b": "Scada zibia",
+          "subspecies_a_aliases": [
+            "ethica",
+            "ruiza",
+            "Scada reckia ethica",
+            "Scada reckia"
+          ],
+          "subspecies_b_aliases": [
+            "batesi",
+            "perpuncta",
+            "quotidiana",
+            "Scada zibia batesi",
+            "Scada zibia perpuncta",
+            "Scada zibia"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_08.webp",
+              "width": 1400,
+              "height": 1071,
+              "bytes": 138618,
+              "sha256": "a1b23eedcce04a6d34ba4941a4dbb4b54164bc18c81d8e337eec6d367574d381",
+              "source_png_sha256": "22542b57e9c79133961877a1264416ad96301ec70e8a5d56e30801fb33294b54"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_08.webp",
+              "width": 1400,
+              "height": 1021,
+              "bytes": 130366,
+              "sha256": "1f8d749cbbd9fd3fc794243162ec652896d2b215fe0223420c000711cb970f11",
+              "source_png_sha256": "8234749754f30bb7f5b07cfa35a63930fa441c8c7c17a0764e8cd94c93429aaa"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_09": {
+      "pair_id": "w3a_09",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Brevioleria aelia",
+      "species_b": "Brevioleria arzalia",
+      "classification": "inseparable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "inseparable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Brevioleria aelia oncidia",
+          "taxon_b": "Brevioleria arzalia loronia",
+          "subspecies_a_aliases": [
+            "oncidia",
+            "Brevioleria aelia oncidia",
+            "Brevioleria aelia"
+          ],
+          "subspecies_b_aliases": [
+            "loronia",
+            "Brevioleria arzalia loronia",
+            "Brevioleria arzalia"
+          ]
+        }
+      ]
+    },
+    "w3a_10": {
+      "pair_id": "w3a_10",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Dircenna dero",
+      "species_b": "Dircenna loreta",
+      "classification": "inseparable_or_unverified_refs",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "inseparable_or_unverified_refs",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Dircenna dero caliginosa",
+          "taxon_b": "Dircenna loreta loreta",
+          "subspecies_a_aliases": [
+            "caliginosa",
+            "Dircenna dero caliginosa",
+            "Dircenna dero"
+          ],
+          "subspecies_b_aliases": [
+            "loreta",
+            "Dircenna loreta loreta",
+            "Dircenna loreta"
+          ]
+        }
+      ]
+    },
+    "w3a_11": {
+      "pair_id": "w3a_11",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria assimilis",
+      "species_b": "Oleria tigilla",
+      "classification": "single_region_subtle_caution",
+      "default_card_id": "w3a_11",
+      "routes": [
+        {
+          "card_id": "w3a_11",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria assimilis",
+          "taxon_b": "Oleria tigilla",
+          "subspecies_a_aliases": [
+            "assimilis",
+            "Oleria assimilis assimilis",
+            "Oleria assimilis"
+          ],
+          "subspecies_b_aliases": [
+            "tigilla",
+            "raya",
+            "Oleria tigilla tigilla",
+            "Oleria tigilla"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_11.webp",
+              "width": 1400,
+              "height": 1517,
+              "bytes": 182218,
+              "sha256": "d5b78987c8ed1ce7138839269151b06b87ceff2e5353e0918bf4156131c6fd0f",
+              "source_png_sha256": "0ea3520fd026ee460138836c5984dc96afe2a71d0bed6b570002f3ef7e880998"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_11.webp",
+              "width": 1400,
+              "height": 1517,
+              "bytes": 175608,
+              "sha256": "b07521dfeb5bcc08fdc90f7ced5d0e5d08ba9500bd7fdfa4a861ff9adf7f906b",
+              "source_png_sha256": "504b859443763eb3cd08507750cf5f01f699ca52e39c634f033738169b416b34"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_12": {
+      "pair_id": "w3a_12",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Methona confusa",
+      "species_b": "Methona grandior",
+      "classification": "single_region",
+      "default_card_id": "w3a_12",
+      "routes": [
+        {
+          "card_id": "w3a_12",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Methona confusa psamathe",
+          "taxon_b": "Methona grandior",
+          "subspecies_a_aliases": [
+            "psamathe",
+            "Methona confusa psamathe",
+            "Methona confusa"
+          ],
+          "subspecies_b_aliases": [
+            "incana",
+            "batesi",
+            "Methona grandior incana",
+            "Methona grandior batesi",
+            "Methona grandior"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_12.webp",
+              "width": 1400,
+              "height": 2129,
+              "bytes": 273774,
+              "sha256": "ce70628fc17c33a8ca62bd0813c15a4b3392cb7aaceb0e2426d5c167b33bd221",
+              "source_png_sha256": "2aba4da5875ae9140da239f5199c062e958566ce86fcbc934136e2abd5c0ea3f"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_12.webp",
+              "width": 1400,
+              "height": 2104,
+              "bytes": 266096,
+              "sha256": "610cc5ec11fba67d12128f8a3494c52325e10aaf2b6f0bb7b4605d8f83bc6b15",
+              "source_png_sha256": "5b8e66d9ca30803cbc69a47f57af97c107fa6e92ff7a0ab34095dd4eceb7b21b"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_13": {
+      "pair_id": "w3a_13",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Ithomia diasia",
+      "species_b": "Ithomia hyala",
+      "classification": "single_region_provisional_subtle",
+      "default_card_id": "w3a_13",
+      "routes": [
+        {
+          "card_id": "w3a_13",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Ithomia diasia morena",
+          "taxon_b": "Ithomia hyala hyala",
+          "subspecies_a_aliases": [
+            "morena",
+            "Ithomia diasia morena",
+            "Ithomia diasia"
+          ],
+          "subspecies_b_aliases": [
+            "hyala",
+            "Ithomia hyala hyala",
+            "Ithomia hyala"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_13.webp",
+              "width": 1400,
+              "height": 1034,
+              "bytes": 147936,
+              "sha256": "4f01c4057ea31917017e3b4153bd5bae29775e4022b5f737d2af2d1b5d6879cf",
+              "source_png_sha256": "c7e5b8875592134208b7f0589647183144c819f014a9c29311948589156f9ecf"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_13.webp",
+              "width": 1400,
+              "height": 1034,
+              "bytes": 136282,
+              "sha256": "38cb35c53aad1144d7e2e310bf6a0910e111f377d0bf3016ba38f8a198538138",
+              "source_png_sha256": "21b068c344e898c5a3935f023de1b73cc21afa337cb4efabf65b6a4614b2b8d6"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_14": {
+      "pair_id": "w3a_14",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius eleuchia",
+      "species_b": "Heliconius sapho",
+      "classification": "single_region",
+      "default_card_id": "w3a_14",
+      "routes": [
+        {
+          "card_id": "w3a_14",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Heliconius eleuchia",
+          "taxon_b": "Heliconius sapho candidus",
+          "subspecies_a_aliases": [
+            "primularis",
+            "eleusinus",
+            "Heliconius eleuchia primularis",
+            "Heliconius eleuchia eleusinus",
+            "Heliconius eleuchia"
+          ],
+          "subspecies_b_aliases": [
+            "candidus",
+            "Heliconius sapho candidus",
+            "Heliconius sapho"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_14.webp",
+              "width": 1400,
+              "height": 1551,
+              "bytes": 195970,
+              "sha256": "6f46fd1519852c26c68e9e99261e814292b612917d0df63ef0e644d023d2ee28",
+              "source_png_sha256": "3a05eb0d1814592311738ee660724606ee232d1f49401356d9681033c1a28ba4"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_14.webp",
+              "width": 1400,
+              "height": 1551,
+              "bytes": 184824,
+              "sha256": "06cb34ff3a2b4f9a90c34f78afa956cb52cb4ed777533e7da1a0f0b195ce3b84",
+              "source_png_sha256": "f4409eb05a30e69c21ec72f99ae4694db649402d02de1a92adea20d24241a496"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_15": {
+      "pair_id": "w3a_15",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius cydno",
+      "species_b": "Heliconius sapho",
+      "classification": "single_region",
+      "default_card_id": "w3a_15",
+      "routes": [
+        {
+          "card_id": "w3a_15",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Heliconius cydno",
+          "taxon_b": "Heliconius sapho candidus",
+          "subspecies_a_aliases": [
+            "white",
+            "yellow",
+            "intermedia",
+            "alisitoides",
+            "zelinde",
+            "Heliconius cydno",
+            "alithea"
+          ],
+          "subspecies_b_aliases": [
+            "candidus",
+            "Heliconius sapho candidus",
+            "Heliconius sapho"
+          ],
+          "view_badge_es": "Vista ventral",
+          "view_badge_en": "Underside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_15.webp",
+              "width": 1400,
+              "height": 1546,
+              "bytes": 246788,
+              "sha256": "b0a87cc475cf9b90da5e4e8f85e85aef493352d3dd7420d6a0ad394b36261ab7",
+              "source_png_sha256": "94ae83e9fdaca2d8b22bbd107d6ac135277e0788dcc68f09c12a0c54dc1c5256",
+              "override_source": "confirmar_opus_audit_20261127/wave3a"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_15.webp",
+              "width": 1400,
+              "height": 1546,
+              "bytes": 237704,
+              "sha256": "0428e2bcb5751c9a633f51b0fc0f6b37162fe0c37d4d2da5d227aab27af60b16",
+              "source_png_sha256": "da2123a626107a3e66003d4406d344c6f83b0d2b5153670f9417993eec94d394",
+              "override_source": "confirmar_opus_audit_20261127/wave3a"
+            }
+          }
+        }
+      ]
+    },
+    "w3a_16": {
+      "pair_id": "w3a_16",
+      "wave": "wave3a_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Greta andromica",
+      "species_b": "Hypoleria lavinia",
+      "classification": "single_region",
+      "default_card_id": "w3a_16",
+      "routes": [
+        {
+          "card_id": "w3a_16",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Greta andromica andromica",
+          "taxon_b": "Hypoleria lavinia riffarthi",
+          "subspecies_a_aliases": [
+            "andromica",
+            "Greta andromica andromica",
+            "Greta andromica"
+          ],
+          "subspecies_b_aliases": [
+            "riffarthi",
+            "Hypoleria lavinia riffarthi",
+            "Hypoleria lavinia"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3a_16.webp",
+              "width": 1400,
+              "height": 961,
+              "bytes": 120560,
+              "sha256": "c90b15dec46f2891d1d4bcc9c92946ec344b8faf5ea39e55a5cd159097c68ec5",
+              "source_png_sha256": "e80dc64f8bdc006ef58232d6bdefad2ea9bc34bb832eefb29e8b01aab1684d9f",
+              "override_source": "confirmar_opus_audit_20261127/wave3a"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3a_16.webp",
+              "width": 1400,
+              "height": 935,
+              "bytes": 117148,
+              "sha256": "2bf213df3412169db66cba6961c21cb05f9b8ee97c401ac8b9f6abefbe860e79",
+              "source_png_sha256": "a868852c473578b8f85a4dbce2a5f48cc5cc1f3326c7e5b73c32f2259e373569",
+              "override_source": "confirmar_opus_audit_20261127/wave3a"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_01": {
+      "pair_id": "w3b_01",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Adelpha irmina",
+      "species_b": "Adelpha saundersii",
+      "classification": "single_region",
+      "default_card_id": "w3b_01",
+      "routes": [
+        {
+          "card_id": "w3b_01",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Adelpha irmina",
+          "taxon_b": "Adelpha saundersii",
+          "subspecies_a_aliases": [
+            "Adelpha irmina"
+          ],
+          "subspecies_b_aliases": [
+            "Adelpha saundersii"
+          ],
+          "view_badge_es": "Solo vista ventral",
+          "view_badge_en": "Underside view only",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_01.webp",
+              "width": 1400,
+              "height": 1502,
+              "bytes": 302764,
+              "sha256": "35f7f089d9480b204bb44c5c60bad07380585d7e7a49b9f283ce84b9f259a948",
+              "source_png_sha256": "176f86623f3fe45d6a46cdc75859eaa73ce042f8e43bfacc749674f261e58f1a"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_01.webp",
+              "width": 1400,
+              "height": 1502,
+              "bytes": 301250,
+              "sha256": "ce21c39672706fff990026f4b35b71e94a4ee8cba6462df1c7e558b8aadb798c",
+              "source_png_sha256": "ad5442990aa3ea21e310d9616879aca8366bbc68e39e8d8a617d26c85440ae9c"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_02": {
+      "pair_id": "w3b_02",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Catonephele acontius",
+      "species_b": "Catonephele orites",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Catonephele acontius",
+          "taxon_b": "Catonephele orites",
+          "subspecies_a_aliases": [
+            "Catonephele acontius"
+          ],
+          "subspecies_b_aliases": [
+            "Catonephele orites"
+          ]
+        }
+      ]
+    },
+    "w3b_03": {
+      "pair_id": "w3b_03",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Gorgythion begga",
+      "species_b": "Gorgythion beggina",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Gorgythion begga",
+          "taxon_b": "Gorgythion beggina",
+          "subspecies_a_aliases": [
+            "Gorgythion begga"
+          ],
+          "subspecies_b_aliases": [
+            "Gorgythion beggina"
+          ]
+        }
+      ]
+    },
+    "w3b_04": {
+      "pair_id": "w3b_04",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Opsiphanes cassina",
+      "species_b": "Opsiphanes invirae",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Opsiphanes cassina",
+          "taxon_b": "Opsiphanes invirae",
+          "subspecies_a_aliases": [
+            "Opsiphanes cassina"
+          ],
+          "subspecies_b_aliases": [
+            "Opsiphanes invirae"
+          ]
+        }
+      ]
+    },
+    "w3b_05": {
+      "pair_id": "w3b_05",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Pronophila orcus",
+      "species_b": "Pronophila unifasciata",
+      "classification": "widespread_single_card",
+      "default_card_id": "w3b_05",
+      "routes": [
+        {
+          "card_id": "w3b_05",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Pronophila orcus",
+          "taxon_b": "Pronophila unifasciata",
+          "subspecies_a_aliases": [
+            "Pronophila orcus"
+          ],
+          "subspecies_b_aliases": [
+            "Pronophila unifasciata"
+          ],
+          "view_badge_es": "Solo vista ventral · Con cautela",
+          "view_badge_en": "Underside only · Caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_05.webp",
+              "width": 1400,
+              "height": 1562,
+              "bytes": 337396,
+              "sha256": "afdceace419ee9c5418e4922d388195cac6a936d46c593a8ebf75311aae11713",
+              "source_png_sha256": "8381f4f0548bcd601363aa22d0233ef6f066b8ed1a51fb7672cb0d9d48437baa",
+              "override_source": "confirmar_opus_audit_20261127/wave3b_5"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_05.webp",
+              "width": 1400,
+              "height": 1562,
+              "bytes": 334100,
+              "sha256": "070bdb87b673adf1680a71ea007aa9552465b494e687d450e954eb9dfff246f2",
+              "source_png_sha256": "ffd7112d040f9c4e817d2a833a3d32e4a745162b0edddc020499516a6155249b",
+              "override_source": "confirmar_opus_audit_20261127/wave3b_5"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_06": {
+      "pair_id": "w3b_06",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Parides iphidamas",
+      "species_b": "Parides panares",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Parides iphidamas",
+          "taxon_b": "Parides panares",
+          "subspecies_a_aliases": [
+            "Parides iphidamas"
+          ],
+          "subspecies_b_aliases": [
+            "Parides panares"
+          ]
+        }
+      ]
+    },
+    "w3b_07": {
+      "pair_id": "w3b_07",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Adelpha iphicleola",
+      "species_b": "Adelpha iphiclus",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Adelpha iphicleola",
+          "taxon_b": "Adelpha iphiclus",
+          "subspecies_a_aliases": [
+            "Adelpha iphicleola"
+          ],
+          "subspecies_b_aliases": [
+            "Adelpha iphiclus"
+          ]
+        }
+      ]
+    },
+    "w3b_08": {
+      "pair_id": "w3b_08",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Caligo brasiliensis",
+      "species_b": "Caligo eurilochus",
+      "classification": "single_region",
+      "default_card_id": "w3b_08",
+      "routes": [
+        {
+          "card_id": "w3b_08",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Caligo brasiliensis",
+          "taxon_b": "Caligo eurilochus",
+          "subspecies_a_aliases": [
+            "Caligo brasiliensis"
+          ],
+          "subspecies_b_aliases": [
+            "Caligo eurilochus"
+          ],
+          "view_badge_es": "Solo vista ventral",
+          "view_badge_en": "Underside view only",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_08.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 311168,
+              "sha256": "2acdb5e083165b8f7341224351293c1299eda0949ab21e2fa42997fef214d113",
+              "source_png_sha256": "4206ff6d22cff8d4c341f70a1d48e2f9a34a1b1eacdb62c87aed7179a23aba06",
+              "override_source": "confirmar_opus_audit_20261127/wave3b_5"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_08.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 302638,
+              "sha256": "db4064f500ed87d4726a44000d9070d5124bdee96d02cfeaa5c38c4e28541160",
+              "source_png_sha256": "16eb7d7faab02ad5a4f79aa5f09ea07b4c6ff549a132d485d898089047bde1a9",
+              "override_source": "confirmar_opus_audit_20261127/wave3b_5"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_09": {
+      "pair_id": "w3b_09",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Eunica alpais",
+      "species_b": "Eunica volumna",
+      "classification": "single_region",
+      "default_card_id": "w3b_09",
+      "routes": [
+        {
+          "card_id": "w3b_09",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Eunica alpais",
+          "taxon_b": "Eunica volumna",
+          "subspecies_a_aliases": [
+            "Eunica alpais"
+          ],
+          "subspecies_b_aliases": [
+            "Eunica volumna"
+          ],
+          "view_badge_es": "Reverso prioritario · Con cautela",
+          "view_badge_en": "Underside primary · Caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_09.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 309368,
+              "sha256": "39edd44543b7204c522918aa72d70934e915fab3b8e8b1b7db32276cc7289689",
+              "source_png_sha256": "8da61c6fccf95ea1688f24fb0ff0161e9e9b6b36da5db407b029bdaa60fda8bb"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_09.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 307116,
+              "sha256": "68931f0a7f95c9d7e6586cac86f5063ef472915c94863d32b42930cc732a6c30",
+              "source_png_sha256": "b91529f403b4f0ed5649cf892ca4a226d582f3f88677d19c79a48365ec0435dd"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_10": {
+      "pair_id": "w3b_10",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Epargyreus exadeus",
+      "species_b": "Epargyreus socus",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Epargyreus exadeus",
+          "taxon_b": "Epargyreus socus",
+          "subspecies_a_aliases": [
+            "Epargyreus exadeus"
+          ],
+          "subspecies_b_aliases": [
+            "Epargyreus socus"
+          ]
+        }
+      ]
+    },
+    "w3b_11": {
+      "pair_id": "w3b_11",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Archaeoprepona demophon",
+      "species_b": "Archaeoprepona demophoon",
+      "classification": "widespread_single_card",
+      "default_card_id": "w3b_11",
+      "routes": [
+        {
+          "card_id": "w3b_11",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Archaeoprepona demophon",
+          "taxon_b": "Archaeoprepona demophoon",
+          "subspecies_a_aliases": [
+            "Archaeoprepona demophon"
+          ],
+          "subspecies_b_aliases": [
+            "Archaeoprepona demophoon"
+          ],
+          "view_badge_es": "Solo vista ventral · Con cautela",
+          "view_badge_en": "Underside only · Caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_11.webp",
+              "width": 1400,
+              "height": 1502,
+              "bytes": 278646,
+              "sha256": "7c486fa83a64be0ab47fc53d16878aba16e9138c3306b5fdec04605ca004b7a6",
+              "source_png_sha256": "723b176ac369a221d4e067d20d074a2f2368645118456b44c3cd4bdd9190ab1e"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_11.webp",
+              "width": 1400,
+              "height": 1502,
+              "bytes": 278004,
+              "sha256": "1aca29add632a33f0f3e28a9426464218d44424a142963bac01606d3ef6f81b8",
+              "source_png_sha256": "87be8fcac07b97c8503cca037492578d666ab348f0df7989bc78fa909e9802ba"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_12": {
+      "pair_id": "w3b_12",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Adelpha justina",
+      "species_b": "Adelpha zina",
+      "classification": "widespread_single_card",
+      "default_card_id": "w3b_12",
+      "routes": [
+        {
+          "card_id": "w3b_12",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Adelpha justina",
+          "taxon_b": "Adelpha zina",
+          "subspecies_a_aliases": [
+            "Adelpha justina"
+          ],
+          "subspecies_b_aliases": [
+            "Adelpha zina"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_12.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 305720,
+              "sha256": "9cfd3812b191882c4a66606ae529789e193c21c89ca34ade4943aa9b4374d99d",
+              "source_png_sha256": "860ae9456e1a8c4cf1b0abf29822e244ce8a83400b505dbde43e7d92d1294150"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_12.webp",
+              "width": 1400,
+              "height": 1532,
+              "bytes": 299512,
+              "sha256": "fae1bc2de6ea0f462e0ac657540866c719e224c9e781bb705bad85290dda04e8",
+              "source_png_sha256": "0f187ae7938f6bd4c938ad7b3c2951fb3acfeebd12cfd2a2de30b6d1d545a096"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_13": {
+      "pair_id": "w3b_13",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Morpho deidamia",
+      "species_b": "Morpho helenor",
+      "classification": "single_region",
+      "default_card_id": "w3b_13",
+      "routes": [
+        {
+          "card_id": "w3b_13",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Morpho deidamia",
+          "taxon_b": "Morpho helenor",
+          "subspecies_a_aliases": [
+            "Morpho deidamia"
+          ],
+          "subspecies_b_aliases": [
+            "Morpho helenor"
+          ],
+          "view_badge_es": "Solo vista ventral",
+          "view_badge_en": "Underside view only",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_13.webp",
+              "width": 1400,
+              "height": 1502,
+              "bytes": 267732,
+              "sha256": "7d19eac4b4c7f8bf921c4f1d8242a7db1873792ec9c04461b2800e0382c5e5a6",
+              "source_png_sha256": "1df8afe81f25ac7a29994b0a3208247f23cee0a61d3aa0d9f6aaaa238f9989dc"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_13.webp",
+              "width": 1400,
+              "height": 1479,
+              "bytes": 261610,
+              "sha256": "d388e14a6b38afc454696c8f72d49e6f8d62ab63eb1bcaf19e70f04a8d5b1983",
+              "source_png_sha256": "1fdbdbf1a9e0df9cab78baa248f88c7833ea6e59280d1e81d5000cbbb5992cf2"
+            }
+          }
+        }
+      ]
+    },
+    "w3b_14": {
+      "pair_id": "w3b_14",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Diaethria clymena",
+      "species_b": "Diaethria eluina",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Diaethria clymena",
+          "taxon_b": "Diaethria eluina",
+          "subspecies_a_aliases": [
+            "Diaethria clymena"
+          ],
+          "subspecies_b_aliases": [
+            "Diaethria eluina"
+          ]
+        }
+      ]
+    },
+    "w3b_15": {
+      "pair_id": "w3b_15",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Pyrrhogyra amphiro",
+      "species_b": "Pyrrhogyra neaerea",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Pyrrhogyra amphiro",
+          "taxon_b": "Pyrrhogyra neaerea",
+          "subspecies_a_aliases": [
+            "Pyrrhogyra amphiro"
+          ],
+          "subspecies_b_aliases": [
+            "Pyrrhogyra neaerea"
+          ]
+        }
+      ]
+    },
+    "w3b_16": {
+      "pair_id": "w3b_16",
+      "wave": "wave3b_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Perisama dorbignyi",
+      "species_b": "Perisama yeba",
+      "classification": "single_region",
+      "default_card_id": "w3b_16",
+      "routes": [
+        {
+          "card_id": "w3b_16",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Perisama dorbignyi",
+          "taxon_b": "Perisama yeba",
+          "subspecies_a_aliases": [
+            "Perisama dorbignyi"
+          ],
+          "subspecies_b_aliases": [
+            "Perisama yeba"
+          ],
+          "view_badge_es": "Solo vista ventral · Con cautela",
+          "view_badge_en": "Underside only · Caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w3b_16.webp",
+              "width": 1400,
+              "height": 1040,
+              "bytes": 194088,
+              "sha256": "0005390b167248aa13115f184d52d1c92b5344b78b90cb3cee3d6808d7176d56",
+              "source_png_sha256": "dbeb1b4a9cd3a83b7e43ac4f8a5d4cb341db377efd3afd30b00bb6f90eb9df0d",
+              "override_source": "confirmar_opus_audit_20261127/wave3b_5"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w3b_16.webp",
+              "width": 1400,
+              "height": 1017,
+              "bytes": 191504,
+              "sha256": "d967c0d9383ad85748d2d8b0c0ee1e71b879f56e57e4ac82983ad8560c521d5c",
+              "source_png_sha256": "d4d6be4101c6e487df909696618bedb03843e9032a7d93e51d725afe9fd18ec4",
+              "override_source": "confirmar_opus_audit_20261127/wave3b_5"
+            }
+          }
+        }
+      ]
+    },
+    "w4_01": {
+      "pair_id": "w4_01",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Brevioleria aelia",
+      "species_b": "Hypoleria alema",
+      "classification": "single_region",
+      "default_card_id": "w4_01",
+      "routes": [
+        {
+          "card_id": "w4_01",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Brevioleria aelia",
+          "taxon_b": "Hypoleria alema",
+          "subspecies_a_aliases": [
+            "oncidia",
+            "orolina"
+          ],
+          "subspecies_b_aliases": [
+            "chrysodonia",
+            "karschi",
+            "karsehi",
+            "mestiza",
+            "ina"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_01.webp",
+              "width": 1400,
+              "height": 1481,
+              "bytes": 165744,
+              "sha256": "351b05d9ec7b4033201069b8c9f57c7560f543b34675fa352149ae56d54de5da",
+              "source_png_sha256": "027de80a48ff2f81a976733aefaa741228495aa6935b1367664533559d79107d"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_01.webp",
+              "width": 1400,
+              "height": 1481,
+              "bytes": 156026,
+              "sha256": "b64c90f9427a12fec26f036e55392509534dacba996b1fe2d9f268774a588398",
+              "source_png_sha256": "1e5a9e637665430a1f729d3522386160b8c42d589e065971081219566f110061"
+            }
+          }
+        }
+      ]
+    },
+    "w4_02": {
+      "pair_id": "w4_02",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria makrena",
+      "species_b": "Oleria tremona",
+      "classification": "single_region",
+      "default_card_id": "w4_02",
+      "routes": [
+        {
+          "card_id": "w4_02",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria makrena makrenita",
+          "taxon_b": "Oleria tremona",
+          "subspecies_a_aliases": [
+            "makrenita",
+            "makrena"
+          ],
+          "subspecies_b_aliases": [
+            "tremona",
+            "benigna"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_02.webp",
+              "width": 1400,
+              "height": 1512,
+              "bytes": 185046,
+              "sha256": "498ec1627ffe0eb58452ebb6911ec45e1c0910152d754c0eebc6a69a134efa46",
+              "source_png_sha256": "f4a17a76ed289d436385425aa02b4d3d01dcee0469071ffea8225593179d7f95",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_02.webp",
+              "width": 1400,
+              "height": 1487,
+              "bytes": 177926,
+              "sha256": "99c58d67b88a57904ddfabc70297c14dd2aab26d5b491d2715da26f5ff8131f1",
+              "source_png_sha256": "540eacff10f89a4ba2fc0945477c1515948520a38b8f6eb0eb0460ee5164954f",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            }
+          }
+        }
+      ]
+    },
+    "w4_03": {
+      "pair_id": "w4_03",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria athalina",
+      "species_b": "Oleria santineza",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "held_suspect_reference_labels",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria athalina banjana",
+          "taxon_b": "Oleria santineza",
+          "subspecies_a_aliases": [
+            "banjana"
+          ],
+          "subspecies_b_aliases": [
+            "reducida",
+            "santineza"
+          ]
+        }
+      ]
+    },
+    "w4_04": {
+      "pair_id": "w4_04",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris fluonia",
+      "species_b": "Mechanitis mazaeus",
+      "classification": "single_region",
+      "default_card_id": "w4_04",
+      "routes": [
+        {
+          "card_id": "w4_04",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris fluonia",
+          "taxon_b": "Mechanitis mazaeus",
+          "subspecies_a_aliases": [
+            "berna"
+          ],
+          "subspecies_b_aliases": [
+            "fallax",
+            "mazaeus"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_04.webp",
+              "width": 1400,
+              "height": 1481,
+              "bytes": 202516,
+              "sha256": "f0fc4e471d3d41c797590f808bb66a8cbe865bbb48a660529af4932cef18751d",
+              "source_png_sha256": "cbcbcbf8d51c2deb4a4bc17a72511021a1e5039c64a016ae809cce759593675b"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_04.webp",
+              "width": 1400,
+              "height": 1481,
+              "bytes": 196410,
+              "sha256": "7082fa129b061a0135ec09066348bd66da1dfb9c0533eb83717873b06fe05831",
+              "source_png_sha256": "2baebcd3acb1d5b41e988c314f9859113ff0ac9f857d5b028106b9632d45c41b"
+            }
+          }
+        }
+      ]
+    },
+    "w4_05": {
+      "pair_id": "w4_05",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris anastasia",
+      "species_b": "Mechanitis messenoides",
+      "classification": "single_region",
+      "default_card_id": "w4_05",
+      "routes": [
+        {
+          "card_id": "w4_05",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris anastasia",
+          "taxon_b": "Mechanitis messenoides",
+          "subspecies_a_aliases": [
+            "honesta",
+            "bicolora",
+            "intermedia",
+            "ecuadorina"
+          ],
+          "subspecies_b_aliases": [
+            "deceptus",
+            "phasianita",
+            "intermedia",
+            "messenoides"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_05.webp",
+              "width": 1400,
+              "height": 1481,
+              "bytes": 180976,
+              "sha256": "43e55739bc86b3223953a2125e308cfbc5de331f9ff4f9bb04be596e8fedb078",
+              "source_png_sha256": "a69242bd6c83fd946be418b565bf847a1655dcdb6c859b9d80ebe9eaa58ff778"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_05.webp",
+              "width": 1400,
+              "height": 1481,
+              "bytes": 171850,
+              "sha256": "24819259cf76dfd05a7757b9e14bd3fc1e465328c8ff101719f6450bd2cbc490",
+              "source_png_sha256": "752049ef1690a4c8638b98bef8e0ec5244bf1a46bac4ab8b58d727a8f588fb28"
+            }
+          }
+        }
+      ]
+    },
+    "w4_06": {
+      "pair_id": "w4_06",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Forbestra olivencia",
+      "species_b": "Hypothyris fluonia",
+      "classification": "single_region",
+      "default_card_id": "w4_06",
+      "routes": [
+        {
+          "card_id": "w4_06",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Forbestra olivencia",
+          "taxon_b": "Hypothyris fluonia",
+          "subspecies_a_aliases": [
+            "juntana"
+          ],
+          "subspecies_b_aliases": [
+            "berna"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_06.webp",
+              "width": 1400,
+              "height": 1997,
+              "bytes": 238278,
+              "sha256": "1875a909cc99b3ea6186ba3432cceb4e1dfc73222971e9feee72be1cc715a609",
+              "source_png_sha256": "6d75b88dffe49abf515c50d81e442e7bc81f0446b2711f2c995869970a55f3bd"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_06.webp",
+              "width": 1400,
+              "height": 1997,
+              "bytes": 232372,
+              "sha256": "03d72824c8a85f0d081461d10793603d9a0b5b0f4c5138a8422a19e8eb76aaa0",
+              "source_png_sha256": "70b7707f9b9b6cde2cc20e91f30471c974fa7c185de6001200e17f41fa606f69"
+            }
+          }
+        }
+      ]
+    },
+    "w4_07": {
+      "pair_id": "w4_07",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Forbestra proceris",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region",
+      "default_card_id": "w4_07",
+      "routes": [
+        {
+          "card_id": "w4_07",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Forbestra proceris",
+          "taxon_b": "Mechanitis polymnia",
+          "subspecies_a_aliases": [],
+          "subspecies_b_aliases": [
+            "proceriformis",
+            "eurydice"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_07.webp",
+              "width": 1400,
+              "height": 2044,
+              "bytes": 263914,
+              "sha256": "c9691d37fedd330b545f5add8274004ca6ef0254e6855e58144fad87f95b2d65",
+              "source_png_sha256": "c8eb20698d39a18a869f73d41804f6d1d15d38e4c4c882e8ad785887e6ca6e75"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_07.webp",
+              "width": 1400,
+              "height": 2044,
+              "bytes": 248876,
+              "sha256": "07cd1deb921d7801e24777e1f9049925365f639268da0356d5c5cc48d3201324",
+              "source_png_sha256": "82ad63420b0eb68caee33d00e62eb773d6c9be18f3cf4c1ce2e8acc441ecbce0"
+            }
+          }
+        }
+      ]
+    },
+    "w4_08": {
+      "pair_id": "w4_08",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris lycaste",
+      "species_b": "Ithomia iphianassa",
+      "classification": "single_region",
+      "default_card_id": "w4_08",
+      "routes": [
+        {
+          "card_id": "w4_08",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Hypothyris lycaste",
+          "taxon_b": "Ithomia iphianassa",
+          "subspecies_a_aliases": [
+            "antonia"
+          ],
+          "subspecies_b_aliases": [
+            "occidentissa",
+            "ethilla"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_08.webp",
+              "width": 1400,
+              "height": 1588,
+              "bytes": 212482,
+              "sha256": "4b7f77ad6874fed1b4ce53447d766093d8cee0543233c9b22fc3e4417425b506",
+              "source_png_sha256": "0222cf51fd9e59fb37ebed9cb7eec419a140b79f3770b1d79925df2b22a2d4c1"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_08.webp",
+              "width": 1400,
+              "height": 1537,
+              "bytes": 204438,
+              "sha256": "3cadb3b11add5797081d9f82cdea14c33c57d595d91ec17f163292f9832b7c79",
+              "source_png_sha256": "270ce679d6115a0f729bfbffb679632e6bd4fe1f2f6bc769823c1335a37ec4e8"
+            }
+          }
+        }
+      ]
+    },
+    "w4_09": {
+      "pair_id": "w4_09",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Ithomia cleora",
+      "species_b": "Ithomia iphianassa",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "inseparable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Ithomia cleora",
+          "taxon_b": "Ithomia iphianassa",
+          "subspecies_a_aliases": [],
+          "subspecies_b_aliases": [
+            "occidentissa",
+            "ethilla"
+          ]
+        }
+      ]
+    },
+    "w4_10": {
+      "pair_id": "w4_10",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Aeria eurimedia",
+      "species_b": "Scada zibia",
+      "classification": "single_region",
+      "default_card_id": "w4_10",
+      "routes": [
+        {
+          "card_id": "w4_10",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Aeria eurimedia latistriga",
+          "taxon_b": "Scada zibia xanthina",
+          "subspecies_a_aliases": [
+            "latistriga"
+          ],
+          "subspecies_b_aliases": [
+            "xanthina"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_10.webp",
+              "width": 1400,
+              "height": 1541,
+              "bytes": 214554,
+              "sha256": "c152347f5e879c316fb8fd5563b7d5c6190ddbf2f3b881976274728f01b36553",
+              "source_png_sha256": "2beeb892de689b24522d1e54fda0741a555475e716a4fa8169f59abde251f8dd",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_10.webp",
+              "width": 1400,
+              "height": 1515,
+              "bytes": 199880,
+              "sha256": "f8a53a19bb667bfe53f034ba1ead8a2eb7000e09efa4c9dace62f8b4b56d4c24",
+              "source_png_sha256": "2998cbd48bd30eb38a4460379c2ca528a0b9707e9e9c5df88f5d9aceaa41645a",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            }
+          }
+        }
+      ]
+    },
+    "w4_11": {
+      "pair_id": "w4_11",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius cydno",
+      "species_b": "Heliconius eleuchia",
+      "classification": "single_region",
+      "default_card_id": "w4_11",
+      "routes": [
+        {
+          "card_id": "w4_11",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Heliconius cydno",
+          "taxon_b": "Heliconius eleuchia",
+          "subspecies_a_aliases": [
+            "yellow",
+            "white",
+            "intermedia",
+            "alithea"
+          ],
+          "subspecies_b_aliases": [
+            "primularis",
+            "eleusinus",
+            "eleusinus x primularis"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_11.webp",
+              "width": 1400,
+              "height": 1554,
+              "bytes": 204764,
+              "sha256": "9e1c15b8793cfc20d80ab2bc2541181436ad304d93fb0eb7a358d90dd6eba274",
+              "source_png_sha256": "90bcd688f04bfe25e4c01695435401f2c6c8cc573d602ade2042b306b0d08c14",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_11.webp",
+              "width": 1400,
+              "height": 1529,
+              "bytes": 199222,
+              "sha256": "4228aae0978323669c86969d4f17c152522479770f94fffb07601f6ae9f80e87",
+              "source_png_sha256": "b99a061ee0fc96465d4a17c271ac29141abbd2d49ceb4599ba162c1a39958dcb",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            }
+          }
+        }
+      ]
+    },
+    "w4_12": {
+      "pair_id": "w4_12",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Ithomia hyala",
+      "species_b": "Pteronymia glauca",
+      "classification": "single_region",
+      "default_card_id": "w4_12",
+      "routes": [
+        {
+          "card_id": "w4_12",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Ithomia hyala hyala",
+          "taxon_b": "Pteronymia glauca",
+          "subspecies_a_aliases": [
+            "hyala"
+          ],
+          "subspecies_b_aliases": [],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_12.webp",
+              "width": 1400,
+              "height": 1500,
+              "bytes": 177436,
+              "sha256": "160c8f0cc1f43d6dc0e0185e735d0b7cc32fbb4e3fb99258338cb7293aec8b23",
+              "source_png_sha256": "bd3900d16a4a2ce0a4ba48467d4039f8740d72ef64f52e0371b0a24bd9acb0b4"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_12.webp",
+              "width": 1400,
+              "height": 1500,
+              "bytes": 160872,
+              "sha256": "257b4f2621b5332d258f5f19e7bc3e041154f2357d3f44076c3106bc5b3a2580",
+              "source_png_sha256": "a9a45ed60cd4af34a66871c1fc028a01a659e38a2fb5b85548999158e0ad8563"
+            }
+          }
+        }
+      ]
+    },
+    "w4_13": {
+      "pair_id": "w4_13",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria padilla",
+      "species_b": "Pteronymia alissa",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "held_small_n_co_mimics",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Oleria padilla padilla",
+          "taxon_b": "Pteronymia alissa alissa",
+          "subspecies_a_aliases": [
+            "padilla"
+          ],
+          "subspecies_b_aliases": [
+            "alissa"
+          ]
+        }
+      ]
+    },
+    "w4_14": {
+      "pair_id": "w4_14",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypoleria lavinia",
+      "species_b": "Pseudoscada troetschi",
+      "classification": "single_region",
+      "default_card_id": "w4_14",
+      "routes": [
+        {
+          "card_id": "w4_14",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Hypoleria lavinia riffarthi",
+          "taxon_b": "Pseudoscada troetschi litoralis",
+          "subspecies_a_aliases": [
+            "riffarthi"
+          ],
+          "subspecies_b_aliases": [
+            "litoralis"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_14.webp",
+              "width": 1400,
+              "height": 1462,
+              "bytes": 165550,
+              "sha256": "8c636029e7e6fcff320b7df1c86bffbe82c55a11b00a84d1934879c424bba7b5",
+              "source_png_sha256": "f558271dc4c3709ed343450a5b2ae74590cf0f13d492a285dab391eebf344be5"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_14.webp",
+              "width": 1400,
+              "height": 1462,
+              "bytes": 160248,
+              "sha256": "6041675a191568d5e5baead494dabdea219a75323c5ad6435b165416898b2e18",
+              "source_png_sha256": "16e8256a1209a71b0cf24b9c688e3d70a07adfcc66977e38b68c1e463fd50bc3"
+            }
+          }
+        }
+      ]
+    },
+    "w4_15": {
+      "pair_id": "w4_15",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heterosais giulia",
+      "species_b": "Hypoleria lavinia",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "held_sex_confounded_small_n",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Heterosais giulia pallidula",
+          "taxon_b": "Hypoleria lavinia riffarthi",
+          "subspecies_a_aliases": [
+            "pallidula",
+            "caucaensis"
+          ],
+          "subspecies_b_aliases": [
+            "riffarthi"
+          ]
+        }
+      ]
+    },
+    "w4_16": {
+      "pair_id": "w4_16",
+      "wave": "wave4_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hyposcada schausi",
+      "species_b": "Oleria amalda",
+      "classification": "single_region",
+      "default_card_id": "w4_16",
+      "routes": [
+        {
+          "card_id": "w4_16",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Hyposcada schausi lactea",
+          "taxon_b": "Oleria amalda",
+          "subspecies_a_aliases": [
+            "lactea"
+          ],
+          "subspecies_b_aliases": [
+            "modesta",
+            "faunula"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w4_16.webp",
+              "width": 1400,
+              "height": 1600,
+              "bytes": 190980,
+              "sha256": "ae080740065bf639b088b15dd4796dee6bc254cf89656d8a17ed73cf15faedc3",
+              "source_png_sha256": "21ef55b3946a45b6e9e3ebfb876ffe5beef06de9f200057847d79f99e1a658dd",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w4_16.webp",
+              "width": 1400,
+              "height": 1600,
+              "bytes": 183270,
+              "sha256": "1bb4f5741055c1a4d0139c4c65fdf0b7d15dcefde0b5b5577bba3b326cb98701",
+              "source_png_sha256": "0d0b2262d30e0c5da2ad325606b2611e0187fbe72382c64f5345a536a41425f0",
+              "override_source": "confirmar_opus_audit_20261127/wave4"
+            }
+          }
+        }
+      ]
+    },
+    "w5_01": {
+      "pair_id": "w5_01",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Morpho achilles",
+      "species_b": "Morpho helenor",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Morpho achilles phokylides",
+          "taxon_b": "Morpho helenor theodorus",
+          "subspecies_a_aliases": [
+            "Morpho achilles phokylides (Oriente)"
+          ],
+          "subspecies_b_aliases": [
+            "Morpho helenor theodorus (Oriente)",
+            "Morpho helenor rugitaeniatus / maculata (Occidente — allopatric)"
+          ]
+        }
+      ],
+      "supersedes": [
+        "w3a_01"
+      ]
+    },
+    "w5_02": {
+      "pair_id": "w5_02",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Nessaea hewitsonii",
+      "species_b": "Nessaea obrinus",
+      "classification": "single_region",
+      "default_card_id": "w5_02",
+      "routes": [
+        {
+          "card_id": "w5_02",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Nessaea hewitsonii hewitsonii",
+          "taxon_b": "Nessaea obrinus obrinus",
+          "subspecies_a_aliases": [
+            "Nessaea hewitsonii hewitsonii (Oriente)"
+          ],
+          "subspecies_b_aliases": [
+            "Nessaea obrinus obrinus (Oriente)"
+          ],
+          "view_badge_es": "Anverso machos · con cautela",
+          "view_badge_en": "Dorsal males · with caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w5_02.webp",
+              "width": 1400,
+              "height": 1018,
+              "bytes": 217448,
+              "sha256": "58db0b5c4ead764724db82c2881c551550d1ba16b189465b0d49c47bb7370209",
+              "source_png_sha256": "298b7555f63e60d4bbe3204452de660b33695634daa076f7a05039b09e7d546e"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w5_02.webp",
+              "width": 1400,
+              "height": 1018,
+              "bytes": 208810,
+              "sha256": "766a26d9697220c96752d8ea9fbacef41f9ded7aa54ca8c60abfb537f5cdd4a8",
+              "source_png_sha256": "1119b08388895126a9b966549135661da7cfc008fe6e56cec9dc590f769966bd"
+            }
+          }
+        }
+      ],
+      "supersedes": [
+        "w3a_03"
+      ]
+    },
+    "w5_03": {
+      "pair_id": "w5_03",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Heliconius elevatus",
+      "species_b": "Heliconius melpomene",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Heliconius elevatus willmotti",
+          "taxon_b": "Heliconius melpomene",
+          "subspecies_a_aliases": [
+            "Heliconius elevatus willmotti (Oriente)"
+          ],
+          "subspecies_b_aliases": [
+            "Heliconius melpomene aglaope (Oriente)",
+            "Heliconius melpomene ecuadorensis (Oriente)",
+            "Heliconius melpomene malleti (Oriente)",
+            "Heliconius melpomene plesseni + 16+ ff. mestizas (Oriente)"
+          ]
+        }
+      ]
+    },
+    "w5_04": {
+      "pair_id": "w5_04",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Perisama dorbignyi",
+      "species_b": "Perisama lebasii",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Perisama dorbignyi dorbignyi",
+          "taxon_b": "Perisama lebasii",
+          "subspecies_a_aliases": [
+            "Perisama dorbignyi dorbignyi (paula/mola synonymised by Zubek et al. 2025; aldasi in SW Loja)"
+          ],
+          "subspecies_b_aliases": [
+            "Perisama lebasii ambatensis (Oriente)",
+            "Perisama lebasii selva (Oriente)",
+            "Perisama lebasii 'phenix' (South Oriente)"
+          ]
+        }
+      ]
+    },
+    "w5_05": {
+      "pair_id": "w5_05",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Perisama humboldtii",
+      "species_b": "Perisama tryphena",
+      "classification": "single_region",
+      "default_card_id": "w5_05",
+      "routes": [
+        {
+          "card_id": "w5_05",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Perisama humboldtii",
+          "taxon_b": "Perisama tryphena",
+          "subspecies_a_aliases": [
+            "Perisama humboldtii humboldtii (Oriente)",
+            "Perisama humboldtii ismaeli (Occidente)"
+          ],
+          "subspecies_b_aliases": [
+            "Perisama tryphena pastaza (North/Central Oriente)",
+            "Perisama tryphena pallida (South Oriente — clinal/weakly distinct per .eu)"
+          ],
+          "view_badge_es": "Solo vista ventral",
+          "view_badge_en": "Underside view only",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w5_05.webp",
+              "width": 1400,
+              "height": 1069,
+              "bytes": 185142,
+              "sha256": "d13e4263b1ff4d0cc71c3645f31545ae916311582336b44f830b6edc81b65fca",
+              "source_png_sha256": "3ebe8173c479d2b13ff6da8e99150debb64e63e9cc4564e998f33c2145dc088a"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w5_05.webp",
+              "width": 1400,
+              "height": 1022,
+              "bytes": 177290,
+              "sha256": "5d3bdcf492bb6e4106f77496637028a14502eac8f0977554be46fc6bace22899",
+              "source_png_sha256": "0e7215e4259c547207280508d3ca42f75cec181129129f64f298bc7bce3df498"
+            }
+          }
+        }
+      ]
+    },
+    "w5_06": {
+      "pair_id": "w5_06",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Perisama bomplandii",
+      "species_b": "Perisama dorbignyi",
+      "classification": "widespread_single_card",
+      "default_card_id": "w5_06",
+      "routes": [
+        {
+          "card_id": "w5_06",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Perisama bomplandii",
+          "taxon_b": "Perisama dorbignyi",
+          "subspecies_a_aliases": [
+            "Perisama bomplandii ultramarina (North/Central Oriente)",
+            "Perisama bomplandii albipennis (South Oriente)",
+            "Perisama bomplandii parabomplandii / aequatorialis (Occidente)"
+          ],
+          "subspecies_b_aliases": [
+            "Perisama dorbignyi dorbignyi (Oriente; paula/mola synonymised 2025)",
+            "Perisama dorbignyi aldasi (SW Loja / local Occidente)"
+          ],
+          "view_badge_es": "Solo vista ventral · con cautela",
+          "view_badge_en": "Underside only · with caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w5_06.webp",
+              "width": 1400,
+              "height": 1054,
+              "bytes": 203772,
+              "sha256": "88e6cd079963f0619c759bd3e75b32c0fb3a489d0b8586d7f31b24ba47b2dec8",
+              "source_png_sha256": "4b9370cbb43c14300852a6df77d52bcc910bbd1bfc9fe8283c2d468911b4780c"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w5_06.webp",
+              "width": 1400,
+              "height": 1054,
+              "bytes": 201834,
+              "sha256": "df97fba877dab4b7dbbb08e6520aff85696b4580ab9f79b1eebda317019c840b",
+              "source_png_sha256": "e55eb292b1d69718f5fc35b25371d9707e22557e7804adee19555459f3a916d6"
+            }
+          }
+        }
+      ]
+    },
+    "w5_07": {
+      "pair_id": "w5_07",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Morpho eugenia",
+      "species_b": "Morpho marcus",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Morpho eugenia",
+          "taxon_b": "Morpho marcus intermedia",
+          "subspecies_a_aliases": [
+            "Morpho eugenia (Oriente — subspecies unverified on .eu)"
+          ],
+          "subspecies_b_aliases": [
+            "Morpho marcus intermedia (Oriente)"
+          ]
+        }
+      ]
+    },
+    "w5_08": {
+      "pair_id": "w5_08",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Ceratinia neso",
+      "species_b": "Ceratinia tutia",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Ceratinia neso espriella",
+          "taxon_b": "Ceratinia tutia",
+          "subspecies_a_aliases": [
+            "Ceratinia neso espriella (Oriente)"
+          ],
+          "subspecies_b_aliases": [
+            "Ceratinia tutia callichroma (Oriente)",
+            "Ceratinia tutia radiosa (Oriente)",
+            "Ceratinia tutia poecila / azarina / transversa (Oriente)",
+            "Ceratinia tutia singularis (Occidente — allopatric)"
+          ]
+        }
+      ]
+    },
+    "w5_09": {
+      "pair_id": "w5_09",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Dynamine paulina",
+      "species_b": "Dynamine postverta",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Dynamine paulina thalassina",
+          "taxon_b": "Dynamine postverta postverta",
+          "subspecies_a_aliases": [
+            "Dynamine paulina thalassina (Occidente; Oriente ssp. uncertain per .eu)"
+          ],
+          "subspecies_b_aliases": [
+            "Dynamine postverta postverta (Occidente & South)"
+          ]
+        }
+      ]
+    },
+    "w5_10": {
+      "pair_id": "w5_10",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Opsiphanes invirae",
+      "species_b": "Opsiphanes quiteria",
+      "classification": "widespread_single_card",
+      "default_card_id": "w5_10",
+      "routes": [
+        {
+          "card_id": "w5_10",
+          "status": "active",
+          "side_andes": [
+            "East",
+            "West"
+          ],
+          "side_default_for": [
+            "East",
+            "West"
+          ],
+          "region_bucket": "both",
+          "region_es": "Oriente y Occidente",
+          "region_en": "East & West Ecuador",
+          "taxon_a": "Opsiphanes invirae",
+          "taxon_b": "Opsiphanes quiteria",
+          "subspecies_a_aliases": [
+            "Opsiphanes invirae sticheli (Occidente)",
+            "Opsiphanes invirae aequatorialis (Oriente)"
+          ],
+          "subspecies_b_aliases": [
+            "Opsiphanes quiteria angostura (Occidente)",
+            "Opsiphanes quiteria quaestor (Oriente)"
+          ],
+          "view_badge_es": "Solo vista ventral · con cautela",
+          "view_badge_en": "Underside only · with caution",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w5_10.webp",
+              "width": 1400,
+              "height": 1054,
+              "bytes": 201904,
+              "sha256": "bd592a35050eb0cbf86cf9b87cf35f253cc415a39beb336595aa24bf45598ad5",
+              "source_png_sha256": "343ee860cf26522a8fbd602e1d0bcb22630e407f095ef8618c596b8bc515e843"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w5_10.webp",
+              "width": 1400,
+              "height": 1054,
+              "bytes": 195540,
+              "sha256": "065f182ade2dd3e22d9e740d4e5f63e2a1835c70feb554c4fb6da010ac2302f2",
+              "source_png_sha256": "df3db6d80d3fa1980df422861ebaf6ef0add35c68fc169a55e0d3545fddccff4"
+            }
+          }
+        }
+      ]
+    },
+    "w5_11": {
+      "pair_id": "w5_11",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Prepona laertes",
+      "species_b": "Prepona pylene",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Prepona laertes",
+          "taxon_b": "Prepona pylene jordani",
+          "subspecies_a_aliases": [
+            "Prepona laertes (monotypic per Bonfantti 2014 / .eu)"
+          ],
+          "subspecies_b_aliases": [
+            "Prepona pylene jordani (Occidente)"
+          ]
+        }
+      ]
+    },
+    "w5_12": {
+      "pair_id": "w5_12",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Parides erithalion",
+      "species_b": "Parides iphidamas",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Parides erithalion",
+          "taxon_b": "Parides iphidamas calogyna",
+          "subspecies_a_aliases": [
+            "Parides erithalion palmasensis (NW Occidente)",
+            "Parides erithalion chinchipensis (SW Occidente)",
+            "Parides erithalion lacydes (Oriente — allopatric)"
+          ],
+          "subspecies_b_aliases": [
+            "Parides iphidamas calogyna (Occidente)"
+          ]
+        }
+      ]
+    },
+    "w5_13": {
+      "pair_id": "w5_13",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Parides erithalion",
+      "species_b": "Parides panares",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Parides erithalion",
+          "taxon_b": "Parides panares erythrus",
+          "subspecies_a_aliases": [
+            "Parides erithalion palmasensis (NW Occidente)",
+            "Parides erithalion chinchipensis (SW Occidente)"
+          ],
+          "subspecies_b_aliases": [
+            "Parides panares erythrus (Occidente)"
+          ]
+        }
+      ]
+    },
+    "w5_14": {
+      "pair_id": "w5_14",
+      "wave": "wave5_non_ithomiini",
+      "routing_mode": "side_only",
+      "species_a": "Epargyreus clavicornis",
+      "species_b": "Epargyreus exadeus",
+      "classification": "not_reliably_separable_in_photos",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "not_reliably_separable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Epargyreus clavicornis",
+          "taxon_b": "Epargyreus exadeus exadeus",
+          "subspecies_a_aliases": [
+            "Epargyreus clavicornis tenda (Occidente & North Oriente)",
+            "Epargyreus clavicornis clavicornis (Sangay Oriente)"
+          ],
+          "subspecies_b_aliases": [
+            "Epargyreus exadeus exadeus (Ecuador — queried on cotacachi.eu)"
+          ]
+        }
+      ]
+    },
+    "w6_01": {
+      "pair_id": "w6_01",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius numata",
+      "species_b": "Melinaea menophilus",
+      "classification": "single_region",
+      "default_card_id": "w6_01",
+      "routes": [
+        {
+          "card_id": "w6_01",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Heliconius numata",
+          "taxon_b": "Melinaea menophilus",
+          "subspecies_a_aliases": [
+            "bicoloratus",
+            "euphrasius",
+            "euphone",
+            "lenaeus",
+            "messene"
+          ],
+          "subspecies_b_aliases": [
+            "menophilus",
+            "zaneka"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_01.webp",
+              "width": 1400,
+              "height": 1598,
+              "bytes": 216648,
+              "sha256": "d974c24d90a984f747b4981ab0670f5f16bb779e2c0f77335180ea01e9852a33",
+              "source_png_sha256": "068a068f1536b7f19107506d30751daaab226e383a9b8becdaec0a02da79305e"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_01.webp",
+              "width": 1400,
+              "height": 1547,
+              "bytes": 209654,
+              "sha256": "3a0da6fbab30616f7e1faac91833823a96f02dd1d5a81210bc7400df2b4d1378",
+              "source_png_sha256": "e8769aaeab03ebf5eef36fb5465a5f7c898e2297f7ab9f5e4b8d8cce8812464f"
+            }
+          }
+        }
+      ]
+    },
+    "w6_02": {
+      "pair_id": "w6_02",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius melpomene",
+      "species_b": "Heliconius timareta",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "held_suspect_reference_labels",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Heliconius melpomene malleti",
+          "taxon_b": "Heliconius timareta",
+          "subspecies_a_aliases": [
+            "malleti"
+          ],
+          "subspecies_b_aliases": [
+            "timareta",
+            "insolita/contigua"
+          ]
+        }
+      ]
+    },
+    "w6_03": {
+      "pair_id": "w6_03",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius telesiphe",
+      "species_b": "Podotricha telesiphe",
+      "classification": "single_region",
+      "default_card_id": "w6_03",
+      "routes": [
+        {
+          "card_id": "w6_03",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Heliconius telesiphe",
+          "taxon_b": "Podotricha telesiphe",
+          "subspecies_a_aliases": [
+            "sotericus",
+            "telesiphe"
+          ],
+          "subspecies_b_aliases": [
+            "tithaustes",
+            "tithoutes",
+            "tithraustes",
+            "telesiphe"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_03.webp",
+              "width": 1400,
+              "height": 1504,
+              "bytes": 219652,
+              "sha256": "950df7c08ceeae1b208ebd83e6e855e66077fea52f5441d72ccc59606132d31e",
+              "source_png_sha256": "afdde68f89865f3dcd726bc986fc739556c670c5b669392a0c64ca668bb9e454"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_03.webp",
+              "width": 1400,
+              "height": 1504,
+              "bytes": 219522,
+              "sha256": "7c84bc436b14907e83b211d7a024d6db0033a94c60f39513bb1f1807c0c3603f",
+              "source_png_sha256": "bed555df5f701dbc917f349f9242db01a8efa5a26d1c236d648ef2b7e3a1064d"
+            }
+          }
+        }
+      ]
+    },
+    "w6_04": {
+      "pair_id": "w6_04",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius congener",
+      "species_b": "Heliconius sara",
+      "classification": "single_region",
+      "default_card_id": "w6_04",
+      "routes": [
+        {
+          "card_id": "w6_04",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Heliconius congener congener",
+          "taxon_b": "Heliconius sara sara",
+          "subspecies_a_aliases": [
+            "congener"
+          ],
+          "subspecies_b_aliases": [
+            "sara",
+            "thamar"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_04.webp",
+              "width": 1400,
+              "height": 1578,
+              "bytes": 182394,
+              "sha256": "b7e3bc6232f093471002c27fbc2ea6efcc6641fcba7ad64c504f922c294af954",
+              "source_png_sha256": "f84277df5b968be974152f4e8bf5cbc5d73e7e9cfbf32f196c322552103fa076"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_04.webp",
+              "width": 1400,
+              "height": 1552,
+              "bytes": 167188,
+              "sha256": "141b839b077b9130e52890402f8014ea7585df4fb1f38e9455011146c2c88990",
+              "source_png_sha256": "815febc0941fff72da896455e93201f2a76bc6ac35b01af82515de694e4d728d"
+            }
+          }
+        }
+      ]
+    },
+    "w6_05": {
+      "pair_id": "w6_05",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Eresia eunice",
+      "species_b": "Eresia pelonia",
+      "classification": "single_region",
+      "default_card_id": "w6_05",
+      "routes": [
+        {
+          "card_id": "w6_05",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Eresia eunice",
+          "taxon_b": "Eresia pelonia",
+          "subspecies_a_aliases": [
+            "gudruna"
+          ],
+          "subspecies_b_aliases": [
+            "ithomiola",
+            "calonia",
+            "pelonia",
+            "callonia"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_05.webp",
+              "width": 1400,
+              "height": 1593,
+              "bytes": 219684,
+              "sha256": "284898cfa94deca62e15a05dd7144ae11edc48fd58a2c7302f7ec62957edf509",
+              "source_png_sha256": "ae168b00945840f392296ebcd297c1e3b054a653f4ec3fb0076d23c62327c1fb",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_05.webp",
+              "width": 1400,
+              "height": 1542,
+              "bytes": 208712,
+              "sha256": "4b604a4ad7f6c2160abd99f30d3d9e4e01e2067f8d42e8f7fdf9f8c50e3153d4",
+              "source_png_sha256": "e4ddb7075013eaddeef1ef8cc88a6057f86a370cf7efb0a45e5bc1442df16c5f",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            }
+          }
+        }
+      ]
+    },
+    "w6_06": {
+      "pair_id": "w6_06",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Ithomia salapia",
+      "species_b": "Napeogenes inachia",
+      "classification": "single_region",
+      "default_card_id": "w6_06",
+      "routes": [
+        {
+          "card_id": "w6_06",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Ithomia salapia",
+          "taxon_b": "Napeogenes inachia pozziana",
+          "subspecies_a_aliases": [
+            "salapia",
+            "travella/derasa",
+            "derasa",
+            "travella"
+          ],
+          "subspecies_b_aliases": [
+            "pozziana"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_06.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 202968,
+              "sha256": "4dd33dac8844ed48f6730dd4df1114812393a02be91cea2aaf5a2d48ae1e1755",
+              "source_png_sha256": "cd2aaff62061d1a3910a4b85ea3b3f8bab351588ca838a3be79b655255845dc7",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_06.webp",
+              "width": 1400,
+              "height": 1555,
+              "bytes": 192350,
+              "sha256": "98479d9b23c47ef0330f0eb47bc7db339f9f06b6f8aa1134e25a8e56a7e040d0",
+              "source_png_sha256": "fc392b5214add34a66560b5f937f2fea889713c7b23ab4e902a098067edfe8cc",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            }
+          }
+        }
+      ]
+    },
+    "w6_07": {
+      "pair_id": "w6_07",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Godyris dircenna",
+      "species_b": "Godyris zavaleta",
+      "classification": "single_region",
+      "default_card_id": "w6_07",
+      "routes": [
+        {
+          "card_id": "w6_07",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Godyris dircenna dircenna",
+          "taxon_b": "Godyris zavaleta",
+          "subspecies_a_aliases": [
+            "dircenna"
+          ],
+          "subspecies_b_aliases": [
+            "matronalis"
+          ],
+          "view_badge_es": "Vista dorsal",
+          "view_badge_en": "Upperside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_07.webp",
+              "width": 1400,
+              "height": 1567,
+              "bytes": 198694,
+              "sha256": "0b961837dbc58253c438f8d351d0d0c98a2d446c20fb0d563a25e4addcf57f05",
+              "source_png_sha256": "f6d11aa715530405832fd1d202fb6f42f7273a2032a233ae5a9490a86b16b420",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_07.webp",
+              "width": 1400,
+              "height": 1567,
+              "bytes": 189640,
+              "sha256": "c822cf9be1b4460e5ca08fed6edf8de04f0717f789614aba4fce57281c0d91ec",
+              "source_png_sha256": "c20417c7d0e7b859ce963bdc2c96f889d9499408738c364c0142d47f580687db",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            }
+          }
+        }
+      ]
+    },
+    "w6_08": {
+      "pair_id": "w6_08",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria makrena",
+      "species_b": "Oleria santineza",
+      "classification": "single_region",
+      "default_card_id": "w6_08",
+      "routes": [
+        {
+          "card_id": "w6_08",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria makrena makrenita",
+          "taxon_b": "Oleria santineza",
+          "subspecies_a_aliases": [
+            "makrenita",
+            "makrena"
+          ],
+          "subspecies_b_aliases": [
+            "reducida",
+            "santineza"
+          ],
+          "view_badge_es": "Vista ventral",
+          "view_badge_en": "Underside view",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_08.webp",
+              "width": 1400,
+              "height": 1552,
+              "bytes": 201862,
+              "sha256": "1205c82dc8671891fe09c57ef8bd1e87866b601592905b2a11591880d5e646e0",
+              "source_png_sha256": "23120cac9a319cbd5e0946656e704f4c71e0ceb7f72f26e2c9e66fa9d0484c52",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_08.webp",
+              "width": 1400,
+              "height": 1527,
+              "bytes": 192038,
+              "sha256": "8b9a2de7f8a2a2fbe0182813d6b7f6cb87edb71d0244bf7dd5c483627d843db6",
+              "source_png_sha256": "3ec711645a865023e657dd4cf728fa95bad18d392ac28e068ff985afbd4fe5e0",
+              "override_source": "confirmar_opus_audit_20261127/wave6"
+            }
+          }
+        }
+      ]
+    },
+    "w6_09": {
+      "pair_id": "w6_09",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria santineza",
+      "species_b": "Oleria tremona",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "inseparable_in_photos",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria santineza",
+          "taxon_b": "Oleria tremona",
+          "subspecies_a_aliases": [
+            "reducida",
+            "santineza"
+          ],
+          "subspecies_b_aliases": [
+            "tremona",
+            "benigna"
+          ]
+        }
+      ]
+    },
+    "w6_10": {
+      "pair_id": "w6_10",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Pteronymia primula",
+      "species_b": "Pteronymia vestilla",
+      "classification": "single_region",
+      "default_card_id": "w6_10",
+      "routes": [
+        {
+          "card_id": "w6_10",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Pteronymia primula primula",
+          "taxon_b": "Pteronymia vestilla sparsa",
+          "subspecies_a_aliases": [
+            "primula"
+          ],
+          "subspecies_b_aliases": [
+            "sparsa"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_10.webp",
+              "width": 1400,
+              "height": 1497,
+              "bytes": 188210,
+              "sha256": "dab1a98c8578033ba0ed51f63e3d3e2216863af644135f2365dbd813dd2da671",
+              "source_png_sha256": "be21eb00e84f3c1b5d881c697eb4e466696cc8fa959ae1e957a26099c6497a09"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_10.webp",
+              "width": 1400,
+              "height": 1497,
+              "bytes": 183868,
+              "sha256": "d7dcce0101cc033721a3a9c6b424d0607e19d8fa62c8f2aa29aea2564b675adb",
+              "source_png_sha256": "bcdfc828bfdc3d3d1e665820fc6676216123003c7eda01c6522c8cc000352dd0"
+            }
+          }
+        }
+      ]
+    },
+    "w6_11": {
+      "pair_id": "w6_11",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Napeogenes inachia",
+      "species_b": "Pteronymia primula",
+      "classification": "single_region",
+      "default_card_id": "w6_11",
+      "routes": [
+        {
+          "card_id": "w6_11",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Napeogenes inachia pozziana",
+          "taxon_b": "Pteronymia primula primula",
+          "subspecies_a_aliases": [
+            "pozziana"
+          ],
+          "subspecies_b_aliases": [
+            "primula"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_11.webp",
+              "width": 1400,
+              "height": 1459,
+              "bytes": 189424,
+              "sha256": "2358743461908be87ea3fe66bb776391923f4a1558532a06b719ead0f34310fa",
+              "source_png_sha256": "0cf43dca18b0d39b4f1fcdde896acf8b2f9afdccafd184b97d3c1a8b0fb609b0"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_11.webp",
+              "width": 1400,
+              "height": 1459,
+              "bytes": 183646,
+              "sha256": "abd0492173de7b00b995eec635b7a67ce86030e380c67ce6111697ac8c8895ca",
+              "source_png_sha256": "9e777be63bca2e5c3014c90879dcde8fde6403530f43b4f608fe0495f67b4f93"
+            }
+          }
+        }
+      ]
+    },
+    "w6_12": {
+      "pair_id": "w6_12",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Callithomia lenea",
+      "species_b": "Dircenna dero",
+      "classification": "single_region",
+      "default_card_id": "w6_12",
+      "routes": [
+        {
+          "card_id": "w6_12",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Callithomia lenea",
+          "taxon_b": "Dircenna dero caliginosa",
+          "subspecies_a_aliases": [
+            "zelie",
+            "pulcheria"
+          ],
+          "subspecies_b_aliases": [
+            "caliginosa"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_12.webp",
+              "width": 1400,
+              "height": 1517,
+              "bytes": 170370,
+              "sha256": "3cd1b8c2b77d27692b5e92e18027123b53f628d37ebcebb7c4a65ae6fd330e83",
+              "source_png_sha256": "d19c0c0bdd4b893ee8584737607bcc9ffcad2c4df89bd2aadad5c7b446058a28"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_12.webp",
+              "width": 1400,
+              "height": 1517,
+              "bytes": 170002,
+              "sha256": "242be7897082de3de912a0e7baf06e0522b232dc6898e3c825dea0be33b4a2f4",
+              "source_png_sha256": "7c1c0e5e480019b776f19f57d55f1c6d94a55457a47a89e8586a404441f03ca0"
+            }
+          }
+        }
+      ]
+    },
+    "w6_13": {
+      "pair_id": "w6_13",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Godyris duillia",
+      "species_b": "Hypomenitis alphesiboea",
+      "classification": "single_region",
+      "default_card_id": null,
+      "routes": [
+        {
+          "card_id": null,
+          "status": "held_small_n_co_mimics",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Godyris duillia",
+          "taxon_b": "Hypomenitis alphesiboea alphesiboea",
+          "subspecies_a_aliases": [
+            "duillia"
+          ],
+          "subspecies_b_aliases": [
+            "alphesiboea"
+          ]
+        }
+      ]
+    },
+    "w6_14": {
+      "pair_id": "w6_14",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris fluonia",
+      "species_b": "Hypothyris semifulva",
+      "classification": "single_region",
+      "default_card_id": "w6_14",
+      "routes": [
+        {
+          "card_id": "w6_14",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris fluonia",
+          "taxon_b": "Hypothyris semifulva",
+          "subspecies_a_aliases": [
+            "berna"
+          ],
+          "subspecies_b_aliases": [
+            "semifulva",
+            "satura"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_14.webp",
+              "width": 1400,
+              "height": 1504,
+              "bytes": 185738,
+              "sha256": "57bfc174240697849781bb9b2ab420c6dd609c0b315d2f5579fd77f4a8ac0cf2",
+              "source_png_sha256": "defa50cdffd95fc7cd05aad17ba6edef678c154f126d530cd2d29961f56ac0a2"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_14.webp",
+              "width": 1400,
+              "height": 1479,
+              "bytes": 180802,
+              "sha256": "4979ac37a0c7900fcd633eed3b5bce4786d77a5f1225a607bec7b03989e69586",
+              "source_png_sha256": "422d32783870bb5f8de2841e9637f43556911971f22f20b80347dc6a0ca509bb"
+            }
+          }
+        }
+      ]
+    },
+    "w6_15": {
+      "pair_id": "w6_15",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria baizana",
+      "species_b": "Oleria cyrene",
+      "classification": "single_region",
+      "default_card_id": "w6_15",
+      "routes": [
+        {
+          "card_id": "w6_15",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria baizana baizana",
+          "taxon_b": "Oleria cyrene",
+          "subspecies_a_aliases": [
+            "baizana",
+            "munaycha"
+          ],
+          "subspecies_b_aliases": [
+            "cyrene",
+            "solida",
+            "susianoides"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_15.webp",
+              "width": 1400,
+              "height": 1713,
+              "bytes": 234556,
+              "sha256": "aa77f59ab7e4a3bffb8a8a5adc0f902fc8c61d92d5b090cffdf03c0520e80bb8",
+              "source_png_sha256": "506c5a6fa88d72cb28120e90a06e010191684fedb408e7bc34141e7693ee00c3"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_15.webp",
+              "width": 1400,
+              "height": 1687,
+              "bytes": 226104,
+              "sha256": "05bd579cc91da8af977c26d740e790a9bf69b1e187cb188e424e107b826ca7f2",
+              "source_png_sha256": "3c48721fe208b3d90fec7c7ea925544a8524dbb20d87546449b0595295cacf99"
+            }
+          }
+        }
+      ]
+    },
+    "w6_16": {
+      "pair_id": "w6_16",
+      "wave": "wave6_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Ithomia cleora",
+      "species_b": "Ithomia hyala",
+      "classification": "single_region",
+      "default_card_id": "w6_16",
+      "routes": [
+        {
+          "card_id": "w6_16",
+          "status": "active",
+          "side_andes": [
+            "West"
+          ],
+          "side_default_for": [
+            "West"
+          ],
+          "region_bucket": "occidente",
+          "region_es": "Occidente",
+          "region_en": "West Ecuador",
+          "taxon_a": "Ithomia cleora",
+          "taxon_b": "Ithomia hyala hyala",
+          "subspecies_a_aliases": [],
+          "subspecies_b_aliases": [
+            "hyala"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w6_16.webp",
+              "width": 1400,
+              "height": 1529,
+              "bytes": 185218,
+              "sha256": "bfacb86a0be6c1b5948e735828264a041d6aa9f08ade449324293ece964b58ae",
+              "source_png_sha256": "3a468eef2140c037ea940dad1ea5238f0e8c90de0f96f408c3a45b790090c949"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w6_16.webp",
+              "width": 1400,
+              "height": 1504,
+              "bytes": 186854,
+              "sha256": "7316ea8b5de45d9e27ff12cc9c2e9c3dd7896253993cd004bd0cba788bd500c3",
+              "source_png_sha256": "8b2659ab9294cd182606e5c3345f5e8ae73913eaf64529a6859746b85ab87a75"
+            }
+          }
+        }
+      ]
+    },
+    "w7_01": {
+      "pair_id": "w7_01",
+      "wave": "wave7_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Heliconius sara",
+      "species_b": "Heliconius wallacei",
+      "classification": "single_region",
+      "default_card_id": "w7_01",
+      "routes": [
+        {
+          "card_id": "w7_01",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Heliconius sara sara",
+          "taxon_b": "Heliconius wallacei flavescens",
+          "subspecies_a_aliases": [
+            "sara",
+            "Heliconius sara sara"
+          ],
+          "subspecies_b_aliases": [
+            "flavescens",
+            "Heliconius wallacei flavescens"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_01.webp",
+              "width": 1400,
+              "height": 1587,
+              "bytes": 168746,
+              "sha256": "519ccfa8bfc78ab03533bcb244a4b35c49b0dc4b4d7696a6a16831f3de5eaf7a",
+              "source_png_sha256": "b8a95dd284703d9f489bfd1bed796b53bec22981a91ee92f6f4bd1f167d34d68"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_01.webp",
+              "width": 1400,
+              "height": 1587,
+              "bytes": 162338,
+              "sha256": "8d0785c81f3b8002810746b185a0e50d093a9962a0b645c30b0682d7ea2a934d",
+              "source_png_sha256": "7e38f687be43a5d9e4f34ef35b0e2fb52f7c5f7bd9323483bdea4af3f9f30e25"
+            }
+          }
+        }
+      ]
+    },
+    "w7_02": {
+      "pair_id": "w7_02",
+      "wave": "wave7_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Oleria gunilla",
+      "species_b": "Oleria onega",
+      "classification": "single_region",
+      "default_card_id": "w7_02",
+      "routes": [
+        {
+          "card_id": "w7_02",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Oleria gunilla lota",
+          "taxon_b": "Oleria onega janarilla",
+          "subspecies_a_aliases": [
+            "lota",
+            "Oleria gunilla lota"
+          ],
+          "subspecies_b_aliases": [
+            "janarilla",
+            "Oleria onega janarilla"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_02.webp",
+              "width": 1400,
+              "height": 1477,
+              "bytes": 174950,
+              "sha256": "b8b4e0de5e62ce3c89b761ef72e7aa04e737494376f4e6b2c6e5ae7bbc4efbb8",
+              "source_png_sha256": "e5091003424ff65d149f35d4812f69b3a43f4b2aeca2920872400ed895e74615"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_02.webp",
+              "width": 1400,
+              "height": 1427,
+              "bytes": 162442,
+              "sha256": "b833f73c5d5f3c0baecae4ad691ba8ea87e490cde72ba598f9869be1ac17459b",
+              "source_png_sha256": "df2431367316e22169ee6fea83df4ff3d167a104766411b0a53a2507ea74611c"
+            }
+          }
+        }
+      ]
+    },
+    "w7_03": {
+      "pair_id": "w7_03",
+      "wave": "wave7_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Callithomia lenea",
+      "species_b": "Godyris zavaleta",
+      "classification": "single_region_small_n_caution",
+      "default_card_id": "w7_03",
+      "routes": [
+        {
+          "card_id": "w7_03",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Callithomia lenea zelie",
+          "taxon_b": "Godyris zavaleta matronalis",
+          "subspecies_a_aliases": [
+            "zelie",
+            "zelia",
+            "Callithomia lenea zelie"
+          ],
+          "subspecies_b_aliases": [
+            "matronalis",
+            "Godyris zavaleta matronalis"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_03.webp",
+              "width": 1400,
+              "height": 1447,
+              "bytes": 178528,
+              "sha256": "0027daa481c37a267ce6ed9f16234f607823d9b60183b1ddbc3d3933cb7402fc",
+              "source_png_sha256": "c8bcdbb37629b7e87bfcacdf914aee3fa305de85cce3901958a723a3d8fdb60c"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_03.webp",
+              "width": 1400,
+              "height": 1422,
+              "bytes": 168548,
+              "sha256": "a3066b8e1e12a5ce66a0169e89b20ca73b8de19a6a15489411161e9d7f1ce09e",
+              "source_png_sha256": "38f99f78d127db137ba2932eac282a7ee510ae3b2eb132f22fd2d15e89e5e68c"
+            }
+          }
+        }
+      ]
+    },
+    "w7_04": {
+      "pair_id": "w7_04",
+      "wave": "wave7_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Aeria eurimedia",
+      "species_b": "Scada reckia",
+      "classification": "single_region_small_n_caution",
+      "default_card_id": "w7_04",
+      "routes": [
+        {
+          "card_id": "w7_04",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Aeria eurimedia negricola",
+          "taxon_b": "Scada reckia ethica",
+          "subspecies_a_aliases": [
+            "negricola",
+            "Aeria eurimedia negricola"
+          ],
+          "subspecies_b_aliases": [
+            "ethica",
+            "Scada reckia ethica"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_04.webp",
+              "width": 1400,
+              "height": 2142,
+              "bytes": 288184,
+              "sha256": "b5f9743084be6244143aedbceb1ee0b787cb33195f6c4b26b1a81c8ace499c56",
+              "source_png_sha256": "8fabf03a12fb5f26dd37b099679f899c97a09653af60ab447761c73a2f01ceb8"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_04.webp",
+              "width": 1400,
+              "height": 2091,
+              "bytes": 267188,
+              "sha256": "622e96b3c3178b13bd8fe3fe15308674029630c2d65ec70b67d3d80a3aad46c7",
+              "source_png_sha256": "79d4ca2069804b1c107e6221fb60bac645ce8a908a6c2e7dedf69afcca8c5702"
+            }
+          }
+        }
+      ]
+    },
+    "w7_09": {
+      "pair_id": "w7_09",
+      "wave": "wave7_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris ninonia",
+      "species_b": "Mechanitis lysimnia",
+      "classification": "single_region_small_n_caution",
+      "default_card_id": "w7_09",
+      "routes": [
+        {
+          "card_id": "w7_09",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris ninonia",
+          "taxon_b": "Mechanitis lysimnia",
+          "subspecies_a_aliases": [
+            "mamercus",
+            "polymnides",
+            "completa",
+            "completomaculata",
+            "Hypothyris ninonia mamercus"
+          ],
+          "subspecies_b_aliases": [
+            "roqueensis",
+            "ocona",
+            "Mechanitis lysimnia roqueensis",
+            "Mechanitis lysimnia ocona"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_09.webp",
+              "width": 1400,
+              "height": 1377,
+              "bytes": 149450,
+              "sha256": "f16339182c8f8faf77b8056d90772afcd05d38b7341209b94b2c1093c9f168b4",
+              "source_png_sha256": "e5d768fa30e2222f5e2c7f24ca0a705802dd7f418c4afcd845c90811dec117dd"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_09.webp",
+              "width": 1400,
+              "height": 1377,
+              "bytes": 141714,
+              "sha256": "891e66194e891f1668afddcc5a16fccb83517f8fc6ba297b7d3a248785d38d0f",
+              "source_png_sha256": "75b2c6a303875f20d15a8729a503486b3a940cc62cfe141b57ae47e48066ab92"
+            }
+          }
+        }
+      ]
+    },
+    "w7_06": {
+      "pair_id": "w7_06",
+      "wave": "wave7_2_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hyposcada illinissa",
+      "species_b": "Oleria onega",
+      "classification": "single_region",
+      "default_card_id": "w7_06",
+      "routes": [
+        {
+          "card_id": "w7_06",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hyposcada illinissa ida",
+          "taxon_b": "Oleria onega janarilla",
+          "subspecies_a_aliases": [
+            "ida",
+            "Hyposcada illinissa ida"
+          ],
+          "subspecies_b_aliases": [
+            "janarilla",
+            "Oleria onega janarilla"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_06.webp",
+              "width": 1400,
+              "height": 1520,
+              "bytes": 193516,
+              "sha256": "5bd83edd845521564d83c105b26aef73c524d8ed106a3481df332edeabc6e2c7",
+              "source_png_sha256": "ac2a80190a8a7861e35d577fc67bd020edbc8161a737dfe9a7914dbf81d25526"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_06.webp",
+              "width": 1400,
+              "height": 1495,
+              "bytes": 185766,
+              "sha256": "428e788b63800022d0a04de2a2370d0f9d72fad4545f2d5a630129b37d663d51",
+              "source_png_sha256": "96f85cb5956468a0cdf1d3dbc43122c1628740a95ce4f4a52ab8b3a48df83bcc"
+            }
+          }
+        }
+      ]
+    },
+    "w7_10": {
+      "pair_id": "w7_10",
+      "wave": "wave7_2_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Forbestra olivencia",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region",
+      "default_card_id": "w7_10",
+      "routes": [
+        {
+          "card_id": "w7_10",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Forbestra olivencia",
+          "taxon_b": "Mechanitis polymnia",
+          "subspecies_a_aliases": [
+            "juntana",
+            "Forbestra olivencia juntana",
+            "olivencia",
+            "Forbestra olivencia olivencia"
+          ],
+          "subspecies_b_aliases": [
+            "proceriformis",
+            "Mechanitis polymnia proceriformis",
+            "eurydice",
+            "Mechanitis polymnia eurydice"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_10.webp",
+              "width": 1400,
+              "height": 1449,
+              "bytes": 179124,
+              "sha256": "b9c142fc4dca8f816367d464477ab136a85ef4c0725c42cdf9d71ab565af18d1",
+              "source_png_sha256": "05b984efa815307a6c1e8d2a882ef75fc057f4cc34252bea0e785f38011387d7"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_10.webp",
+              "width": 1400,
+              "height": 1449,
+              "bytes": 171440,
+              "sha256": "d716c8bb5a437ce8f3d30ba38af6dd246a02cc15ef9aa416b00681f14bf9f5d6",
+              "source_png_sha256": "9f15c732283db6c18d868b1898a62bca238703cc0f80978a1b84a28e7f89c712"
+            }
+          }
+        }
+      ]
+    },
+    "w7_17": {
+      "pair_id": "w7_17",
+      "wave": "wave7_2_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Mechanitis mazaeus",
+      "species_b": "Melinaea menophilus",
+      "classification": "single_region_small_n_caution",
+      "default_card_id": "w7_17",
+      "routes": [
+        {
+          "card_id": "w7_17",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Mechanitis mazaeus",
+          "taxon_b": "Melinaea menophilus zaneka",
+          "subspecies_a_aliases": [
+            "mazaeus",
+            "Mechanitis mazaeus mazaeus",
+            "fallax",
+            "Mechanitis mazaeus fallax"
+          ],
+          "subspecies_b_aliases": [
+            "zaneka",
+            "Melinaea menophilus zaneka"
+          ],
+          "require_subspecies_b_match": true,
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_17.webp",
+              "width": 1400,
+              "height": 1620,
+              "bytes": 220326,
+              "sha256": "fe92aa96d732342716c4d5161712643efc5918dc201e49b01c6fae4eee6e6af1",
+              "source_png_sha256": "432047fa95ed3fc25c1a9dacf982411e639006c7e7c7a2e8af432b68d5ca7756"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_17.webp",
+              "width": 1400,
+              "height": 1594,
+              "bytes": 208718,
+              "sha256": "2db6b94910a1156b71ff08acc04dc409e0382d954378cc495a456c78c447ddb7",
+              "source_png_sha256": "50c86877e767ad7e45c8ea1a3ffa3792ac9f74484af7176a726525f1f3231d44"
+            }
+          }
+        }
+      ]
+    },
+    "w7_20": {
+      "pair_id": "w7_20",
+      "wave": "wave7_2_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Forbestra equicola",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region_small_n_caution",
+      "default_card_id": "w7_20",
+      "routes": [
+        {
+          "card_id": "w7_20",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Forbestra equicola equicoloides",
+          "taxon_b": "Mechanitis polymnia",
+          "subspecies_a_aliases": [
+            "equicoloides",
+            "Forbestra equicola equicoloides"
+          ],
+          "subspecies_b_aliases": [
+            "proceriformis",
+            "Mechanitis polymnia proceriformis",
+            "eurydice",
+            "Mechanitis polymnia eurydice"
+          ],
+          "view_badge_es": "Anverso y reverso",
+          "view_badge_en": "Upperside & underside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_20.webp",
+              "width": 1400,
+              "height": 1512,
+              "bytes": 220690,
+              "sha256": "fbc49b1334ee80577086953bc2ceedb6407ff5ab97917b2ba3c20eee0df17c9f",
+              "source_png_sha256": "65bd6f6cffbda52474d04a00e216be707477ef9b0a7f131094b1d0205d719293"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_20.webp",
+              "width": 1400,
+              "height": 1487,
+              "bytes": 210502,
+              "sha256": "13cc9d4112bd17815e0b0528f6481bde9fb8f8306875c7931a5307605bc2f75b",
+              "source_png_sha256": "daa585755153fd7b74e87640bebac9fa0ccef45494c808a0fccdc839efe1418c"
+            }
+          }
+        }
+      ]
+    },
+    "w7_21": {
+      "pair_id": "w7_21",
+      "wave": "wave7_3_dv",
+      "routing_mode": "subspecies_and_side",
+      "species_a": "Hypothyris euclea",
+      "species_b": "Mechanitis polymnia",
+      "classification": "single_region",
+      "default_card_id": "w7_21",
+      "routes": [
+        {
+          "card_id": "w7_21",
+          "status": "active",
+          "side_andes": [
+            "East"
+          ],
+          "side_default_for": [
+            "East"
+          ],
+          "region_bucket": "oriente",
+          "region_es": "Oriente",
+          "region_en": "East Ecuador",
+          "taxon_a": "Hypothyris euclea",
+          "taxon_b": "Mechanitis polymnia",
+          "subspecies_a_aliases": [
+            "intermedia",
+            "peruviana",
+            "Hypothyris euclea intermedia",
+            "Hypothyris euclea peruviana"
+          ],
+          "subspecies_b_aliases": [
+            "proceriformis",
+            "eurydice",
+            "Mechanitis polymnia proceriformis",
+            "Mechanitis polymnia eurydice"
+          ],
+          "view_badge_es": "Cara superior",
+          "view_badge_en": "Upperside",
+          "assets": {
+            "es": {
+              "path": "identificar/confirmar/cards/es/w7_21.webp",
+              "width": 1400,
+              "height": 1449,
+              "bytes": 200390,
+              "sha256": "89a16f0d6e7577387735e2c7d4fbb29ae712613d99cc03be0eff047b2814b77b",
+              "source_png_sha256": "a29e10a18fd5cbe698d697278de2b380816ed6ce673e863805fe8c922554e2d5"
+            },
+            "en": {
+              "path": "identificar/confirmar/cards/en/w7_21.webp",
+              "width": 1400,
+              "height": 1424,
+              "bytes": 192816,
+              "sha256": "304bcac1a6edfe9e8ead94594a5a851df154d888bb62252ee87b91b9d3dfa1e7",
+              "source_png_sha256": "792e5761564f7be3879ffed4b8c2a426681f6b68e1319b4e4896125334f7aa10"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

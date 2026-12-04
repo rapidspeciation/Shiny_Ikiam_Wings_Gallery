@@ -73,6 +73,75 @@ export function predictionLeaves(result) {
   return result?.leaves || []
 }
 
+// ---- smooth Beta display calibration ----------------------------------------
+// The served head can ship a smooth Beta calibration of its displayed confidence
+// (a strictly increasing map for a, b >= 0.05). It turns the top species' and its
+// genus' probability, after the location prior, into a calibrated confidence for
+// the "Top match" card. The raw shares, their order and the table never change.
+export const BETA_DISPLAY_METHOD = 'v3_11_beta_slot1'
+
+export function evalBetaDisplay(p, params) {
+  const pc = Math.min(Math.max(p, 1e-6), 1 - 1e-6)
+  const z = Math.min(Math.max(params.a * Math.log(pc) - params.b * Math.log(1 - pc) + params.c, -40), 40)
+  return 1 / (1 + Math.exp(-z))
+}
+
+function parseBetaPair(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const a = Number(raw.a), b = Number(raw.b), c = Number(raw.c)
+  if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) || a < 0.05 || b < 0.05) return null
+  return { a, b, c }
+}
+
+// { species: {a,b,c}, genus: {a,b,c}, method } or null when absent or invalid.
+export function parseBetaDisplayCal(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const species = parseBetaPair(raw.species_slot1_frozen ?? raw.species)
+  const genus = parseBetaPair(raw.genus_slot1_frozen ?? raw.genus)
+  if (!species || !genus) return null
+  return { species, genus, method: typeof raw.method === 'string' && raw.method ? raw.method : BETA_DISPLAY_METHOD }
+}
+
+const round4 = (x) => Math.round(x * 1e4) / 1e4
+
+// Calibrated confidence of the top species and of its genus, from the probabilities
+// after the location prior (before rounding). topSpecies: { name, p } or [name, p];
+// geMap: Map genus -> probability. null without a calibration (older Space, demo).
+export function computeDisplayConfidence(betaCal, topSpecies, geMap) {
+  const cal = parseBetaDisplayCal(betaCal)
+  if (!cal || !topSpecies) return null
+  const name = Array.isArray(topSpecies) ? topSpecies[0] : topSpecies.name
+  const p = Array.isArray(topSpecies) ? topSpecies[1] : topSpecies.p
+  if (typeof name !== 'string' || !name || typeof p !== 'number' || !Number.isFinite(p)) return null
+  const genusName = name.split(/\s+/)[0]
+  const geP = geMap?.get?.(genusName) ?? p
+  const genera = {}
+  for (const [g, gp] of [...(geMap || new Map()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)) {
+    genera[g] = round4(evalBetaDisplay(gp, cal.genus))
+  }
+  return {
+    species: round4(evalBetaDisplay(p, cal.species)),
+    genus: round4(evalBetaDisplay(geP, cal.genus)),
+    genusName,
+    genera,
+    method: cal.method,
+  }
+}
+
+// Backend /metadata, fetched once per session (null without a backend or on a
+// network error; a failed fetch is forgotten so the next call retries).
+let metadataMemo = null
+export function getMetadata() {
+  if (!API_BASE) return Promise.resolve(null)
+  if (!metadataMemo) {
+    metadataMemo = fetch(`${API_BASE}/metadata`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`Backend ${res.status}`))))
+      .catch(() => { metadataMemo = null; return null })
+  }
+  return metadataMemo
+}
+export function resetMetadataCache() { metadataMemo = null }
+
 // Short random id so the backend can report THIS request's progress at /status?job=.
 export function makeJobId(seed = 'job') {
   return `${seed}-${Math.random().toString(36).slice(2, 8)}`
@@ -150,11 +219,15 @@ async function predictOneRaw(f, i = 0, { box = null, yolo = 'auto', jobId = null
       }
       const json = await res.json()
       const r = json.results?.[0] || {}
+      let betaCal = json.mock ? null : parseBetaDisplayCal(r.beta_calibration ?? json.beta_calibration)
+      if (!betaCal && !json.mock) betaCal = parseBetaDisplayCal((await getMetadata())?.beta_calibration || null)
       return {
         id, filename: r.filename || f.name,
         leaves: predictionLeaves({ ...r, mock: !!json.mock }),
         wing_box: r.wing_box || null, boxes: r.boxes || [], mock: !!json.mock,
         life_stage: json.mock ? null : normalizeLifeStage(r.life_stage),
+        beta_calibration: betaCal || null,
+        display_confidence: r.display_confidence ?? json.display_confidence ?? null,
       }
     } catch (e) {
       lastErr = e
@@ -241,7 +314,10 @@ export function scoreLeaves(rawLeaves, checklist, { country = '', side = '', eps
   return { weighted, spMap, geMap, sspMap }
 }
 
-export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps = DEFAULT_EPS, topK = 8, prior = null } = {}) {
+// opts.betaCal: the served head's Beta display calibration (parseBetaDisplayCal);
+// display_confidence is recomputed here, after the prior, so a location change
+// updates the calibrated species and genus confidence at once. null without it.
+export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps = DEFAULT_EPS, topK = 8, prior = null, betaCal = null } = {}) {
   const { weighted, spMap, geMap, sspMap } = scoreLeaves(rawLeaves, checklist, { country, side, eps, prior })
 
   // off-region tags. Spatial: a species (and its subspecies) is tagged when g < LOW_G;
@@ -281,6 +357,10 @@ export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps 
     .map(([name, p]) => [name, round(p), oorOf(name) ? 1 : 0])
 
   subs.sort((a, b) => b[1] - a[1])
+  // the top species before rounding (ties keep the table's order)
+  let topSp = null
+  for (const [name, p] of spMap) if (!topSp || p > topSp.p) topSp = { name, p }
+  if (topSp && species[0] && species[0][0] !== topSp.name) topSp = { name: species[0][0], p: spMap.get(species[0][0]) }
   return {
     genus: genus.slice(0, topK),
     genus_all: genus,
@@ -293,5 +373,6 @@ export function rankLeaves(rawLeaves, checklist, { country = '', side = '', eps 
     oor_label: OOR_LABEL[tagMode] || 'off-region',
     oor_title: OOR_TITLE[tagMode] || OOR_TITLE.checklist,
     n_views: 1,
+    display_confidence: betaCal ? computeDisplayConfidence(betaCal, topSp, geMap) : null,
   }
 }

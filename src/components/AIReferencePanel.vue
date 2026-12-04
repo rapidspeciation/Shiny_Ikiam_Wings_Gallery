@@ -20,6 +20,7 @@ import { loadTaxonNames, taxonNamesVersion, formerlyText } from '../utils/taxonN
 const props = defineProps({
   taxon: { type: String, default: '' },
   prob: { type: Number, default: null },
+  calibrated: { type: Boolean, default: false }, // prob is the calibrated confidence (AI Identifier top match)
   country: { type: String, default: '' },   // '' = any place
   compact: { type: Boolean, default: false }, // bottom-sheet variant (smaller image)
   members: { type: Array, default: () => [] }, // genus selection: its top species
@@ -179,7 +180,7 @@ const altFor = (p, i) => (tab.value === 'field'
     <header class="ref-head">
       <div class="ref-title">
         <em>{{ taxon || 'No taxon selected' }}</em>
-        <span v-if="prob != null" class="ref-pct">{{ fmtPct(prob) }}</span>
+        <span v-if="prob != null" class="ref-pct">{{ fmtPct(prob) }}<span v-if="calibrated" class="ref-cal" title="Calibrated confidence">cal.</span></span>
         <span v-if="formerly" class="ref-formerly">{{ formerly }}</span>
       </div>
       <div v-if="links.length" class="guides">
@@ -267,6 +268,7 @@ const altFor = (p, i) => (tab.value === 'field'
 .ref-title em { overflow-wrap: anywhere; }
 .ref-formerly { font-size: .75rem; color: var(--wg-muted); }
 .ref-pct { font-weight: 600; color: var(--wg-text-3); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.ref-cal { margin-left: .3rem; font-size: .6rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--wg-top-text); border: 1px solid var(--wg-top-accent); border-radius: 3px; padding: 0 3px; vertical-align: 2px; }
 .guides { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; font-size: .72rem; }
 .src-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 7px; font-size: .7rem; text-decoration: none; color: var(--wg-chip-text); background: var(--wg-chip-bg); border: 1px solid var(--wg-chip-border); border-radius: 999px; }
 .src-chip:hover { background: var(--wg-chip-hover); }

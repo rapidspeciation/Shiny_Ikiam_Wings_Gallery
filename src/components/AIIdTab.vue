@@ -1,6 +1,6 @@
 <script setup>
-// AI Identifier tab: upload butterfly or moth photo(s) -> BioCLIP 2.5-H prediction (genus ▸
-// species ▸ subspecies). Inference runs ONCE per photo (raw leaf probabilities);
+// AI Identifier tab: upload butterfly or moth photo(s) -> three-backbone classifier prediction
+// (genus ▸ species ▸ subspecies). Inference runs ONCE per photo (raw leaf probabilities);
 // the location prior (GBIF records near the photo's GPS or map pin, in a country, or
 // in an Ecuador region) is a pure client-side re-rank, so each result can change its
 // location after the fact (or tap a suggested one) with no re-inference.
@@ -15,15 +15,21 @@
 // iNaturalist field photos and museum photos (AIReferencePanel; a genus shows its
 // top species). Phones get a sticky mini-bar and a bottom sheet that pins the
 // user's photo above the reference photos.
-import { ref, computed, watch, nextTick, toRaw, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue'
+// With a calibrated head, a "Top match" card above the table gives the top species'
+// calibrated confidence (the table keeps the relative shares). A visual guide for
+// look-alike pairs (ConfirmarVisualCard, utils/confirmarVisualRouter.js) shows under
+// the predictions on phones and in its own wide area on larger screens.
+import { ref, shallowRef, computed, watch, nextTick, toRaw, onMounted, onActivated, onDeactivated, onBeforeUnmount } from 'vue'
 import AILocationChips from './AILocationChips.vue'
 import TaxonTree from './TaxonTree.vue'
 import AIReferencePanel from './AIReferencePanel.vue'
 import AIPhotoView from './AIPhotoView.vue'
 import InferenceProgress from './InferenceProgress.vue'
-import { taxonInfo, fmtPct, lowConfidenceMessage } from '../utils/aiCandidates.js'
+import ConfirmarVisualCard from './ConfirmarVisualCard.vue'
+import { taxonInfo, fmtPct, lowConfidenceMessage, LOW_CONFIDENCE } from '../utils/aiCandidates.js'
 import { lifeStageNote } from '../utils/lifeStage.js'
-import { keepSelection, genusMembers, rankOf } from '../utils/taxonTree.js'
+import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
+import { loadConfirmarManifest, resolveConfirmarVisualCard, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
 import { predictStream, predictOne, rankLeaves, getStatus, makeJobId, wakeBackend, HAS_BACKEND, PREDICTION_CACHE_VERSION } from '../utils/aiPredict.js'
 import { suggestLocations, speciesProbs, countryList, countryName, checklistCountry } from '../utils/geoPrior.js'
 import { getGeoPrior, getCountryPresence, resolvePrior, cachedPrior, suggestEcRegion } from '../utils/geoSpatial.js'
@@ -161,7 +167,12 @@ const hasLocation = (r) => !!r?.loc
 // country for the reference photos (iNaturalist place filter); none for coordinates
 const refCountry = (r) => (r?.loc?.mode === 'country' ? countryName(r.loc.iso) : r?.loc?.mode === 'region' ? countryName('EC') : '')
 const exifLoc = (gps) => (gps ? { mode: 'coords', lat: gps.lat, lon: gps.lon, source: 'exif' } : null)
-function setLoc(r, loc) { r.loc = loc; rerank(r) }
+function setLoc(r, loc) {
+  r.loc = loc
+  // a new place starts the visual guide afresh (its side and any region or guide picked)
+  r.confirmarSide = null; r.confirmarPreferredCard = null; r.confirmarPreferredPair = null
+  rerank(r)
+}
 function resetLocation(r) { setLoc(r, null) }
 
 // ---- layout: phones get the mini-bar + bottom sheet ----
@@ -320,7 +331,7 @@ const progress = computed(() => {
 // Species / genera the table lists before "+ all species" (the *_all lists keep the rest).
 const TOP_SPECIES = 10
 function applyRank(r, prior, country = '') {
-  r.pred = rankLeaves(r.leaves, checklist.value, { prior, country, topK: TOP_SPECIES })
+  r.pred = rankLeaves(r.leaves, checklist.value, { prior, country, topK: TOP_SPECIES, betaCal: r.betaCal })
   // keep a user-picked taxon while the model still knows it, else follow the top species
   r.selected = keepSelection(r.pred, r.selected, r.userPicked)
 }
@@ -402,7 +413,8 @@ async function run() {
       boxes: [], unionBox: null, usedIndex: -1, predCache: {}, maskLoading: false, lifeStage: null,
       exifGps: it.gps || null, loc: exifLoc(it.gps),   // EXIF GPS applies at once; otherwise Any
       priorStatus: '', rankSeq: 0,
-      suggest: [], pred: null, selected: '', userPicked: false,
+      suggest: [], pred: null, selected: '', userPicked: false, betaCal: null,
+      confirmarSide: null, confirmarPreferredCard: null, confirmarPreferredPair: null,
     }
     const existing = byId(it.id)
     if (existing) Object.assign(existing, placeholder)
@@ -421,7 +433,9 @@ async function run() {
         r.predCache = {}
         cacheLeaves(r, r.boxes.length ? 'all' : 'full', raw.leaves)
         r.lifeStage = raw.life_stage || null      // from the photo's default crop; mask switches keep it
+        r.betaCal = raw.beta_calibration || null  // the head's confidence calibration (null: none)
         r.mock = raw.mock; r.loading = false
+        ensureConfirmar()
         applyLeaves(r, raw.leaves)
       },
       onError: (e, i, file) => {
@@ -509,12 +523,72 @@ function applySuggestion(r, s) {
 // ---- photo tabs + selection ----
 const activeId = ref('')
 const active = computed(() => results.value.find((r) => r.id === activeId.value) || results.value[0] || null)
-function selectTaxon(r, taxon) { r.selected = taxon; r.userPicked = true }
+function selectTaxon(r, taxon) {
+  r.selected = taxon; r.userPicked = true
+  r.confirmarPreferredCard = null; r.confirmarPreferredPair = null
+}
 const selectedInfo = computed(() => (active.value ? taxonInfo(active.value.pred, active.value.selected) : null))
 // a genus selection shows photos of its top species
 const selectedMembers = computed(() => (active.value && rankOf(active.value.selected) === 'genus'
   ? genusMembers(active.value.pred, active.value.selected, 3) : []))
-const lowConfidence = computed(() => (active.value?.pred ? lowConfidenceMessage(active.value.pred, hasLocation(active.value)) : ''))
+// Calibrated confidence of the top species and its genus (null for an uncalibrated head).
+const topMatch = computed(() => {
+  const pred = active.value?.pred
+  const dc = pred?.display_confidence
+  const top = pred?.species?.[0]
+  if (!dc || !top || typeof dc.species !== 'number') return null
+  return {
+    species: top[0], speciesPct: dc.species,
+    genus: dc.genusName || top[0].split(/\s+/)[0], genusPct: dc.genus,
+    uncertain: typeof top[1] === 'number' && top[1] < LOW_CONFIDENCE,
+  }
+})
+// The Top match card says an uncertain call itself, so the banner is not shown beside it.
+const lowConfidence = computed(() => (active.value?.pred && !topMatch.value ? lowConfidenceMessage(active.value.pred, hasLocation(active.value)) : ''))
+// the mini-bar repeats the card's calibrated number while the top species is selected
+const miniCal = computed(() => (topMatch.value && active.value?.selected === topMatch.value.species ? topMatch.value.speciesPct : null))
+function selectTop(r) {
+  if (!topMatch.value) return
+  r.selected = topMatch.value.species; r.userPicked = false   // follows the top species again
+  r.confirmarPreferredCard = null; r.confirmarPreferredPair = null
+  if (isMobile.value) openSheet()
+}
+
+// ---- visual guide for look-alike pairs ----
+const BASE = import.meta.env.BASE_URL
+const confirmarManifest = shallowRef(null)
+let confirmarLoading = false
+function ensureConfirmar() {
+  if (confirmarManifest.value || confirmarLoading) return
+  confirmarLoading = true
+  loadConfirmarManifest(BASE)
+    .then((m) => { confirmarManifest.value = m })
+    .catch(() => {})   // no guide is shown when the manifest cannot load
+    .finally(() => { confirmarLoading = false })
+}
+const activeConfirmarMatch = computed(() => {
+  const r = active.value
+  const manifest = confirmarManifest.value
+  if (!manifest || !r?.pred || r.loading || r.error) return null
+  const ctx = confirmarContextForLoc(r.loc ? toRaw(r.loc) : null, r.confirmarSide)
+  if (ctx.hide) return null
+  const topPredictions = (r.pred.species || []).slice(0, 5).map(([name, p, , subs]) => ({
+    name, p, subspecies: (subs || []).map(([n, sp]) => ({ name: n, p: sp })),
+  }))
+  if (!topPredictions.length) return null
+  const sel = r.selected && rankOf(r.selected) !== 'genus' ? speciesOf(r.selected) : ''
+  const comparedSpecies = r.userPicked && sel && sel !== topPredictions[0].name ? sel : null
+  const m = resolveConfirmarVisualCard(manifest, {
+    topPredictions, comparedSpecies, sideAndes: ctx.sideAndes, sideLean: ctx.sideLean, locale: 'en',
+    preferredCardId: r.confirmarPreferredCard, preferredPairId: r.confirmarPreferredPair, baseUrl: BASE,
+  })
+  return m && m.displayKind !== 'hidden' ? m : null
+})
+function onGuideCard(r, cardId) { r.confirmarPreferredCard = cardId }
+function onGuideSide(r, side) { r.confirmarSide = side; r.confirmarPreferredCard = null }
+function onGuidePair(r, pairId) { r.confirmarPreferredPair = pairId; r.confirmarPreferredCard = null }
+const guideArea = ref(null)
+function scrollToGuide() { guideArea.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 const lifeNote = computed(() => lifeStageNote(active.value?.lifeStage))
 const treeKey = (r) => `${r.id}|${r.usedIndex}`
 const photoTabs = ref(null)
@@ -664,12 +738,12 @@ const showAbout = ref(false)
               </button>
               <div class="mini-text">
                 <div class="mini-lbl">Selected</div>
-                <div class="mini-name"><em>{{ active.selected }}</em> <span v-if="selectedInfo">{{ fmtPct(selectedInfo.prob) }}</span></div>
+                <div class="mini-name"><em>{{ active.selected }}</em> <span v-if="miniCal !== null">{{ fmtPct(miniCal) }} <span class="cal-tag" title="Calibrated confidence">cal.</span></span><span v-else-if="selectedInfo">{{ fmtPct(selectedInfo.prob) }}</span></div>
               </div>
               <button type="button" class="btn btn-sm btn-primary" @click="openSheet">Compare</button>
             </div>
 
-            <div class="res-grid">
+            <div class="res-grid" :class="{ 'has-guide': !isMobile && !!activeConfirmarMatch }">
               <div class="area-cands">
                 <div class="cands-side">
                   <AILocationChips :key="active.id" :suggest="active.suggest" :loc="active.loc" :exif-gps="active.exifGps"
@@ -679,12 +753,38 @@ const showAbout = ref(false)
                     @set-pin="(p) => setPin(active, p)" @use-exif="useExif(active)" />
                 </div>
                 <div class="cands-main">
-                  <div class="col-title" id="preds-lbl">Predictions</div>
+                  <!-- calibrated confidence of the top species; a click selects it -->
+                  <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
+                    :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
+                    <span class="tm-main">
+                      <span class="tm-lbl">Top match<span v-if="topMatch.uncertain" class="tm-flag">Uncertain</span></span>
+                      <em class="tm-species">{{ topMatch.species }}</em>
+                      <span class="tm-genus">Genus: <em>{{ topMatch.genus }}</em> · {{ fmtPct(topMatch.genusPct) }}</span>
+                    </span>
+                    <span class="tm-score">
+                      <span class="tm-pct">{{ fmtPct(topMatch.speciesPct) }}</span>
+                      <span class="tm-cal">Calibrated confidence</span>
+                    </span>
+                    <span v-if="topMatch.uncertain" class="tm-hint">Compare the candidates below.</span>
+                  </button>
                   <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
                   <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>
+                  <div class="preds-head">
+                    <div class="col-title" id="preds-lbl">Predictions</div>
+                    <span v-if="topMatch" class="preds-note">Relative shares across candidates</span>
+                  </div>
                   <TaxonTree :pred="active.pred" :selected="active.selected" :reset-key="treeKey(active)"
                     browse="vocabulary" thumbs former-names :genus-limit="4" label="Predictions"
                     @select="(t) => selectTaxon(active, t)" @activate="openSheet" />
+                  <!-- wide screens: the guide sits under the photo, so say it is there -->
+                  <button v-if="!isMobile && activeConfirmarMatch" type="button" class="btn btn-sm btn-outline-primary guide-jump"
+                    @click="scrollToGuide">{{ activeConfirmarMatch.displayKind === 'card' ? 'Visual guide' : 'Look-alike note' }} &darr;</button>
+                </div>
+                <!-- phones: the guide right under the predictions, full width -->
+                <div v-if="isMobile && activeConfirmarMatch" class="guide-inline">
+                  <ConfirmarVisualCard :match="activeConfirmarMatch" :user-photo-src="active.previewUrl || ''"
+                    @select-card="(id) => onGuideCard(active, id)" @select-side="(sd) => onGuideSide(active, sd)"
+                    @select-guide="(id) => onGuidePair(active, id)" />
                 </div>
               </div>
 
@@ -714,8 +814,15 @@ const showAbout = ref(false)
               </div>
 
               <div v-if="!isMobile" class="area-ref">
-                <AIReferencePanel :taxon="active.selected" :prob="selectedInfo?.prob ?? null" :members="selectedMembers" former-names
+                <AIReferencePanel :taxon="active.selected" :prob="miniCal ?? selectedInfo?.prob ?? null" :calibrated="miniCal !== null" :members="selectedMembers" former-names
                   :country="refCountry(active)" />
+              </div>
+
+              <!-- tablets and computers: the guide in its own wide area, never the narrow column -->
+              <div v-if="!isMobile && activeConfirmarMatch" ref="guideArea" class="area-guide">
+                <ConfirmarVisualCard :match="activeConfirmarMatch" :user-photo-src="active.previewUrl || ''"
+                  @select-card="(id) => onGuideCard(active, id)" @select-side="(sd) => onGuideSide(active, sd)"
+                  @select-guide="(id) => onGuidePair(active, id)" />
               </div>
             </div>
           </template>
@@ -737,7 +844,7 @@ const showAbout = ref(false)
             <span class="sheet-user-lbl">Your photo</span>
           </div>
           <div class="sheet-scroll">
-            <AIReferencePanel ref="sheetPanel" compact former-names :taxon="active.selected" :prob="selectedInfo?.prob ?? null"
+            <AIReferencePanel ref="sheetPanel" compact former-names :taxon="active.selected" :prob="miniCal ?? selectedInfo?.prob ?? null" :calibrated="miniCal !== null"
               :members="selectedMembers" :country="refCountry(active)" />
           </div>
         </div>
@@ -752,12 +859,19 @@ const showAbout = ref(false)
         </button>
         <div v-show="showAbout" class="small mt-2">
           <p>A model that identifies butterflies and nocturnal moths from wing photos, used as a curation tool to flag
-          uncertain or mislabelled identifications in the image database. It pairs a frozen <strong>BioCLIP 2.5-H</strong>
-          image backbone with a hierarchical classification head that predicts the finest taxon
+          uncertain or mislabelled identifications in the image database. The AI Identifier combines three frozen image
+          backbones, <strong>BioCLIP 2.5-H</strong>, <strong>DINOv2-S</strong> and <strong>Meta DINOv3-S</strong>, with a
+          hierarchical classification head stored in compact 8-bit (INT8) form. The head predicts the finest taxon
           and rolls those predictions up the taxonomy, keeping them consistent across subspecies, species, genus, and
-          higher ranks. To focus it on wing pattern, images are first cropped to the wings by a lightweight
+          higher ranks. Collection predictions keep the frozen BioCLIP 2.5-H backbone. To focus
+          the models on wing pattern, images are first cropped to the wings by a lightweight
           YOLO26n-seg butterfly segmentation model trained on wing outlines made automatically with SAM 3 and other
           segmentation models.</p>
+          <p><strong>Confidence and look-alikes:</strong> the Top match card gives a calibrated confidence for the top
+          species and its genus. A smooth Beta calibration, fitted on held-out photos, maps the model's score to how often
+          calls with that score were right in testing, and it follows the location you choose. The percentages in the
+          table stay relative shares across candidates. For look-alike Neotropical butterflies, a visual comparison guide
+          shows the features that tell the two apart, for the right region of Ecuador when their forms differ.</p>
           <p><strong>Coverage:</strong> the label space spans about 4,100 Neotropical butterfly species across all
           major families (Nymphalidae, Hesperiidae, Riodinidae, Lycaenidae, Pieridae, Papilionidae) and about 8,000
           moth species, mainly Erebidae, Sphingidae, Geometridae, Saturniidae, Crambidae and Noctuidae.
@@ -856,7 +970,16 @@ const showAbout = ref(false)
             <a href="https://github.com/rapidspeciation/Shiny_Ikiam_Wings_Gallery/releases/tag/collection-attention-20260926" target="_blank" rel="noopener noreferrer">collection-attention-20260926</a>
             · <a href="https://huggingface.co/spaces/fr4nzzch/butterfly-id" target="_blank" rel="noopener noreferrer">inference Space</a>
             · backbone <a href="https://huggingface.co/imageomics/bioclip-2.5-vith14" target="_blank" rel="noopener noreferrer">BioCLIP 2.5-H</a>
-            · <a href="https://huggingface.co/facebook/sam3" target="_blank" rel="noopener noreferrer">SAM 3</a> (wing-mask training labels).
+            · <a href="https://huggingface.co/facebook/sam3" target="_blank" rel="noopener noreferrer">SAM 3</a> (wing-mask training labels)
+            · AI Identifier backbones <a href="https://huggingface.co/imageomics/bioclip-2.5-vith14" target="_blank" rel="noopener noreferrer">BioCLIP 2.5-H</a>,
+            <a href="https://github.com/facebookresearch/dinov2" target="_blank" rel="noopener noreferrer">DINOv2-S</a> and
+            <a href="https://github.com/facebookresearch/dinov3" target="_blank" rel="noopener noreferrer">Meta DINOv3-S</a>.
+          </p>
+          <p class="mb-1">
+            <strong>Built with DINOv3.</strong> The AI Identifier uses image features from Meta DINOv3 under the Meta DINOv3
+            License:
+            <a :href="`${BASE}DINOv3-LICENSE.txt`" target="_blank" rel="noopener noreferrer">Meta DINOv3 License (local copy)</a>
+            · <a href="https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">Meta DINOv3 License</a>.
           </p>
           <p class="mb-1">
             <strong>Training data:</strong> the subspecies-level taxonomic identifications used to train the
@@ -872,6 +995,16 @@ const showAbout = ref(false)
             research-grade iNaturalist and museum photos from GBIF, used for training only.
           </p>
           <p class="mb-1"><strong>Changelog</strong></p>
+          <p class="mb-1"><strong>4 December 2026:</strong></p>
+          <ul class="mb-2">
+            <li>The AI Identifier classifier now combines three image backbones (BioCLIP 2.5-H, DINOv2-S and Meta DINOv3-S)
+            with a classification head stored in 8-bit form. The accuracy tables above still describe the previous
+            classifier.</li>
+            <li>A Top match card gives the calibrated confidence of the top species and its genus, and updates when the
+            location changes. The table keeps the relative shares across candidates.</li>
+            <li>Visual comparison guides for 73 pairs of look-alike Neotropical butterflies, chosen by region of Ecuador
+            where the forms differ, and a short note for pairs that photos alone cannot separate.</li>
+          </ul>
           <p class="mb-1"><strong>27 October 2026:</strong></p>
           <ul class="mb-2">
             <li>Retrained the AI Identifier classifier with the same species and names, adding 28,318 research-grade
@@ -990,7 +1123,9 @@ const showAbout = ref(false)
 .preview img { width: 100%; height: 84px; object-fit: cover; display: block; }
 .preview .rm { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; border: none; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; line-height: 1; cursor: pointer; }
 .dropzone.compact { display: flex; align-items: center; justify-content: center; gap: .6rem; flex-wrap: wrap; padding: .5rem 1rem; }
-.preview-grid.small { grid-template-columns: repeat(auto-fill, 64px); }
+/* after a run: one row that scrolls sideways, so 5 to 10 photos never stack into tall rows on a phone */
+.preview-grid.small { display: flex; flex: 1 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; gap: 0.45rem; padding: 2px 2px 4px; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.preview-grid.small .preview { flex: 0 0 auto; width: 56px; }
 .preview-grid.small .preview img { height: 48px; }
 .preview-grid.small .preview .rm { width: 20px; height: 20px; font-size: .8rem; }
 /* touch: the remove button keeps its look but takes taps over 44 x 44 px */
@@ -1004,9 +1139,32 @@ const showAbout = ref(false)
 .life-note { font-size: .78rem; color: var(--wg-text-2); background: var(--wg-hover); border: 1px solid var(--wg-line-strong); border-radius: 6px; padding: .35rem .55rem; margin-bottom: .45rem; }
 .low-conf { font-size: .78rem; color: var(--wg-warn-text); background: var(--wg-warn-bg); border: 1px solid var(--wg-warn-border); border-radius: 6px; padding: .35rem .55rem; margin-bottom: .45rem; }
 .col-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--wg-muted); margin-bottom: .35rem; }
+.preds-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .6rem; }
+.preds-note { font-size: .75rem; color: var(--wg-muted); margin-bottom: .35rem; }
+
+/* Top match: calibrated confidence of the top species, boxed with a coloured edge */
+.top-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; width: 100%; margin-bottom: .65rem; padding: .6rem .8rem .6rem .75rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card-2); border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
+.top-match:hover { transform: translateY(-1px); box-shadow: 0 4px 12px var(--wg-shadow); }
+.top-match:active { transform: translateY(0) scale(.99); box-shadow: none; }
+.top-match.uncertain { border-color: var(--wg-uncertain-accent); }
+.tm-main { display: flex; flex-direction: column; min-width: 0; }
+.tm-lbl { display: flex; align-items: center; gap: .4rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--wg-muted); }
+.tm-flag { padding: 0 .4rem; border: 1px solid var(--wg-uncertain-accent); border-radius: 4px; color: var(--wg-uncertain-text); letter-spacing: .03em; }
+.tm-species { font-size: 1.12rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.tm-genus { margin-top: .15rem; font-size: .82rem; color: var(--wg-text-3); }
+.tm-score { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.tm-pct { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--wg-top-text); }
+.top-match.uncertain .tm-pct { color: var(--wg-uncertain-text); }
+.tm-cal { margin-top: .2rem; font-size: .68rem; color: var(--wg-muted); white-space: nowrap; }
+.tm-hint { grid-column: 1 / -1; margin-top: .4rem; padding-top: .35rem; border-top: 1px solid var(--wg-line-strong); font-size: .8rem; color: var(--wg-uncertain-text); }
+@media (prefers-reduced-motion: reduce) { .top-match, .top-match:hover, .top-match:active { transition: none; transform: none; } }
+.cal-tag { font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--wg-top-text); border: 1px solid var(--wg-top-accent); border-radius: 3px; padding: 0 3px; vertical-align: 1px; }
+.cands-main .btn.guide-jump { display: none; margin-top: .6rem; }
+.guide-inline { order: -1; margin-top: 1rem; min-width: 0; }
 
 /* photo tabs */
-.photo-tabs { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: .4rem; }
+.photo-tabs { display: flex; gap: .5rem; overflow-x: auto; padding: 2px 4px .5rem; scroll-padding-inline: .5rem; -webkit-overflow-scrolling: touch; }
+@media (pointer: coarse) { .photo-tab { min-height: 44px; } }
 .photo-tab { display: flex; align-items: center; gap: .5rem; flex: 0 0 auto; max-width: 260px; padding: .3rem .6rem .3rem .3rem; border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--wg-card); color: inherit; text-align: left; cursor: pointer; }
 .photo-tab:hover { border-color: var(--wg-faint); }
 .photo-tab.active { border-color: #16a34a; box-shadow: 0 0 0 1px #16a34a; background: var(--wg-sel-bg); }
@@ -1027,11 +1185,14 @@ const showAbout = ref(false)
 }
 .area-photo { grid-area: photo; min-width: 0; scroll-margin-top: 130px; }
 .area-ref { grid-area: ref; min-width: 0; }
+.area-guide { grid-area: guide; min-width: 0; width: 100%; max-width: 860px; scroll-margin-top: 70px; }
 /* medium: photo and reference side by side, predictions below */
 @media (min-width: 768px) {
   .res-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "photo ref" "cands cands"; }
   .area-cands { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1.25rem; align-items: start; }
   .cands-main { margin-top: 0; }
+  .res-grid.has-guide { grid-template-areas: "photo ref" "guide guide" "cands cands"; }
+  .res-grid.has-guide .area-guide { justify-self: center; }
 }
 /* desktop: predictions | photo (sticky) | reference */
 @media (min-width: 1200px) {
@@ -1040,6 +1201,10 @@ const showAbout = ref(false)
   .cands-main { margin-top: 1rem; }
   .photo-sticky { position: sticky; top: 70px; }
   .photo-sticky :deep(.ai-photo) { height: 440px; }
+  /* the guide under the photo and reference, beside the predictions; the list says it is there */
+  .res-grid.has-guide { grid-template-areas: "cands photo ref" "cands guide guide"; grid-template-rows: auto 1fr; }
+  .res-grid.has-guide .area-guide { align-self: start; }
+  .cands-main .btn.guide-jump { display: inline-flex; }
 }
 
 /* phones: sticky mini-bar */
