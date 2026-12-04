@@ -301,7 +301,7 @@ const altFor = (p, i) => (tab.value === 'field'
                 <svg v-else viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><circle cx="12" cy="12" r="2.5" /></svg>
               </span>
             </button>
-            <button type="button" class="ov-btn ov-zoom" aria-label="Open the reference photo full size" title="Full size"
+            <button v-if="heroLoaded" type="button" class="ov-btn ov-zoom" aria-label="Open the reference photo full size" title="Full size"
               data-testid="zoom-ref-photo" @click="zoom(index + 1)">
               <span class="dot"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21M10.5 7.5v6M7.5 10.5h6" /></svg></span>
             </button>
@@ -514,7 +514,8 @@ const altFor = (p, i) => (tab.value === 'field'
 .cmp-alt-btn:hover { background: var(--wg-chip-hover); }
 :global([data-bs-theme="dark"]) .cmp-empty { color: #e2e8f0; }
 :global([data-bs-theme="dark"]) .cmp-empty .cmp-link { color: #9ec5fe; }
-.cmp-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; display: flex; align-items: center; gap: .4rem;
+/* bottom centre, clear of the midpoint arrows, the counter and the corner buttons (full size appears once loaded) */
+.cmp-loading { position: absolute; left: 50%; top: auto; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: .4rem;
   padding: 4px 10px; border-radius: 6px; background: rgba(15, 23, 42, 0.78); color: #fff; font-size: .75rem; white-space: nowrap; pointer-events: none; }
 .cmp-busy { position: absolute; left: 6px; bottom: 6px; right: 50px; z-index: 3; display: flex; align-items: center; gap: .35rem; padding: 3px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: .75rem; }
 .cmp .counter { top: 6px; left: 6px; z-index: 3; font-size: .75rem; line-height: 1.5; padding: 0 6px; color: #fff; background: rgba(15, 23, 42, 0.72); border-radius: 4px; pointer-events: none; }

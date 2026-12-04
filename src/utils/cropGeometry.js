@@ -70,26 +70,45 @@ export function boxInFrame(box, rect) {
 // rectangle `rect`. A mark whose box centre falls outside the frame (e.g. another wing
 // after zooming onto one) is not drawn (null), so no number floats over empty photo; the
 // numbered choices under the photo still offer it. Each drawn number sits in the visible
-// top-left corner of its outline. When two numbers sit closer than a 44 px touch target
-// they become plain labels (`tap: false`) and the numbered row under the photo does the
-// selecting, so no target overlaps another.
+// top-left corner of its outline; a number that would cover an earlier one steps 24 px
+// right (then down) to a free spot, or is left out (`badgeAt: null`) when none is free.
+// Each number is a button with a 44 x 44 px square target centred on it; a target the
+// frame would clip, or one whose square overlaps another's, becomes a plain label
+// (`tap: false`) and the 44 px numbered row under the photo does the selecting.
 export const BADGE = 22
 export const TAP = 44
+const STEP = BADGE + 2
 export function placeMarks(marks, rect, frame) {
   const CW = frame?.w || 0, CH = frame?.h || 0
   if (!rect || !CW || !CH || !Array.isArray(marks)) return []
+  const maxX = CW - BADGE - 3, maxY = CH - BADGE - 3
+  const placed = []
+  const free = (x, y) => placed.every((p) => Math.abs(p.x - x) >= BADGE || Math.abs(p.y - y) >= BADGE)
+  const findSpot = (bx, by) => {
+    for (let y = by; y <= maxY; y += STEP) for (let x = bx; x <= maxX; x += STEP) if (free(x, y)) return { x, y }
+    for (let y = 3; y <= maxY; y += STEP) for (let x = 3; x <= maxX; x += STEP) if (free(x, y)) return { x, y }
+    return null
+  }
   const out = marks.map((m) => {
     const b = boxInFrame(m?.box, rect)
     if (!b) return null
     const cx = b.left + b.width / 2, cy = b.top + b.height / 2
     if (cx < 0 || cx > CW || cy < 0 || cy > CH) return null
-    const bx = clamp(Math.max(b.left, 0) + 3, 3, CW - BADGE - 3)
-    const by = clamp(Math.max(b.top, 0) + 3, 3, CH - BADGE - 3)
-    return { ...m, rect: b, badgeAt: { x: bx, y: by }, tap: true }
+    const at = findSpot(clamp(Math.max(b.left, 0) + 3, 3, maxX), clamp(Math.max(b.top, 0) + 3, 3, maxY))
+    if (at) placed.push(at)
+    return { ...m, rect: b, badgeAt: at, tap: !!at }
   })
-  const shown = out.filter(Boolean)
+  const shown = out.filter((m) => m?.badgeAt)
+  const half = TAP / 2, c = (m) => ({ x: m.badgeAt.x + BADGE / 2, y: m.badgeAt.y + BADGE / 2 })
   for (const a of shown) {
-    a.tap = shown.every((o) => o === a || Math.hypot(o.badgeAt.x - a.badgeAt.x, o.badgeAt.y - a.badgeAt.y) >= TAP)
+    const p = c(a)
+    const inside = p.x - half >= 0 && p.y - half >= 0 && p.x + half <= CW && p.y + half <= CH
+    const alone = shown.every((o) => {
+      if (o === a) return true
+      const q = c(o)
+      return Math.abs(q.x - p.x) >= TAP || Math.abs(q.y - p.y) >= TAP
+    })
+    a.tap = inside && alone
   }
   return out
 }

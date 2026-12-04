@@ -306,8 +306,8 @@ test('inline compare round 3: wing numbers in frame, badge contrast, photo loadi
   const whole = cropLayout({ box: null, nat, frame, fit: 'contain' })
   const w = placeMarks(marks, whole.rect, frame)
   assert.ok(w[0] && w[1])
-  const d = Math.hypot(w[0].badgeAt.x - w[1].badgeAt.x, w[0].badgeAt.y - w[1].badgeAt.y)
-  assert.equal(w[0].tap, d >= TAP)
+  const sq = Math.abs(w[0].badgeAt.x - w[1].badgeAt.x) >= TAP || Math.abs(w[0].badgeAt.y - w[1].badgeAt.y) >= TAP
+  assert.equal(w[0].tap && w[1].tap, sq && w[0].tap)
   const close = placeMarks([{ box: [0.1, 0.3, 0.2, 0.6] }, { box: [0.15, 0.32, 0.3, 0.6] }], whole.rect, frame)
   assert.deepEqual(close.map((m) => m.tap), [false, false], 'overlapping targets become plain labels')
   const wide = placeMarks(marks, whole.rect, { w: 600, h: 300 })
@@ -320,7 +320,7 @@ test('inline compare round 3: wing numbers in frame, badge contrast, photo loadi
   assert.match(ccss, /\.crop-mark-n\.on \{ background: #15803d;/)
   assert.match(ccss, /\.crop-mark\.on \{ border: 2px solid #16a34a;/)
   assert.match(ccss, /\.crop-mark-n\.label \{ pointer-events: none;/)
-  assert.match(crop.template.content, /v-if="m && m\.tap"[\s\S]*?data-testid="wing-mark"/)
+  assert.match(crop.template.content, /v-if="m && m\.badgeAt && m\.tap"[\s\S]*?data-testid="wing-mark"/)
   assert.match(crop.template.content, /data-testid="wing-mark-label"/)
 
   const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
@@ -341,4 +341,39 @@ test('inline compare round 3: wing numbers in frame, badge contrast, photo loadi
   assert.match(pcss, /\.cmp-empty \.cmp-link \{[^}]*color: var\(--wg-chip-text\);/)
   // closing the lightbox refocuses the opener only while it is still on the page
   assert.match(readFileSync('src/composables/usePhotoLightbox.js', 'utf8'), /if \(el\?\.isConnected\) el\.focus/)
+})
+
+test('wing numbers: 44 px square targets stay inside the frame and apart; labels never stack', () => {
+  const rect = { left: 0, top: 0, width: 160, height: 160 }, frame = { w: 160, h: 160 }
+  const centre = (m) => ({ x: m.badgeAt.x + 11, y: m.badgeAt.y + 11 })
+  // edge: the 44 px target would run past the left edge, so a plain label
+  const [edge] = placeMarks([{ box: [0, 0.30, 0.25, 0.55] }], rect, frame)
+  assert.ok(edge.badgeAt)
+  assert.equal(edge.tap, false, 'a clipped 44 px target becomes a label')
+  // diagonal: centres 45 px apart but the 44 px squares overlap by 12 px on each axis
+  const diag = placeMarks([{ box: [0.125, 0.125, 0.25, 0.25] }, { box: [0.325, 0.325, 0.475, 0.475] }], rect, frame)
+  const [p, q] = diag.map(centre)
+  assert.ok(Math.abs(p.x - q.x) < TAP && Math.abs(p.y - q.y) < TAP)
+  assert.deepEqual(diag.map((m) => m.tap), [false, false], 'overlapping square targets both become labels')
+  // coincident corners: the second number steps aside instead of covering the first
+  const co = placeMarks([{ box: [0, 0, 0.30, 0.30] }, { box: [0, 0, 0.50, 0.50] }], rect, frame)
+  assert.ok(co[0].badgeAt && co[1].badgeAt)
+  assert.ok(Math.abs(co[0].badgeAt.x - co[1].badgeAt.x) >= 22 || Math.abs(co[0].badgeAt.y - co[1].badgeAt.y) >= 22, 'labels do not stack')
+  for (const m of co) assert.ok(m.badgeAt.x >= 3 && m.badgeAt.x <= 160 - 25 && m.badgeAt.y >= 3 && m.badgeAt.y <= 160 - 25)
+  // a lone number well inside the frame keeps its 44 px target
+  assert.equal(placeMarks([{ box: [0.3, 0.3, 0.6, 0.6] }], rect, frame)[0].tap, true)
+  // every 44 px tap target in these fixtures lies inside the frame and apart from the others
+  for (const set of [[edge], diag, co]) {
+    const taps = set.filter((m) => m.tap).map(centre)
+    for (const c of taps) assert.ok(c.x >= 22 && c.y >= 22 && c.x <= 138 && c.y <= 138)
+    for (let i = 0; i < taps.length; i++) for (let j = i + 1; j < taps.length; j++) {
+      assert.ok(Math.abs(taps[i].x - taps[j].x) >= TAP || Math.abs(taps[i].y - taps[j].y) >= TAP)
+    }
+  }
+
+  // reference loading pill: bottom centre, the full-size button waits for the photo
+  const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
+  const pcss = panel.styles.map((s) => s.content).join('\n')
+  assert.match(pcss, /\.cmp-loading \{[^}]*left: 50%; top: auto; bottom: 12px; transform: translateX\(-50%\);[^}]*white-space: nowrap;/)
+  assert.match(panel.template.content, /<button v-if="heroLoaded" type="button" class="ov-btn ov-zoom"[^>]*\s+data-testid="zoom-ref-photo"/)
 })

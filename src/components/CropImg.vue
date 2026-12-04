@@ -41,7 +41,7 @@ watch(() => layout.value.zoomable, (z) => emit('zoomable', z), { immediate: true
 const drawn = computed(() => (props.marks?.length ? placeMarks(props.marks, layout.value.rect, size.value) : [])
   .map((m) => m && { ...m,
     style: { left: `${m.rect.left}px`, top: `${m.rect.top}px`, width: `${m.rect.width}px`, height: `${m.rect.height}px` },
-    badge: { left: `${m.badgeAt.x}px`, top: `${m.badgeAt.y}px` } }))
+    badge: m.badgeAt && { left: `${m.badgeAt.x}px`, top: `${m.badgeAt.y}px` } }))
 
 onMounted(() => {
   // already in the cache and decoded before the listener ran: treat it as loaded
@@ -61,10 +61,10 @@ onBeforeUnmount(() => ro?.disconnect())
       @load="onLoad" @error="emit('error', $event)" />
     <template v-for="(m, i) in drawn" :key="i">
       <span v-if="m" class="crop-mark" :class="{ on: m.active }" :style="m.style" aria-hidden="true"></span>
-      <button v-if="m && m.tap" type="button" class="crop-mark-n" :class="{ on: m.active }" :style="m.badge" tabindex="-1"
+      <button v-if="m && m.badgeAt && m.tap" type="button" class="crop-mark-n" :class="{ on: m.active }" :style="m.badge" tabindex="-1"
         :aria-label="m.title || `Wings ${m.label}`" :aria-pressed="!!m.active" data-testid="wing-mark"
         @click.stop="emit('mark', i)">{{ m.label }}</button>
-      <span v-else-if="m" class="crop-mark-n label" :class="{ on: m.active }" :style="m.badge" aria-hidden="true"
+      <span v-else-if="m && m.badgeAt" class="crop-mark-n label" :class="{ on: m.active }" :style="m.badge" aria-hidden="true"
         data-testid="wing-mark-label">{{ m.label }}</span>
     </template>
   </span>
