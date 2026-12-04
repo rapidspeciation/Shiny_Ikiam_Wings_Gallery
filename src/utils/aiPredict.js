@@ -1,18 +1,23 @@
 // AI ID prediction pipeline (client side).
 //
-// The backend (HF Space) returns RAW per-leaf probabilities (no geographic prior).
+// The backend (primary server, with automatic failover to the Hugging Face Space)
+// returns RAW per-leaf probabilities (no geographic prior).
 // Inference runs ONCE per photo; the geographic prior is a *pure* client-side
 // re-rank (rankLeaves) so the user can change country/side after the fact
 // without re-running the model. rankLeaves marginalises the weighted
 // leaves into the genus/species/subspecies shape PredictionPanel.vue renders.
 //
-// Set VITE_AIID_API to the HF Space origin to use the real model; otherwise a
-// deterministic mock (real Ithomiini taxa) runs so the whole flow is demoable.
+// Set VITE_AIID_API (and optionally VITE_AIID_FALLBACK_API) to use the real model;
+// otherwise a deterministic mock (real Ithomiini taxa) runs so the whole flow is demoable.
 import { entryFor, geoWeight, isOffRegion, DEFAULT_EPS } from './geoPrior.js'
 import { loadTaxonNames, canonicalLeaves } from './taxonNames.js'
 import { normalizeLifeStage } from './lifeStage.js'
 
-const API_BASE = (import.meta.env.VITE_AIID_API || '').replace(/\/$/, '')
+const rawPrimary = (import.meta.env.VITE_AIID_API || '').replace(/\/$/, '')
+const rawFallback = (import.meta.env.VITE_AIID_FALLBACK_API || '').replace(/\/$/, '')
+const BACKENDS = [...new Set([rawPrimary, rawFallback].filter(Boolean))]
+const API_PRIMARY = BACKENDS[0] || ''
+const API_FALLBACK = BACKENDS[1] || ''
 
 // --- mock raw leaves (pre-prior visual probabilities) ---------------------
 // Real taxa present in region_checklist so the prior visibly re-ranks.
@@ -45,7 +50,7 @@ function mockRawLeaves(filename) {
 }
 
 // Whether a real backend is configured (vs. the offline demo mock).
-export const HAS_BACKEND = !!API_BASE
+export const HAS_BACKEND = BACKENDS.length > 0
 export const PREDICTION_CACHE_VERSION = 'full-leaves-v6-alias-merges48-20261123'
 
 // The new Space supplies all leaves for exact marginalisation. Older or mock
@@ -128,40 +133,132 @@ export function computeDisplayConfidence(betaCal, topSpecies, geMap) {
   }
 }
 
-// Backend /metadata, fetched once per session (null without a backend). A failed,
-// non-OK or slow (5 s) fetch is kept as null for the session, so it never delays
-// later photos or crops; resetMetadataCache() clears it.
+// Primary failover & timeout settings. When a fallback backend is configured,
+// a hung or busy primary fails over immediately instead of waiting on wake retries,
+// and enters a short cooldown so multi-photo batches do not stall on every photo.
+export const PRIMARY_TIMEOUT_MS = 15000
+export const PRIMARY_COOLDOWN_MS = 45000
+const STATUS_TIMEOUT_MS = 5000
+const METADATA_TIMEOUT_MS = 5000
+
+let primaryCooldownUntil = 0
+let statusInFlight = null
+const inFlightJobs = new Map()   // jobId -> active backend origin
+
+function isPrimaryInCooldown() {
+  return !!API_FALLBACK && Date.now() < primaryCooldownUntil
+}
+function enterPrimaryCooldown() {
+  if (API_FALLBACK) primaryCooldownUntil = Date.now() + PRIMARY_COOLDOWN_MS
+}
+
+async function withTimeout(timeoutMs, fn) {
+  if (!timeoutMs || typeof AbortController === 'undefined') return fn(undefined)
+  const ac = new AbortController()
+  const timer = setTimeout(() => {
+    const err = typeof DOMException !== 'undefined'
+      ? new DOMException('Request timed out', 'TimeoutError')
+      : Object.assign(new Error('Request timed out'), { name: 'TimeoutError' })
+    ac.abort(err)
+  }, timeoutMs)
+  try {
+    return await fn(ac.signal)
+  } catch (e) {
+    const err = ac.signal.aborted && ac.signal.reason instanceof Error ? ac.signal.reason : e
+    if (ac.signal.aborted && err && typeof err === 'object') err.transient = true
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// Backend /metadata, fetched once per session (null without a backend). Tries the
+// active backend order (primary -> fallback, or fallback directly during primary
+// cooldown). A failed, non-OK or slow (5 s) fetch is kept as null for the session,
+// so it never delays later photos or crops; resetMetadataCache() clears it.
 let metadataMemo = null
+async function fetchMetadataFrom(base) {
+  try {
+    return await withTimeout(METADATA_TIMEOUT_MS, async (signal) => {
+      const res = await fetch(`${base}/metadata`, { signal })
+      return res.ok ? await res.json() : null
+    })
+  } catch {
+    return null
+  }
+}
 export function getMetadata() {
-  if (!API_BASE) return Promise.resolve(null)
+  if (!HAS_BACKEND) return Promise.resolve(null)
   if (!metadataMemo) {
-    const signal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined
-    metadataMemo = fetch(`${API_BASE}/metadata`, { signal })
-      .then((res) => (res.ok ? res.json() : null))
-      .catch(() => null)
+    metadataMemo = (async () => {
+      const order = !API_FALLBACK
+        ? [API_PRIMARY]
+        : (isPrimaryInCooldown() ? [API_FALLBACK] : [API_PRIMARY, API_FALLBACK])
+      for (const base of order) {
+        const data = await fetchMetadataFrom(base)
+        if (data) return data
+      }
+      return null
+    })()
   }
   return metadataMemo
 }
 export function resetMetadataCache() { metadataMemo = null }
+export function resetBackendState() {
+  primaryCooldownUntil = 0
+  statusInFlight = null
+  inFlightJobs.clear()
+  metadataMemo = null
+}
 
 // Short random id so the backend can report THIS request's progress at /status?job=.
 export function makeJobId(seed = 'job') {
   return `${seed}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+async function fetchStatusFrom(base, jobId) {
+  const u = jobId ? `${base}/status?job=${encodeURIComponent(jobId)}` : `${base}/status`
+  try {
+    return await withTimeout(STATUS_TIMEOUT_MS, async (signal) => {
+      const res = await fetch(u, { cache: 'no-store', signal })
+      if (!res.ok) return null
+      return await res.json()
+    })
+  } catch {
+    return null
+  }
+}
+
+async function fetchActiveStatus(jobId) {
+  if (!API_FALLBACK) return fetchStatusFrom(API_PRIMARY, jobId)
+  const pinned = jobId ? inFlightJobs.get(jobId) : ''
+  if (pinned) {
+    const s = await fetchStatusFrom(pinned, jobId)
+    if (s || pinned === API_FALLBACK) return s
+    return fetchStatusFrom(API_FALLBACK, jobId)
+  }
+  if (isPrimaryInCooldown()) return fetchStatusFrom(API_FALLBACK, jobId)
+  const primary = await fetchStatusFrom(API_PRIMARY, jobId)
+  if (primary) return primary
+  enterPrimaryCooldown()
+  return fetchStatusFrom(API_FALLBACK, jobId)
+}
+
 // Poll backend liveness + progress. Returns the parsed /status JSON
 //   { mode, stage, ready, queue:{active,waiting,concurrency}, job? }
-// or null if the Space is unreachable (asleep / waking) or no backend is set.
-export async function getStatus(jobId = '') {
-  if (!API_BASE) return null
-  try {
-    const u = jobId ? `${API_BASE}/status?job=${encodeURIComponent(jobId)}` : `${API_BASE}/status`
-    const res = await fetch(u, { cache: 'no-store' })
-    if (!res.ok) return null
-    return await res.json()
-  } catch {
-    return null   // network error == Space asleep / waking
+// or null if the active backend is unreachable (asleep / waking) or none is set.
+export function getStatus(jobId = '') {
+  if (!HAS_BACKEND) return Promise.resolve(null)
+  if (!jobId) {
+    if (!statusInFlight) {
+      statusInFlight = (async () => {
+        try { return await fetchActiveStatus('') }
+        finally { statusInFlight = null }
+      })()
+    }
+    return statusInFlight
   }
+  return fetchActiveStatus(jobId)
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -174,13 +271,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const TRANSIENT = new Set([502, 503, 504, 429])
 const WAKE_RETRIES = 25
 const WAKE_DELAY_MS = 3000
-const isTransientErr = (e) => !!e && (e.transient || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message || e)))
+const isTransientErr = (e) => {
+  if (!e) return false
+  if (typeof e.status === 'number') return !!e.transient
+  return !!(e.transient || /Failed to fetch|NetworkError|Load failed/i.test(String(e.message || e)))
+}
+const isPrimaryFailoverErr = (e) => !!e && (e.failover || isTransientErr(e))
 
-// Fire-and-forget nudge to wake a sleeping Space. Call this when the AI Identifier
-// tab opens so the container boots and the model self-warms BEFORE the user uploads,
-// hiding most of the cold start. Any request wakes the Space; /status is the cheapest.
-export function wakeBackend() {
-  if (API_BASE) getStatus().catch(() => {})
+// Fire-and-forget nudge to check/wake the backend. When primary is healthy this
+// only pings primary /status (~0.3 s) without touching the fallback; if primary
+// is down, getStatus() immediately fails over and wakes the fallback.
+// Pass force=true (manual "Try again") to clear an active primary cooldown first.
+export function wakeBackend(force = false) {
+  if (!HAS_BACKEND) return
+  if (force) primaryCooldownUntil = 0
+  getStatus().catch(() => {})
 }
 
 // Fetch RAW leaves for ONE prepared image item. Returns
@@ -199,37 +304,64 @@ export async function predictOne(f, i = 0, opts = {}) {
   return { ...raw, leaves: canonicalLeaves(raw.leaves) }
 }
 
-async function predictOneRaw(f, i = 0, { box = null, yolo = 'auto', jobId = null } = {}) {
-  const id = f.id || `img_${i}`
-  if (!API_BASE) {
-    return { id, filename: f.name, leaves: mockRawLeaves(f.name), wing_box: null, boxes: [], life_stage: null, mock: true }
-  }
-  const form = new FormData()
-  form.append('images', f.blob || f.file || f, f.name)
-  if (box) form.append('box', JSON.stringify(box))
-  if (yolo && yolo !== 'auto') form.append('yolo', yolo)
-  if (jobId) form.append('job', jobId)
+async function readErrorMessage(res) {
+  try {
+    const body = await res.json()
+    const msg = typeof body?.error === 'string'
+      ? body.error
+      : (body?.error?.message || body?.detail || body?.message)
+    if (typeof msg === 'string' && msg.trim()) return msg.trim()
+  } catch { /* non-JSON error body */ }
+  return `Backend ${res.status}`
+}
 
+async function postPredict(base, makeForm, timeoutMs) {
+  return withTimeout(timeoutMs, async (signal) => {
+    let res
+    try {
+      res = await fetch(`${base}/predict_raw`, signal ? { method: 'POST', body: makeForm(), signal } : { method: 'POST', body: makeForm() })
+    } catch (e) {
+      if (e && typeof e === 'object') e.transient = true
+      throw e
+    }
+    if (!res.ok) {
+      const transient = TRANSIENT.has(res.status)
+      const msg = transient ? `Backend ${res.status}` : await readErrorMessage(res)
+      const err = new Error(msg)
+      err.status = res.status
+      err.transient = transient
+      err.failover = res.status >= 500 || res.status === 429
+      throw err
+    }
+    try {
+      return await res.json()
+    } catch (e) {
+      if (e && typeof e === 'object') e.failover = true
+      throw e
+    }
+  })
+}
+
+async function parsePrediction(json, id, filename) {
+  const r = json.results?.[0] || {}
+  let betaCal = json.mock ? null : parseBetaDisplayCal(r.beta_calibration ?? json.beta_calibration)
+  if (!betaCal && !json.mock) betaCal = parseBetaDisplayCal((await getMetadata())?.beta_calibration || null)
+  return {
+    id, filename: r.filename || filename,
+    leaves: predictionLeaves({ ...r, mock: !!json.mock }),
+    wing_box: r.wing_box || null, boxes: r.boxes || [], mock: !!json.mock,
+    life_stage: json.mock ? null : normalizeLifeStage(r.life_stage),
+    beta_calibration: betaCal || null,
+  }
+}
+
+async function postWithWakeRetries(base, makeForm, id, filename, jobId) {
   let lastErr
   for (let attempt = 0; attempt <= WAKE_RETRIES; attempt++) {
+    if (jobId) inFlightJobs.set(jobId, base)
     try {
-      const res = await fetch(`${API_BASE}/predict_raw`, { method: 'POST', body: form })
-      if (!res.ok) {
-        const err = new Error(`Backend ${res.status}`)
-        err.transient = TRANSIENT.has(res.status)
-        throw err
-      }
-      const json = await res.json()
-      const r = json.results?.[0] || {}
-      let betaCal = json.mock ? null : parseBetaDisplayCal(r.beta_calibration ?? json.beta_calibration)
-      if (!betaCal && !json.mock) betaCal = parseBetaDisplayCal((await getMetadata())?.beta_calibration || null)
-      return {
-        id, filename: r.filename || f.name,
-        leaves: predictionLeaves({ ...r, mock: !!json.mock }),
-        wing_box: r.wing_box || null, boxes: r.boxes || [], mock: !!json.mock,
-        life_stage: json.mock ? null : normalizeLifeStage(r.life_stage),
-        beta_calibration: betaCal || null,
-      }
+      const json = await postPredict(base, makeForm, 0)
+      return await parsePrediction(json, id, filename)
     } catch (e) {
       lastErr = e
       if (!isTransientErr(e) || attempt === WAKE_RETRIES) break
@@ -242,12 +374,47 @@ async function predictOneRaw(f, i = 0, { box = null, yolo = 'auto', jobId = null
   throw lastErr
 }
 
-// How many photos to infer concurrently. The free HF Space is CPU-bound (2 vCPU,
-// torch uses all cores per inference), so >2 in flight just contends for the same
-// cores without improving throughput; 2 overlaps each photo's upload + light YOLO
-// step with the previous photo's heavy BioCLIP pass. The real win is STREAMING:
-// onResult fires per photo as it lands, so the first result shows ~1 photo's
-// latency instead of waiting for the whole batch.
+async function predictOneRaw(f, i = 0, { box = null, yolo = 'auto', jobId = null } = {}) {
+  const id = f.id || `img_${i}`
+  if (!HAS_BACKEND) {
+    return { id, filename: f.name, leaves: mockRawLeaves(f.name), wing_box: null, boxes: [], life_stage: null, mock: true }
+  }
+  const makeForm = () => {
+    const form = new FormData()
+    form.append('images', f.blob || f.file || f, f.name)
+    if (box) form.append('box', JSON.stringify(box))
+    if (yolo && yolo !== 'auto') form.append('yolo', yolo)
+    if (jobId) form.append('job', jobId)
+    return form
+  }
+
+  try {
+    if (!API_FALLBACK) {
+      return await postWithWakeRetries(API_PRIMARY, makeForm, id, f.name, jobId)
+    }
+    if (!isPrimaryInCooldown()) {
+      if (jobId) inFlightJobs.set(jobId, API_PRIMARY)
+      try {
+        const json = await postPredict(API_PRIMARY, makeForm, PRIMARY_TIMEOUT_MS)
+        return await parsePrediction(json, id, f.name)
+      } catch (e) {
+        if (!isPrimaryFailoverErr(e)) throw e
+        enterPrimaryCooldown()
+      }
+    }
+    // Primary failed transiently or is in cooldown: fail over immediately to fallback.
+    return await postWithWakeRetries(API_FALLBACK, makeForm, id, f.name, jobId)
+  } finally {
+    if (jobId) inFlightJobs.delete(jobId)
+  }
+}
+
+// How many photos to infer concurrently. Both the primary server (1 active worker,
+// bounded wait queue of 4) and the HF Space fallback (2 vCPU) run one heavy pass at
+// a time, so 2 in flight overlaps photo N+1's upload with photo N's inference without
+// saturating the primary queue or contending on fallback cores. The real win is
+// STREAMING: onResult fires per photo as it lands, so the first result shows ~1
+// photo's latency instead of waiting for the whole batch.
 export const PREDICT_CONCURRENCY = 2
 
 // Run inference over `files` with a small concurrency pool, invoking

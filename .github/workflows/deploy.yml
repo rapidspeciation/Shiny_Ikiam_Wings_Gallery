@@ -36,9 +36,10 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Public HF Space inference API for the AI Identifier tab. Public URL (no
-          # secret) so it lives here; unset -> the tab falls back to mock predictions.
-          VITE_AIID_API: https://fr4nzzch-butterfly-id.hf.space
+          # Primary and fallback public inference APIs for the AI Identifier tab.
+          # Public URLs (no secrets); if both are unset the tab falls back to demo predictions.
+          VITE_AIID_API: https://ithomiini-ikiam.com/api/public/ai-id
+          VITE_AIID_FALLBACK_API: https://fr4nzzch-butterfly-id.hf.space
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

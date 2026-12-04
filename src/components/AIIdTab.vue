@@ -196,40 +196,50 @@ const errorMsg = ref('')
 // "Nth in line"), and the representative request's step ("yolo"/"features"). null from
 // getStatus means the Space is unreachable, i.e. still waking from sleep.
 const statusInfo = ref(null)
+const statusChecked = ref(false) // true once the active poll window has received its first answer
 const pollTick = ref(0)          // bumps each poll so the time-based "down" cutoff re-evaluates
 const activeJobId = ref('')      // most recent in-flight job, for the substage line
 const batchTotal = ref(0)
 const batchDone = ref(0)
 let pollTimer = null
 let pollStartAt = 0              // ms epoch when the current wake/poll window began
+let pollSeq = 0                  // invalidates stale in-flight polls after stopPolling()
 
 // How long to wait before declaring the server DOWN instead of "still waking". A cold
-// HF Space wake + BioCLIP load runs ~1-2 min; past these the frontend stops spinning
+// fallback wake + model load runs ~1-2 min; past these the frontend stops spinning
 // forever (the old bug) and shows an honest, retryable error instead.
 const WAKE_GRACE_MS = 90000      // status unreachable (getStatus === null)
 const LOAD_GRACE_MS = 210000     // reachable but never becomes ready (loading/degraded)
 
 async function pollStatus() {
-  statusInfo.value = await getStatus(activeJobId.value)
+  const seq = pollSeq
+  const info = await getStatus(activeJobId.value)
+  if (seq !== pollSeq) return
+  statusInfo.value = info
+  statusChecked.value = true
   pollTick.value++
 }
 function startPolling() {
   if (!HAS_BACKEND || pollTimer) return
+  pollSeq++
   statusInfo.value = null
+  statusChecked.value = false
   pollStartAt = Date.now()
   pollStatus()
   pollTimer = setInterval(pollStatus, 1200)
 }
 function stopPolling() {
+  pollSeq++
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
-  statusInfo.value = null; activeJobId.value = ''; pollStartAt = 0
+  statusInfo.value = null; statusChecked.value = false; activeJobId.value = ''; pollStartAt = 0
 }
 // User hit "Try again" on the down notice: restart the wake window and re-ping. Any
-// request wakes the Space; if the backend auto-heals meanwhile, the next poll flips
-// the notice back to ready on its own.
+// request wakes the fallback if needed; if a backend recovers meanwhile, the next poll
+// flips the notice back to ready on its own.
 function retryWarm() {
   pollStartAt = Date.now()
-  wakeBackend()
+  pollTick.value++
+  wakeBackend(true)
   pollStatus()
 }
 
@@ -245,7 +255,7 @@ function downNotice(s, elapsed) {
     return { kind: 'down', title: 'The model failed to load', retryable: true, progress: null,
       detail: 'The server is up but the model is not loading. It keeps retrying; please try again in a minute.' }
   }
-  if (s && !s.ready && s.stage !== 'degraded' && elapsed > LOAD_GRACE_MS) {
+  if (s && !s.ready && s.stage !== 'degraded' && s.stage !== 'busy' && elapsed > LOAD_GRACE_MS) {
     return { kind: 'down', title: 'Identifier is unavailable', retryable: true, progress: null,
       detail: 'The model did not become ready in time. Please try again shortly.' }
   }
@@ -266,12 +276,15 @@ function runningNotice() {
   const down = downNotice(s, pollStartAt ? Date.now() - pollStartAt : 0)
   if (down) return down
   if (s === null) {
+    if (!statusChecked.value) {
+      return { kind: 'analyzing', title: 'Analyzing' + counter, detail: 'On the server.', progress: frac }
+    }
     return { kind: 'waking', title: 'Waking up the server',
-      detail: 'The free server sleeps when idle; the first wake can take up to a minute.', progress: null }
+      detail: 'Waiting for the server to wake up; this can take up to a minute.', progress: null }
   }
-  if (!s.ready) {
+  if (!s.ready && s.stage !== 'busy') {
     return { kind: 'loading', title: 'Loading the model',
-      detail: 'Getting BioCLIP ready on the server (first run only).', progress: null }
+      detail: 'Getting the classifier ready on the server (first run only).', progress: null }
   }
   const waiting = s.queue?.waiting || 0
   if (waiting > 0) {
@@ -283,8 +296,10 @@ function runningNotice() {
 }
 
 // ---- pre-identify warm-up indicator ----
-// On tab open we already ping the Space (wakeBackend). This surfaces that state so the
+// On tab open we already ping the backend (wakeBackend). This surfaces that state so the
 // user knows whether the server is waking, loading, or already ready BEFORE they upload.
+// Wait for the first /status response before showing a waking banner so a warm primary
+// server goes straight to "Server ready" without flashing "Warming up".
 // The "ready" confirmation auto-dismisses after a couple of seconds.
 const warmActive = ref(false)
 let readyTimer = null
@@ -294,8 +309,9 @@ function warmNotice() {
   const down = downNotice(s, pollStartAt ? Date.now() - pollStartAt : 0)
   if (down) return down
   if (s === null) {
+    if (!statusChecked.value) return null
     return { kind: 'waking', title: 'Warming up the server',
-      detail: 'The free server sleeps when idle; getting it ready so identifying is quick.', progress: null }
+      detail: 'Waiting for the server to wake up so identifying is quick.', progress: null }
   }
   if (s.stage === 'degraded') {
     return { kind: 'loading', title: 'Warming up the model',
@@ -303,7 +319,7 @@ function warmNotice() {
   }
   if (!s.ready) {
     return { kind: 'loading', title: 'Warming up the model',
-      detail: 'Getting BioCLIP ready on the server (first run only).', progress: null }
+      detail: 'Getting the classifier ready on the server (first run only).', progress: null }
   }
   return { kind: 'ready', title: 'Server ready', detail: 'Upload a photo and hit Identify.', progress: 1 }
 }
@@ -974,7 +990,7 @@ const showAbout = ref(false)
             · <a href="https://huggingface.co/spaces/fr4nzzch/butterfly-id/blob/main/assets/wing_seg_v5n.pt" target="_blank" rel="noopener noreferrer">butterfly segmentation model</a>
             · collection attention model:
             <a href="https://github.com/rapidspeciation/Shiny_Ikiam_Wings_Gallery/releases/tag/collection-attention-20260926" target="_blank" rel="noopener noreferrer">collection-attention-20260926</a>
-            · <a href="https://huggingface.co/spaces/fr4nzzch/butterfly-id" target="_blank" rel="noopener noreferrer">inference Space</a>
+            · <a href="https://huggingface.co/spaces/fr4nzzch/butterfly-id" target="_blank" rel="noopener noreferrer">fallback inference Space</a>
             · backbone <a href="https://huggingface.co/imageomics/bioclip-2.5-vith14" target="_blank" rel="noopener noreferrer">BioCLIP 2.5-H</a>
             · <a href="https://huggingface.co/facebook/sam3" target="_blank" rel="noopener noreferrer">SAM 3</a> (wing-mask training labels)
             · AI Identifier backbones <a href="https://huggingface.co/imageomics/bioclip-2.5-vith14" target="_blank" rel="noopener noreferrer">BioCLIP 2.5-H</a>,
