@@ -30,12 +30,6 @@ export function subspeciesEpithet(name) {
   return parts.length >= 3 ? parts.slice(2).join(' ') : ''
 }
 
-// Abbreviated genus form ("Heliconius erato lativitta" -> "H. erato lativitta").
-export function shortTaxonName(name) {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean)
-  return parts.length >= 2 ? `${parts[0][0]}. ${parts.slice(1).join(' ')}` : (parts[0] || '')
-}
-
 // Dominant predicted subspecies for a selected species ('' when none clears SSP_MIN and SSP_SHARE).
 export function preferredSubspeciesFor(pred, species) {
   const sp = String(species || '').trim()
@@ -72,10 +66,8 @@ export function topMatchSubspecies(pred) {
   if (!hit || typeof hit[1] !== 'number') return null
   return {
     name,
-    shortName: shortTaxonName(name),
     epithet: subspeciesEpithet(name),
     prob: hit[1],
-    share: hit[1] / top[1],
   }
 }
 

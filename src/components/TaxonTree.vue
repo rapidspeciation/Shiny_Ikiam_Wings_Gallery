@@ -162,10 +162,21 @@ const thumbFor = (r) => {
   }
   return ''
 }
-const thumbPref = (taxon) => (taxon ? preferredSubspeciesFor(props.pred, taxon) : '')
-const thumbKey = (taxon) => {
-  const pref = thumbPref(taxon)
-  return pref ? `${taxon}|${pref}` : taxon
+// Precompute preferred subspecies and cache key once per visible row taxon.
+const thumbEntries = computed(() => {
+  const m = new Map()
+  if (!props.thumbs) return m
+  for (const r of rows.value) {
+    const taxon = thumbFor(r)
+    if (!taxon || m.has(taxon)) continue
+    const pref = preferredSubspeciesFor(props.pred, taxon)
+    m.set(taxon, { taxon, pref, key: pref ? `${taxon}|${pref}` : taxon })
+  }
+  return m
+})
+const thumbEntry = (r) => {
+  const taxon = thumbFor(r)
+  return taxon ? thumbEntries.value.get(taxon) || null : null
 }
 const thumbUrl = ref({})   // thumbKey -> url | '' (loading / none)
 // taxa whose photo failed through the proxy and directly: the empty slot, not a broken-image icon
@@ -178,7 +189,7 @@ function loadThumb(taxon, pref = '') {
   const key = pref ? `${taxon}|${pref}` : taxon
   if (key in thumbUrl.value) return
   thumbUrl.value = { ...thumbUrl.value, [key]: '' }
-  fieldPhotos(taxon, pref ? { preferredSubspecies: pref } : undefined)
+  fieldPhotos(taxon, pref ? { preferredSubspecies: pref, max: 1 } : { max: 1 })
     .then((r) => { thumbUrl.value = { ...thumbUrl.value, [key]: r.photos[0]?.thumb || '' } })
     .catch(() => {})
 }
@@ -243,10 +254,10 @@ defineExpose({ rows })
         <span v-if="r.expandable" class="tt-chev" :class="{ open: r.open }" aria-hidden="true"
           @click.stop="toggle(r)">&#9656;</span>
         <span v-else class="tt-chev none" aria-hidden="true"></span>
-        <span v-if="thumbFor(r)" :ref="observeThumb" :data-thumb="thumbFor(r)" :data-thumb-pref="thumbPref(thumbFor(r))" class="tt-thumb"
-          :class="{ empty: thumbFailed[thumbKey(thumbFor(r))] }" aria-hidden="true">
-          <img v-if="thumbUrl[thumbKey(thumbFor(r))] && !thumbFailed[thumbKey(thumbFor(r))]" :src="thumbUrl[thumbKey(thumbFor(r))]" alt="" loading="lazy"
-            referrerpolicy="no-referrer" @error="onThumbError($event, thumbKey(thumbFor(r)))" />
+        <span v-if="thumbEntry(r)" :ref="observeThumb" :data-thumb="thumbEntry(r).taxon" :data-thumb-pref="thumbEntry(r).pref" class="tt-thumb"
+          :class="{ empty: thumbFailed[thumbEntry(r).key] }" aria-hidden="true">
+          <img v-if="thumbUrl[thumbEntry(r).key] && !thumbFailed[thumbEntry(r).key]" :src="thumbUrl[thumbEntry(r).key]" alt="" loading="lazy"
+            referrerpolicy="no-referrer" @error="onThumbError($event, thumbEntry(r).key)" />
         </span>
         <span v-else-if="thumbs && r.kind !== 'subspecies'" class="tt-thumb empty" aria-hidden="true"></span>
         <span class="tt-label">

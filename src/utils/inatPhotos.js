@@ -238,11 +238,14 @@ export function createInatClient({
   // Field photos for a taxon. Each level tries the requested name, then the other
   // names of a renamed taxon (taxonNames.js); when a species carries a predicted
   // `preferredSubspecies`, photos of that subspecies come first followed by
-  // deduplicated species-level photos; an explicit subspecies with no photos falls
-  // back to the species; a country filter with no photos falls back to all places.
+  // deduplicated species-level photos (the live path skips the extra species
+  // request once `max` subspecies photos arrive, to conserve iNaturalist rate
+  // limits); an explicit subspecies with no photos falls back to the species; a
+  // country filter with no photos falls back to all places.
   // -> { photos, requested, shownTaxon, preferredSubspecies, speciesFallback, placeFallback, place, resolvedAs }
-  async function fieldPhotos(taxon, { country = '', priority = false, preferredSubspecies = '' } = {}) {
+  async function fieldPhotos(taxon, { country = '', priority = false, preferredSubspecies = '', max = PER_PAGE } = {}) {
     const requested = String(taxon || '').trim()
+    const limit = Math.max(1, Math.min(PER_PAGE, Number(max) || PER_PAGE))
     const empty = { photos: [], requested, shownTaxon: requested, preferredSubspecies: '', speciesFallback: false, placeFallback: false, place: '', resolvedAs: '' }
     if (!requested) return empty
 
@@ -284,7 +287,7 @@ export function createInatClient({
           if (country) {
             if (sspHere.length) {
               return {
-                photos: mergeSubspeciesPhotos(sspHere, spHere, { sspTaxon: pref }),
+                photos: mergeSubspeciesPhotos(sspHere, spHere, { sspTaxon: pref, maxSsp: limit, maxSp: limit }),
                 requested, shownTaxon: spHit?.name || requested, preferredSubspecies: pref, resolvedAs,
                 speciesFallback: false, placeFallback: false, place: country,
               }
@@ -292,19 +295,19 @@ export function createInatClient({
             if (spHere.length) {
               // Respect the user's chosen country when the predicted subspecies has no photos there.
               return {
-                photos: mergeSubspeciesPhotos([], spHere),
+                photos: mergeSubspeciesPhotos([], spHere, { maxSsp: limit, maxSp: limit }),
                 requested, shownTaxon: spHit.name, preferredSubspecies: '', resolvedAs,
                 speciesFallback: false, placeFallback: false, place: country,
               }
             }
             return {
-              photos: mergeSubspeciesPhotos(sspHit?.photos || [], spHit?.photos || [], { sspTaxon: pref }),
+              photos: mergeSubspeciesPhotos(sspHit?.photos || [], spHit?.photos || [], { sspTaxon: pref, maxSsp: limit, maxSp: limit }),
               requested, shownTaxon: spHit?.name || sspHit?.name || requested, preferredSubspecies: sspHit ? pref : '', resolvedAs,
               speciesFallback: false, placeFallback: true, place: '',
             }
           }
           return {
-            photos: mergeSubspeciesPhotos(sspHit?.photos || [], spHit?.photos || [], { sspTaxon: pref }),
+            photos: mergeSubspeciesPhotos(sspHit?.photos || [], spHit?.photos || [], { sspTaxon: pref, maxSsp: limit, maxSp: limit }),
             requested, shownTaxon: spHit?.name || sspHit?.name || requested, preferredSubspecies: sspHit ? pref : '', resolvedAs,
             speciesFallback: false, placeFallback: false, place: '',
           }
@@ -316,9 +319,9 @@ export function createInatClient({
       const tries = placeId ? [placeId, null] : [null]
       for (const pid of tries) {
         const ssp = await liveLookup(prefNames, pid)
-        if (ssp.photos.length >= PER_PAGE) {
+        if (ssp.photos.length >= limit) {
           return {
-            photos: mergeSubspeciesPhotos(ssp.photos, [], { sspTaxon: pref }),
+            photos: mergeSubspeciesPhotos(ssp.photos, [], { sspTaxon: pref, maxSsp: limit, maxSp: limit }),
             requested, shownTaxon: requested, preferredSubspecies: pref, resolvedAs: '',
             speciesFallback: false, placeFallback: !!placeId && !pid, place: pid ? country : '',
           }
@@ -326,7 +329,7 @@ export function createInatClient({
         const sp = await liveLookup(spNames, pid)
         if (ssp.photos.length || sp.photos.length) {
           return {
-            photos: mergeSubspeciesPhotos(ssp.photos, sp.photos, { sspTaxon: pref }),
+            photos: mergeSubspeciesPhotos(ssp.photos, sp.photos, { sspTaxon: pref, maxSsp: limit, maxSp: limit }),
             requested, shownTaxon: sp.name || requested, preferredSubspecies: ssp.photos.length ? pref : '',
             resolvedAs: sp.resolvedAs || (sp.name && sp.name !== requested ? sp.name : ''),
             speciesFallback: false, placeFallback: !!placeId && !pid, place: pid ? country : '',

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createServer } from 'vite'
 import { parse } from '@vue/compiler-sfc'
 import {
-  SSP_MIN, SSP_SHARE, subspeciesEpithet, shortTaxonName, preferredSubspeciesFor, topMatchSubspecies,
+  SSP_MIN, SSP_SHARE, subspeciesEpithet, preferredSubspeciesFor, topMatchSubspecies,
 } from '../src/utils/aiCandidates.js'
 import { createInatClient, mergeSubspeciesPhotos } from '../src/utils/inatPhotos.js'
 import { createFieldPhotoIndex } from '../src/utils/fieldPhotoIndex.js'
@@ -37,7 +37,6 @@ test('preferredSubspeciesFor and topMatchSubspecies follow SSP_MIN / SSP_SHARE a
   assert.equal(SSP_SHARE, 0.2)
   assert.equal(subspeciesEpithet('Heliconius erato lativitta'), 'lativitta')
   assert.equal(subspeciesEpithet('Heliconius erato'), '')
-  assert.equal(shortTaxonName('Heliconius erato lativitta'), 'H. erato lativitta')
 
   const pred = {
     species: [
@@ -68,10 +67,8 @@ test('preferredSubspeciesFor and topMatchSubspecies follow SSP_MIN / SSP_SHARE a
   const hint = topMatchSubspecies(pred)
   assert.deepEqual(hint, {
     name: 'Heliconius erato lativitta',
-    shortName: 'H. erato lativitta',
     epithet: 'lativitta',
     prob: 0.54,
-    share: 0.54 / 0.71,
   })
   // non-regression when top species has no named subspecies
   assert.equal(topMatchSubspecies({ species: [['Peridroma saucia', 0.94, 0, []]] }), null)
@@ -174,6 +171,14 @@ test('live iNaturalist: preferredSubspecies first with species fallback, URL/id 
   assert.equal(full.photos.length, 12)
   assert.equal(calls.length - beforeFull, 1, 'full subspecies page skips extra live species request')
 
+  // thumbnail lookup (max: 1) skips extra live species request as soon as 1 subspecies photo arrives
+  const cThumb = createInatClient({ fetchImpl, storage: null, namesFor: async (n) => [n] })
+  const beforeThumb = calls.length
+  const thumb = await cThumb.fieldPhotos('Mechanitis messenoides', { preferredSubspecies: 'Mechanitis messenoides deceptus', max: 1 })
+  assert.equal(thumb.photos.length, 1)
+  assert.equal(thumb.photos[0].id, 10)
+  assert.equal(calls.length - beforeThumb, 1, 'max: 1 skips extra live species request when subspecies has >= 1 photo')
+
   const zero = await c.fieldPhotos('Rara species', { preferredSubspecies: 'Rara species sub' })
   assert.deepEqual(zero.photos.map((p) => p.id), [90])
   assert.equal(zero.photos[0].level, 'species')
@@ -228,6 +233,11 @@ test('museum references (Sanger and GBIF) prioritise preferredSubspecies first w
             { key: 2, basisOfRecord: 'PRESERVED_SPECIMEN', media: [{ type: 'StillImage', identifier: 'https://example.org/sp1.jpg' }] },
           ] })
         }
+        if (key === '700' && !museum) {
+          return json({ results: [
+            { key: 3, basisOfRecord: 'HUMAN_OBSERVATION', media: [{ type: 'StillImage', identifier: 'https://example.org/obs1.jpg' }] },
+          ] })
+        }
         return json({ results: [] })
       }
       return { ok: false, status: 404, json: async () => ({}) }
@@ -243,17 +253,24 @@ test('museum references (Sanger and GBIF) prioritise preferredSubspecies first w
     assert.deepEqual(eratoLat.photos.map((p) => p.level), ['subspecies', 'subspecies', 'species'])
     assert.equal(eratoLat.photos[0].taxon, 'Heliconius erato lativitta')
 
+    // 1b. Cache isolation and slice-down: plain species call does not reuse preferredSubspecies cache; smaller max slices cleanly
+    const eratoPlain = await refs.referencesFor('Heliconius erato', 6)
+    assert.deepEqual(eratoPlain.photos.map((p) => p.boxKey), ['CAM100v', 'CAM200v', 'CAM200d'])
+    const eratoLat2 = await refs.referencesFor('Heliconius erato', 2, { preferredSubspecies: 'Heliconius erato lativitta' })
+    assert.deepEqual(eratoLat2.photos.map((p) => p.boxKey), ['CAM200v', 'CAM200d'])
+
     // 2. Sanger: 0-specimen subspecies falls back cleanly to species specimens
     const eratoMiss = await refs.referencesFor('Heliconius erato', 6, { preferredSubspecies: 'Heliconius erato nonexistent' })
     assert.equal(eratoMiss.source, 'sanger')
     assert.equal(eratoMiss.level, 'species')
     assert.deepEqual(eratoMiss.photos.map((p) => p.boxKey), ['CAM100v', 'CAM200v', 'CAM200d'])
 
-    // 3. GBIF: subspecies museum specimen FIRST, then deduplicated species museum specimen
-    const morpho = await refs.referencesFor('Morpho menelaus', 6, { preferredSubspecies: 'Morpho menelaus occidentalis' })
+    // 3. GBIF: max = sspCount + 1 (2) with duplicate first in species museum results keeps the distinct museum specimen (never falls back to observation)
+    const morpho = await refs.referencesFor('Morpho menelaus', 2, { preferredSubspecies: 'Morpho menelaus occidentalis' })
     assert.equal(morpho.source, 'gbif')
     assert.equal(morpho.photos.length, 2)
     assert.deepEqual(morpho.photos.map((p) => p.level), ['subspecies', 'species'])
+    assert.deepEqual(morpho.photos.map((p) => p.caption), ['museum specimen', 'museum specimen'])
     assert.equal(morpho.photos[0].taxon, 'Morpho menelaus occidentalis')
 
     // 4. GBIF HIGHERRANK match for unknown subspecies is rejected -> falls back to species level (not mislabelled as subspecies)
@@ -279,5 +296,6 @@ test('AIIdTab and AIReferencePanel wire preferredSubspecies, Top match subspecie
   assert.match(panel.scriptSetup.content, /preferredSubspecies: \{ type: String, default: '' \}/)
   assert.match(panel.scriptSetup.content, /fieldPhotos\(t, \{ country: place\.value, priority: true, preferredSubspecies: props\.preferredSubspecies \}\)/)
   assert.match(panel.scriptSetup.content, /referencesFor\(t, MUSEUM_MAX, \{ preferredSubspecies: props\.preferredSubspecies \}\)/)
+  assert.match(panel.scriptSetup.content, /subspeciesCaption = \(p\) => \(isSub\.value \|\| !p \|\| p\.group \? ''/)
   assert.match(panel.template.content, /data-testid="ref-subspecies">Subspecies <em>\{\{ subspeciesCaption\(current\) \}\}<\/em>/)
 })

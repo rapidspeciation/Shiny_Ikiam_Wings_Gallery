@@ -778,7 +778,7 @@ const showAbout = ref(false)
                     <em class="tm-species">{{ topMatch.species }}</em>
                     <span v-if="topMatch.subspecies" class="tm-subsp" data-testid="top-match-subspecies">
                       {{ topMatch.uncertain ? 'Likely subspecies:' : 'Most likely subspecies:' }}
-                      <em>{{ topMatch.subspecies.shortName }}</em> · {{ fmtPct(topMatch.subspecies.prob) }}
+                      <em>{{ topMatch.subspecies.epithet }}</em>
                     </span>
                     <span class="tm-genus">Genus: <em>{{ topMatch.genus }}</em> · {{ fmtPct(topMatch.genusPct) }}</span>
                   </span>

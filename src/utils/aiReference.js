@@ -158,8 +158,8 @@ async function gbifForNames(names, max, { level, taxon, seen }) {
   for (const name of names) {
     const key = await gbifKey(name)
     if (!key) continue
-    // museum first, then top up with any record
-    const museum = await gbifOccurrenceMedia(key, true, max, { level, taxon })
+    // museum first (ask past already-seen URLs so duplicates do not cut off distinct specimens), then top up with any record
+    const museum = await gbifOccurrenceMedia(key, true, max + seen.size, { level, taxon })
     const kept = []
     const take = (list) => {
       for (const p of list) {

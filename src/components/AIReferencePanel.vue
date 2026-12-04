@@ -228,7 +228,7 @@ function onTouchEnd(e) {
 defineExpose({ step })
 
 const isSub = computed(() => isSubspecies(props.taxon))
-const subspeciesCaption = (p) => (!p || p.group ? '' : (p.level === 'subspecies' && isSubspecies(p.taxon) ? subspeciesEpithet(p.taxon) : ''))
+const subspeciesCaption = (p) => (isSub.value || !p || p.group ? '' : (p.level === 'subspecies' && isSubspecies(p.taxon) ? subspeciesEpithet(p.taxon) : ''))
 const museumNote = computed(() => {
   const m = museum.value
   if (m.state !== 'ready') return ''
@@ -240,7 +240,7 @@ const museumNote = computed(() => {
 })
 const altFor = (p, i) => (tab.value === 'field'
   ? `Field photo ${i + 1} of ${photos.value.length} of ${p.taxon || p.group || props.taxon}${p.place ? `, ${p.place}` : ''}`
-  : `Museum photo ${i + 1} of ${photos.value.length} of ${p.group || props.taxon}: ${p.caption || ''}`)
+  : `Museum photo ${i + 1} of ${photos.value.length} of ${p.taxon || p.group || props.taxon}: ${p.caption || ''}`)
 </script>
 
 <template>
