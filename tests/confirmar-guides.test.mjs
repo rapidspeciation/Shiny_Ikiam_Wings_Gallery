@@ -130,7 +130,8 @@ test('GPS points count only inside continental Ecuador (exact outline, a small P
     Tumbes: [-3.57, -80.45], Ipiales: [0.83, -77.64], Lima: [-12.05, -77.04], 'Colombia near Mataje': [1.42, -78.815] }
   const inside = { Quito: [-0.18, -78.47], Tena: [-0.99, -77.81], Mindo: [-0.05, -78.78], Guayaquil: [-2.17, -79.92],
     Tiputini: [-0.64, -76.15], Esmeraldas: [0.96, -79.65], Loja: [-4.0, -79.2], Zamora: [-4.07, -78.96],
-    'Puerto Lopez': [-1.55, -80.81], 'Salinas (beach, just off the simplified coast)': [-2.21, -80.97] }
+    'Puerto Lopez': [-1.55, -80.81], 'Salinas (beach, just off the simplified coast)': [-2.21, -80.97],
+    'San Lorenzo': [1.287, -78.835] }
   for (const [name, [lat, lon]] of Object.entries(outside)) {
     assert.equal(isInContinentalEcuador(lat, lon), false, name)
     assert.deepEqual(confirmarContextForLoc({ mode: 'coords', lat, lon }), { hide: true, sideAndes: null, sideLean: null }, name)
@@ -311,6 +312,7 @@ test('choosing a side on the guide: the side with a guide shows it, the other ke
   assert.equal(menapisStart.cardId, 'p06')
   const menapisEast = guideFor(menapis, null, 'East')
   assert.equal(menapisEast.displayKind, 'card')
+  assert.equal(menapisEast.cardId, 'w3a_04')
   assert.equal(menapisEast.chosenSide, 'East')
   const menapisEastHtml = await renderCard(menapisEast)
   assert.match(menapisEastHtml, /Showing guide for East Ecuador\./)

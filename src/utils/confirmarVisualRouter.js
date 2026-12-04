@@ -342,7 +342,7 @@ const EC_CONTINENTAL_RINGS = [
 // bay (stopping south of the Colombia border at Mataje so Colombian border points stay out);
 // land borders get no tolerance.
 const COAST_TOL_DEG = 0.05
-const isCoastPoint = (x, y) => x < -78860 && y >= -3388 && y <= 1360
+const isCoastPoint = (x, y) => x < -78820 && y >= -3388 && y <= 1360
 
 // Even-odd ray casting (photoCountry.ts inside()).
 function insideRing(ring, x, y) {

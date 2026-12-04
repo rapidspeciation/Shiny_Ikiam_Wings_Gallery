@@ -189,7 +189,9 @@ function enlarge() {
 
 /* side unknown */
 .cv-unknown { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; padding: .5rem .85rem; background: var(--wg-warn-bg); border-bottom: 1px solid var(--wg-warn-border); }
+.cv-unknown.cv-chosen { background: var(--wg-card-2); border-bottom-color: var(--wg-line); }
 .cv-unknown-text { flex: 1 1 14rem; min-width: 0; font-size: .85rem; color: var(--wg-warn-text); font-weight: 500; }
+.cv-unknown.cv-chosen .cv-unknown-text { color: var(--wg-text-2); }
 .cv-seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--wg-control-border); border-radius: 6px; overflow: hidden; background: var(--wg-card); }
 .cv-seg-btn { min-height: 34px; padding: 0 .9rem; border: 0; background: transparent; color: var(--wg-text-strong); font-size: .85rem; font-weight: 600; }
 .cv-seg-btn + .cv-seg-btn { border-left: 1px solid var(--wg-control-border); }
