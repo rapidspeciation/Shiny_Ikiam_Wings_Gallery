@@ -65,3 +65,31 @@ export function boxInFrame(box, rect) {
   return { left: rect.left + box[0] * rect.width, top: rect.top + box[1] * rect.height,
     width: (box[2] - box[0]) * rect.width, height: (box[3] - box[1]) * rect.height }
 }
+
+// The numbered wing outlines to draw in a frame of size `frame` ({ w, h }) over the photo
+// rectangle `rect`. A mark whose box centre falls outside the frame (e.g. another wing
+// after zooming onto one) is not drawn (null), so no number floats over empty photo; the
+// numbered choices under the photo still offer it. Each drawn number sits in the visible
+// top-left corner of its outline. When two numbers sit closer than a 44 px touch target
+// they become plain labels (`tap: false`) and the numbered row under the photo does the
+// selecting, so no target overlaps another.
+export const BADGE = 22
+export const TAP = 44
+export function placeMarks(marks, rect, frame) {
+  const CW = frame?.w || 0, CH = frame?.h || 0
+  if (!rect || !CW || !CH || !Array.isArray(marks)) return []
+  const out = marks.map((m) => {
+    const b = boxInFrame(m?.box, rect)
+    if (!b) return null
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2
+    if (cx < 0 || cx > CW || cy < 0 || cy > CH) return null
+    const bx = clamp(Math.max(b.left, 0) + 3, 3, CW - BADGE - 3)
+    const by = clamp(Math.max(b.top, 0) + 3, 3, CH - BADGE - 3)
+    return { ...m, rect: b, badgeAt: { x: bx, y: by }, tap: true }
+  })
+  const shown = out.filter(Boolean)
+  for (const a of shown) {
+    a.tap = shown.every((o) => o === a || Math.hypot(o.badgeAt.x - a.badgeAt.x, o.badgeAt.y - a.badgeAt.y) >= TAP)
+  }
+  return out
+}

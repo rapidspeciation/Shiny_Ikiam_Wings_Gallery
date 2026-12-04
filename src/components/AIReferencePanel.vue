@@ -70,7 +70,11 @@ function markBroken(p) { broken.value = new Set(broken.value).add(photoKey(p)) }
 const current = computed(() => photos.value[clampIndex(index.value, photos.value.length)] || null)
 watch(() => photos.value.length, (n) => { index.value = clampIndex(index.value, n) })
 // Large image failed through the proxy: retry the original URL once, else hide it.
+// compare mode: a captioned "Loading photo…" over the reference frame until its image arrives
+const heroLoaded = ref(false)
+watch(() => current.value?.url, () => { heroLoaded.value = false })
 function onHeroError() {
+  heroLoaded.value = false
   const p = current.value
   if (!p) return
   const direct = unproxiedUrl(p.url)
@@ -278,8 +282,10 @@ const altFor = (p, i) => (tab.value === 'field'
           <template v-else-if="current">
             <button type="button" class="cmp-hit" tabindex="-1" @click="onHeroClick">
               <CropImg :key="current.url" :src="current.url" :alt="altFor(current, index)" :box="heroBox" :zoomed="refFramed"
-                :fit="tab === 'field' ? 'cover' : 'contain'" @zoomable="(z) => (refZoomable = z)" @error="onHeroError" />
+                :fit="tab === 'field' ? 'cover' : 'contain'" @zoomable="(z) => (refZoomable = z)" @load="heroLoaded = true" @error="onHeroError" />
             </button>
+            <div v-if="!heroLoaded" class="cmp-loading" role="status" data-testid="ref-img-loading">
+              <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Loading photo…</div>
             <span v-if="photos.length > 1" class="counter" aria-live="polite">{{ index + 1 }} / {{ photos.length }}</span>
             <button v-if="photos.length > 1" type="button" class="ov-btn ov-prev" aria-label="Previous photo" @click="stepWrap(-1)">
               <span class="dot"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></span>
@@ -317,14 +323,6 @@ const altFor = (p, i) => (tab.value === 'field'
             <a v-if="current.link" :href="current.link" target="_blank" rel="noopener noreferrer" class="cap-link">{{ tab === 'field' ? 'View on iNaturalist' : 'View record' }} ↗&#xFE0E;</a>
           </p>
         </figcaption>
-        <div v-if="current && photos.length > 1" class="strip" aria-label="Photos" @keydown="onKey">
-          <button v-for="(p, i) in photos" :key="`${i}|${p.url}`" type="button" class="thumb"
-            :aria-label="`Show photo ${i + 1} of ${photos.length}${p.group ? `, ${p.group}` : ''}`" :aria-current="i === index ? 'true' : undefined"
-            :title="p.group || undefined" :class="{ active: i === index, 'group-start': p.group && i > 0 && photos[i - 1].group !== p.group }"
-            @click="index = i">
-            <img :src="p.thumb || p.url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackToDirect($event) || markBroken(p)" />
-          </button>
-        </div>
       </figure>
 
       <div class="cmp-meta">
@@ -355,6 +353,15 @@ const altFor = (p, i) => (tab.value === 'field'
           <div v-else-if="museumNote">{{ museumNote }}</div>
           <div v-if="formerly" class="ref-formerly">{{ formerly }}</div>
         </div>
+      </div>
+      <!-- the reference thumbnails after the switch, as on screen (tablets and computers) -->
+      <div v-if="current && photos.length > 1" class="strip cmp-strip" aria-label="Photos" @keydown="onKey">
+        <button v-for="(p, i) in photos" :key="`${i}|${p.url}`" type="button" class="thumb"
+          :aria-label="`Show photo ${i + 1} of ${photos.length}${p.group ? `, ${p.group}` : ''}`" :aria-current="i === index ? 'true' : undefined"
+          :title="p.group || undefined" :class="{ active: i === index, 'group-start': p.group && i > 0 && photos[i - 1].group !== p.group }"
+          @click="index = i">
+          <img :src="p.thumb || p.url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackToDirect($event) || markBroken(p)" />
+        </button>
       </div>
     </div>
   </section>
@@ -480,11 +487,12 @@ const altFor = (p, i) => (tab.value === 'field'
 
 /* ---- compare mode: your photo | reference, two matching frames ---- */
 .cmp { gap: 0; }
-/* rows: head, frame, caption, strip (computers), then the switches. Each column is a subgrid
+/* rows: head, frame, caption, then the switches, then the reference strip (tablets and
+   computers; page order = reading order = keyboard order). Each column is a subgrid
    over those rows, so both frames line up even when a name wraps. */
 .cmp-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto auto; column-gap: .5rem; }
-.cmp-col { display: grid; grid-row: 1 / span 4; grid-template-rows: subgrid; row-gap: .3rem; min-width: 0; margin: 0; }
-.cmp-col[data-testid="compare-user"] { grid-column: 1; grid-row: 1 / span 3; }
+.cmp-col { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; row-gap: .3rem; min-width: 0; margin: 0; }
+.cmp-col[data-testid="compare-user"] { grid-column: 1; }
 .cmp-col[data-testid="compare-ref"] { grid-column: 2; }
 .cmp-head { display: flex; align-items: flex-end; min-width: 0; min-height: 1.4rem; }
 .cmp-lbl { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--wg-muted); }
@@ -501,11 +509,13 @@ const altFor = (p, i) => (tab.value === 'field'
 @media (hover: hover) { .cmp-tile:not(.marked):hover :deep(.crop-img > img) { transform: scale(1.03); } }
 .cmp-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: .75rem; text-align: center; font-size: .8rem; color: var(--wg-text-2); }
 .cmp-empty-msg { font-weight: 600; }
-.cmp-empty .cmp-link { display: inline-flex; align-items: center; min-height: 30px; }
+.cmp-empty .cmp-link { display: inline-flex; align-items: center; min-height: 30px; color: var(--wg-chip-text); }
 .cmp-alt-btn { min-height: 34px; padding: 0 .75rem; border: 1px solid var(--wg-chip-border); border-radius: 999px; background: var(--wg-chip-bg); color: var(--wg-chip-text); font-size: .8rem; font-weight: 600; }
 .cmp-alt-btn:hover { background: var(--wg-chip-hover); }
 :global([data-bs-theme="dark"]) .cmp-empty { color: #e2e8f0; }
 :global([data-bs-theme="dark"]) .cmp-empty .cmp-link { color: #9ec5fe; }
+.cmp-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; display: flex; align-items: center; gap: .4rem;
+  padding: 4px 10px; border-radius: 6px; background: rgba(15, 23, 42, 0.78); color: #fff; font-size: .75rem; white-space: nowrap; pointer-events: none; }
 .cmp-busy { position: absolute; left: 6px; bottom: 6px; right: 50px; z-index: 3; display: flex; align-items: center; gap: .35rem; padding: 3px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: .75rem; }
 .cmp .counter { top: 6px; left: 6px; z-index: 3; font-size: .75rem; line-height: 1.5; padding: 0 6px; color: #fff; background: rgba(15, 23, 42, 0.72); border-radius: 4px; pointer-events: none; }
 /* photo buttons: a 44 px round target with a 34 px dark disc, white icon */
@@ -534,7 +544,8 @@ const altFor = (p, i) => (tab.value === 'field'
 .cmp-credit .cap-group { font-weight: 600; color: var(--wg-top-text); }
 .cmp-credit .cap-link { display: table; white-space: nowrap; }
 .cmp .strip { display: none; }
-.cmp-meta { grid-column: 1 / -1; grid-row: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin-top: .55rem; min-width: 0; }
+.cmp-strip { grid-column: 2; grid-row: 5; min-width: 0; margin-top: .4rem; }
+.cmp-meta { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin-top: .55rem; min-width: 0; }
 .cmp-seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--wg-control-border); border-radius: 6px; overflow: hidden; background: var(--wg-card); }
 .cmp-seg-btn { min-height: 34px; padding: 0 .75rem; border: 0; background: transparent; color: var(--wg-text-strong); font-size: .82rem; font-weight: 600; white-space: nowrap; }
 .cmp-seg-btn + .cmp-seg-btn { border-left: 1px solid var(--wg-control-border); }
@@ -561,7 +572,10 @@ const altFor = (p, i) => (tab.value === 'field'
   .ov-prev .dot, .ov-next .dot { width: 28px; height: 28px; }
   .ov-prev svg, .ov-next svg { width: 15px; height: 15px; }
 }
-@media (prefers-reduced-motion: reduce) { .cmp-tile :deep(.crop-img > img), .ov-btn .dot { transition: none; } .cmp-tile:hover :deep(.crop-img > img) { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .cmp-tile :deep(.crop-img > img), .ov-btn .dot { transition: none; }
+  .cmp-tile:not(.marked):hover :deep(.crop-img > img), .cmp-tile:hover :deep(.crop-img > img) { transform: none; }
+}
 /* tablets: wide, shorter frames so the top match and both photos fit one screen; the reference strip shows */
 @media (min-width: 768px) {
   .cmp-tile { aspect-ratio: auto; height: 300px; }
@@ -571,8 +585,6 @@ const altFor = (p, i) => (tab.value === 'field'
 @media (min-width: 1200px) {
   .cmp-tile { height: clamp(300px, calc(100vh - 400px), 440px); }
   .cmp-grid { column-gap: .75rem; }
-  .cmp-col[data-testid="compare-ref"] { grid-row: 1 / span 5; }
-  .cmp-col[data-testid="compare-ref"] > .strip { grid-row: 5; }
   .cmp-meta { grid-column: 2; grid-row: 4; align-self: start; margin-top: .1rem; margin-bottom: .2rem; }
 }
 </style>

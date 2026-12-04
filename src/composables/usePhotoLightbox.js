@@ -24,7 +24,8 @@ export function usePhotoLightbox() {
     state.open = false
     const el = state.returnFocus
     state.returnFocus = null
-    el?.focus?.({ preventScroll: true })
+    // the opener may have unmounted meanwhile (e.g. the photo changed): only refocus it when still on the page
+    if (el?.isConnected) el.focus?.({ preventScroll: true })
   }
   return { state, current, openLightbox, step, closeLightbox }
 }

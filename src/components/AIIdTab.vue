@@ -1182,10 +1182,12 @@ const showAbout = ref(false)
 .cmp-sticky { scroll-margin-top: 64px; }
 .area-guide { grid-area: guide; min-width: 0; width: 100%; max-width: 860px; margin-top: 1rem; scroll-margin-top: 70px; }
 .top-match { margin-bottom: .75rem; }
-/* tablets: top match over the pair, then predictions beside where taken, then the guide */
+/* tablets: top match over the pair, then predictions beside where taken; with a guide,
+   predictions, guide and where taken stack in page order, so focus never jumps back up */
 @media (min-width: 768px) {
   .res-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"; }
+    grid-template-areas: "top top" "cmp cmp" "preds where"; }
+  .res-grid.has-guide { grid-template-areas: "top top" "cmp cmp" "preds preds" "guide guide" "where where"; }
   .res-grid.has-guide .area-guide { justify-self: center; }
   .area-preds, .area-where { margin-top: 1.1rem; }
   .area-preds .btn.guide-jump { display: inline-flex; }

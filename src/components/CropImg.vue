@@ -5,10 +5,11 @@
 // fills most of the photo) stays whole. Geometry: utils/cropGeometry.js (object-view-box
 // where the browser has it, else an enlarged image placed inside the clipped frame).
 // `marks` draws numbered outlines (e.g. several detected wings) on the photo, aligned
-// in both modes; clicking a number emits `mark`. Used by the inline comparison
+// in both modes; clicking a number emits `mark`. Wings outside the frame are not drawn,
+// and numbers too close together for 44 px targets are plain labels. Used by the inline comparison
 // (AIReferencePanel).
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { cropLayout, boxInFrame } from '../utils/cropGeometry.js'
+import { cropLayout, placeMarks } from '../utils/cropGeometry.js'
 
 const props = defineProps({
   src: { type: String, default: '' },
@@ -21,6 +22,7 @@ const props = defineProps({
 const emit = defineEmits(['load', 'error', 'zoomable', 'mark'])
 
 const frame = ref(null)
+const img = ref(null)
 const nat = ref({ w: 0, h: 0 })
 const size = ref({ w: 0, h: 0 })
 let ro = null
@@ -35,23 +37,16 @@ const layout = computed(() => cropLayout({ box: props.box, nat: nat.value, frame
 // tells the parent whether its "Zoom to wings" button would change anything
 watch(() => layout.value.zoomable, (z) => emit('zoomable', z), { immediate: true })
 
-const BADGE = 22
-const drawn = computed(() => {
-  const r = layout.value.rect
-  if (!r || !props.marks?.length) return []
-  const { w: CW, h: CH } = size.value
-  return props.marks.map((m) => {
-    const b = boxInFrame(m.box, r)
-    if (!b) return null
-    // the number sits in the outline's top-left corner, kept inside the frame
-    const bx = Math.min(Math.max(b.left + 3, 3), CW - BADGE - 3)
-    const by = Math.min(Math.max(b.top + 3, 3), CH - BADGE - 3)
-    return { ...m, style: { left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` },
-      badge: { left: `${bx}px`, top: `${by}px` } }
-  })
-})
+// numbered outlines: only wings inside the frame; numbers too close for 44 px targets become labels
+const drawn = computed(() => (props.marks?.length ? placeMarks(props.marks, layout.value.rect, size.value) : [])
+  .map((m) => m && { ...m,
+    style: { left: `${m.rect.left}px`, top: `${m.rect.top}px`, width: `${m.rect.width}px`, height: `${m.rect.height}px` },
+    badge: { left: `${m.badgeAt.x}px`, top: `${m.badgeAt.y}px` } }))
 
 onMounted(() => {
+  // already in the cache and decoded before the listener ran: treat it as loaded
+  const el = img.value
+  if (el?.complete && el.naturalWidth) onLoad({ target: el })
   if (typeof ResizeObserver === 'undefined' || !frame.value) return
   ro = new ResizeObserver(([e]) => { size.value = { w: e.contentRect.width, h: e.contentRect.height } })
   ro.observe(frame.value)
@@ -61,14 +56,16 @@ onBeforeUnmount(() => ro?.disconnect())
 
 <template>
   <span ref="frame" class="crop-img">
-    <img :src="src" :alt="alt" referrerpolicy="no-referrer" draggable="false"
+    <img ref="img" :src="src" :alt="alt" referrerpolicy="no-referrer" draggable="false"
       :class="layout.imgClass" :style="layout.imgStyle || undefined"
       @load="onLoad" @error="emit('error', $event)" />
     <template v-for="(m, i) in drawn" :key="i">
       <span v-if="m" class="crop-mark" :class="{ on: m.active }" :style="m.style" aria-hidden="true"></span>
-      <button v-if="m" type="button" class="crop-mark-n" :class="{ on: m.active }" :style="m.badge" tabindex="-1"
+      <button v-if="m && m.tap" type="button" class="crop-mark-n" :class="{ on: m.active }" :style="m.badge" tabindex="-1"
         :aria-label="m.title || `Wings ${m.label}`" :aria-pressed="!!m.active" data-testid="wing-mark"
         @click.stop="emit('mark', i)">{{ m.label }}</button>
+      <span v-else-if="m" class="crop-mark-n label" :class="{ on: m.active }" :style="m.badge" aria-hidden="true"
+        data-testid="wing-mark-label">{{ m.label }}</span>
     </template>
   </span>
 </template>
@@ -87,8 +84,12 @@ onBeforeUnmount(() => ro?.disconnect())
 .crop-mark-n { position: absolute; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: 50%; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: .75rem; font-weight: 700; line-height: 1; cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
-.crop-mark-n.on { background: #16a34a; border-color: #fff; }
-.crop-mark-n:hover { transform: scale(1.1); }
+/* active number: a darker green than the outline, so the white digit reads (5.02:1) */
+.crop-mark-n.on { background: #15803d; border-color: #fff; }
+/* too close to another number for two 44 px targets: a plain label, the row under the photo selects */
+.crop-mark-n.label { pointer-events: none; cursor: default; }
+.crop-mark-n.label::before { content: none; }
+button.crop-mark-n:hover { transform: scale(1.1); }
 .crop-mark-n:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 /* touch: a 44 px target around the 22 px number */
 .crop-mark-n::before { content: ""; position: absolute; inset: -11px; }

@@ -6,7 +6,7 @@ import { parse } from '@vue/compiler-sfc'
 import { taxonInfo, fmtPct, lowConfidenceMessage, LOW_CONFIDENCE } from '../src/utils/aiCandidates.js'
 import { buildTree, SUBSP_MIN } from '../src/utils/taxonTree.js'
 import { visiblePhotos, clampIndex, refTileState, sourceLabel } from '../src/utils/refPhotos.js'
-import { cropView, cropLayout, boxInFrame, CROP_MARGIN, MIN_GAIN } from '../src/utils/cropGeometry.js'
+import { cropView, cropLayout, boxInFrame, placeMarks, CROP_MARGIN, MIN_GAIN, TAP } from '../src/utils/cropGeometry.js'
 
 const checklist = {
   'Pteronymia ozia': { countries: { Ecuador: 1, Bolivia: 1 }, East: 1, West: 0 },
@@ -117,7 +117,8 @@ test('the side-by-side comparison is inline: no Compare button, mini-bar or bott
   assert.match(js, /function selectTaxon\(r, taxon\) \{[\s\S]*?revealCompare\(\)\n\}/)
   // phones: top match, the pair, predictions, guide, where taken; computers keep a left column
   assert.match(css, /grid-template-areas: "top" "cmp" "preds" "guide" "where"/)
-  assert.match(css, /grid-template-areas: "top top" "cmp cmp" "preds where" "guide guide"/)
+  assert.match(css, /grid-template-areas: "top top" "cmp cmp" "preds where"; \}/)
+  assert.match(css, /\.res-grid\.has-guide \{ grid-template-areas: "top top" "cmp cmp" "preds preds" "guide guide" "where where"; \}/)
   assert.match(css, /grid-template-areas: "top cmp" "preds cmp" "where cmp" "guide guide"/)
   assert.match(tpl, /data-testid="top-match"/)
 
@@ -287,4 +288,57 @@ test('inline compare round 2: focus order, sticky pair, numbered wings, source s
   assert.match(crop.template.content, /@click\.stop="emit\('mark', i\)"/)
   // narrowest phones: species names before the bar
   assert.match(readFileSync('src/components/TaxonTree.vue', 'utf8'), /@media \(max-width: 400px\) \{ \.tt-bar \{ flex: 0 0 22px; \} \}/)
+})
+
+test('inline compare round 3: wing numbers in frame, badge contrast, photo loading, reading order', () => {
+  // two wings side by side in a 1000 x 500 photo, 160 x 160 frame
+  const marks = [{ box: [0.05, 0.3, 0.3, 0.7], label: '1' }, { box: [0.6, 0.3, 0.9, 0.7], label: '2', active: true }]
+  const nat = { w: 1000, h: 500 }, frame = { w: 160, h: 160 }
+  // zoomed onto wings 2: wings 1 is outside the frame, so no stray number 1
+  const zoomed = cropLayout({ box: marks[1].box, nat, frame, fit: 'contain', zoomed: true })
+  assert.ok(zoomed.view, 'zooming onto wings 2 crops the photo')
+  const z = placeMarks(marks, zoomed.rect, frame)
+  assert.equal(z.length, 2)
+  assert.equal(z[0], null, 'off-frame wings are not drawn')
+  assert.equal(z[1].label, '2')
+  assert.equal(z[1].tap, true, 'a lone number keeps its 44 px target')
+  // the whole photo: both drawn; numbers closer than 44 px become labels, farther ones stay buttons
+  const whole = cropLayout({ box: null, nat, frame, fit: 'contain' })
+  const w = placeMarks(marks, whole.rect, frame)
+  assert.ok(w[0] && w[1])
+  const d = Math.hypot(w[0].badgeAt.x - w[1].badgeAt.x, w[0].badgeAt.y - w[1].badgeAt.y)
+  assert.equal(w[0].tap, d >= TAP)
+  const close = placeMarks([{ box: [0.1, 0.3, 0.2, 0.6] }, { box: [0.15, 0.32, 0.3, 0.6] }], whole.rect, frame)
+  assert.deepEqual(close.map((m) => m.tap), [false, false], 'overlapping targets become plain labels')
+  const wide = placeMarks(marks, whole.rect, { w: 600, h: 300 })
+  assert.equal(placeMarks(marks, null, frame).length, 0)
+  assert.ok(wide.filter(Boolean).length === 2)
+
+  const crop = parse(readFileSync('src/components/CropImg.vue', 'utf8')).descriptor
+  const ccss = crop.styles.map((s) => s.content).join('\n')
+  // white digit on the active number: #15803d (5.02:1); the outline keeps the brighter green
+  assert.match(ccss, /\.crop-mark-n\.on \{ background: #15803d;/)
+  assert.match(ccss, /\.crop-mark\.on \{ border: 2px solid #16a34a;/)
+  assert.match(ccss, /\.crop-mark-n\.label \{ pointer-events: none;/)
+  assert.match(crop.template.content, /v-if="m && m\.tap"[\s\S]*?data-testid="wing-mark"/)
+  assert.match(crop.template.content, /data-testid="wing-mark-label"/)
+
+  const panel = parse(readFileSync('src/components/AIReferencePanel.vue', 'utf8')).descriptor
+  const cmpTpl = panel.template.content.split('<section v-else class="ref-panel"')[0]
+  const js = panel.scriptSetup.content
+  const pcss = panel.styles.map((s) => s.content).join('\n')
+  // a captioned loading state until the reference image loads
+  assert.match(js, /watch\(\(\) => current\.value\?\.url, \(\) => \{ heroLoaded\.value = false \}\)/)
+  assert.match(cmpTpl, /@load="heroLoaded = true" @error="onHeroError"/)
+  assert.match(cmpTpl, /v-if="!heroLoaded" class="cmp-loading" role="status" data-testid="ref-img-loading"[\s\S]*?Loading photo…/)
+  // reading order: caption, then the source switch and guides, then the thumbnails
+  const meta = cmpTpl.indexOf('class="cmp-meta"'), strip = cmpTpl.indexOf('class="strip cmp-strip"')
+  assert.ok(meta > 0 && strip > meta, '.cmp-meta comes before the strip')
+  assert.ok(cmpTpl.indexOf('class="cmp-cap"', cmpTpl.indexOf('data-testid="compare-ref"')) < meta)
+  assert.match(pcss, /\.cmp-strip \{ grid-column: 2; grid-row: 5;/)
+  // reduced motion really stops the hover zoom; the empty-state link uses the chip text colour
+  assert.match(pcss, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.cmp-tile:not\(\.marked\):hover :deep\(\.crop-img > img\), \.cmp-tile:hover :deep\(\.crop-img > img\) \{ transform: none; \}/)
+  assert.match(pcss, /\.cmp-empty \.cmp-link \{[^}]*color: var\(--wg-chip-text\);/)
+  // closing the lightbox refocuses the opener only while it is still on the page
+  assert.match(readFileSync('src/composables/usePhotoLightbox.js', 'utf8'), /if \(el\?\.isConnected\) el\.focus/)
 })
