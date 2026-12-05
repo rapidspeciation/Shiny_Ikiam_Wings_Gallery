@@ -247,7 +247,7 @@ test('inline compare round 2: focus order, sticky pair, numbered wings, source s
   assert.match(js, /const box = has && r\.usedIndex !== -1 \?/)
   assert.match(js, /const marks = r\.boxes\?\.length > 1 \? r\.boxes\.map/)
   // one detected crop: a plain outline (no number), green while the model reads it
-  assert.match(js, /: has \? \[\{ box: r\.boxes\[0\]\.box, active: r\.usedIndex !== -1, badge: false \}\] : \[\]/)
+  assert.match(js, /: has \? \[\{ box: r\.unionBox \|\| r\.boxes\[0\]\.box, active: r\.usedIndex !== -1, badge: false \}\] : \[\]/)
   assert.match(tpl, /@mask="\(i\) => selectMask\(active, i\)"/)
   // the model-crop controls say what they do, distinct from the view-only "Zoom to wings"
   assert.match(tpl, />Identify whole photo</)
@@ -257,6 +257,10 @@ test('inline compare round 2: focus order, sticky pair, numbered wings, source s
   assert.match(one, /v-if="active\.usedIndex !== -1" class="mask-state on">[\s\S]*?Wings detected<\/span>/)
   assert.match(one, /v-else class="mask-state">Whole photo<\/span>/)
   assert.ok(one.indexOf('Wings detected') < one.indexOf('>Identify whole photo<'), 'status before the switch')
+  // the status and the switch are one button, so the touch target is exactly what shows
+  assert.match(tpl, /<button v-else-if="active\.boxes\.length" type="button" class="mask-one" data-testid="mask-single"/)
+  assert.match(css, /@media \(pointer: coarse\) \{[\s\S]*?\.mask-one \{ min-height: 44px; \}/)
+  assert.doesNotMatch(css, /\.mask-one \.mask-btn::after/)
   assert.match(tpl, /class="mask-note">No wings detected, using the centre of the photo\./)
   assert.match(tpl, /Identify from:/)
   assert.match(tpl, />Whole photo</)

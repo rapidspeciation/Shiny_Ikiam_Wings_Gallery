@@ -17,7 +17,7 @@ const props = defineProps({
   box: { type: Array, default: null },
   zoomed: { type: Boolean, default: true },   // false: the whole photo even with a box
   fit: { type: String, default: 'cover' },     // 'cover' | 'contain' (whole photo)
-  marks: { type: Array, default: () => [] },   // [{ box, label, active, title }]
+  marks: { type: Array, default: () => [] },   // [{ box, label, active, title, badge }] (badge: false = outline only)
 })
 const emit = defineEmits(['load', 'error', 'zoomable', 'mark'])
 
