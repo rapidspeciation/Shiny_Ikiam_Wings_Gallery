@@ -435,7 +435,7 @@ async function run() {
     const placeholder = {
       id: it.id, filename: it.name, previewUrl: it.previewUrl, file: it,
       loading: true, error: null, mock: false, leaves: null,
-      boxes: [], unionBox: null, usedIndex: -1, predCache: {}, maskLoading: false, lifeStage: null, immature: null,
+      boxes: [], unionBox: null, usedIndex: -1, predCache: {}, maskLoading: false, lifeStage: null, immature: null, adultOpen: false,
       exifGps: it.gps || null, loc: exifLoc(it.gps),   // EXIF GPS applies at once; otherwise Any
       priorStatus: '', rankSeq: 0, rankedLoc: null,
       suggest: [], pred: null, selected: '', userPicked: false, betaCal: null,
@@ -792,45 +792,51 @@ const showAbout = ref(false)
           <div v-else-if="active.error" class="alert alert-warning py-2 small mb-0">{{ active.filename }}: {{ active.error }}</div>
 
           <template v-else>
-            <div class="res-grid" :class="{ 'has-guide': !!activeConfirmarMatch }">
+            <!-- caterpillar, pupa or egg: its own identification, above the adult wing match (null for adults) -->
+            <section v-if="immature" class="imm-card" :class="`imm-${immature.kind}`" data-testid="immature-card"
+              :data-stage="immature.stage" :aria-label="immature.badge">
+              <template v-if="immature.kind === 'taxon'">
+                <div class="imm-main">
+                  <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-rank">{{ immature.rankLabel }}</span></span>
+                  <span v-if="immature.path.length > 1" class="imm-path" data-testid="immature-path">
+                    <template v-for="(t, i) in immature.path.slice(0, -1)" :key="t.rank">
+                      <span class="imm-step" :title="t.label"><span v-if="i" class="imm-sep" aria-hidden="true">›</span><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg><em v-if="t.rank === 'genus'">{{ t.name }}</em><template v-else>{{ t.name }}</template> <span class="imm-step-pct">{{ fmtPct(t.prob) }}</span></span>
+                    </template>
+                  </span>
+                  <em v-if="immature.rank !== 'family'" class="imm-name" data-testid="immature-name">{{ immature.name }}</em>
+                  <span v-else class="imm-name" data-testid="immature-name">{{ immature.name }}</span>
+                </div>
+                <span class="imm-score">
+                  <span class="imm-pct" data-testid="immature-pct">{{ fmtPct(immature.prob) }}</span>
+                  <span class="imm-cal">Calibrated confidence</span>
+                </span>
+                <div v-if="immature.alternatives.length" class="imm-alts" data-testid="immature-alts">
+                  <span class="imm-alts-lbl">{{ immature.rank === 'family' ? 'Likely genera' : 'Other genera' }}</span>
+                  <span v-for="g in immature.alternatives" :key="g.name" class="imm-alt">
+                    <em>{{ g.name }}</em><span v-if="g.family" class="imm-alt-fam">{{ g.family }}</span><span class="imm-alt-pct">{{ fmtPct(g.prob) }}</span>
+                  </span>
+                </div>
+              </template>
+              <template v-else-if="immature.kind === 'abstain'">
+                <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-flag">Not identified</span></span>
+                <p class="imm-text" data-testid="immature-abstain">{{ IMMATURE_TEXT.abstain[immature.stage] }}</p>
+              </template>
+              <template v-else>
+                <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span></span>
+                <p class="imm-text" data-testid="immature-egg">{{ IMMATURE_TEXT.eggNote }}</p>
+              </template>
+            </section>
+            <!-- with an immature card, the adult wing output folds behind one disclosure (closed by default) -->
+            <button v-if="immature" type="button" class="imm-adult-ref" data-testid="adult-ref-toggle"
+              :aria-expanded="!!active.adultOpen" aria-controls="ai-adult-grid" @click="active.adultOpen = !active.adultOpen">
+              <span class="imm-adult-lbl">{{ IMMATURE_TEXT.adultToggle }}</span>
+              <span class="imm-adult-note">{{ IMMATURE_TEXT.adultToggleNote }}</span>
+              <svg class="imm-adult-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+            </button>
+            <div v-show="!immature || active.adultOpen" class="res-grid" :class="{ 'has-guide': !!activeConfirmarMatch }"
+              :id="immature ? 'ai-adult-grid' : undefined">
               <!-- page order = phone order = focus order; computers place them in two columns -->
               <div class="area-top">
-                <!-- caterpillar, pupa or egg: its own identification, above the adult wing match (null for adults) -->
-                <section v-if="immature" class="imm-card" :class="`imm-${immature.kind}`" data-testid="immature-card"
-                  :data-stage="immature.stage" :aria-label="immature.badge">
-                  <template v-if="immature.kind === 'taxon'">
-                    <div class="imm-main">
-                      <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-rank">{{ immature.rankLabel }}</span></span>
-                      <span v-if="immature.path.length > 1" class="imm-path" data-testid="immature-path">
-                        <template v-for="(t, i) in immature.path.slice(0, -1)" :key="t.rank">
-                          <span v-if="i" class="imm-sep" aria-hidden="true">›</span>
-                          <span class="imm-step" :title="t.label"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg><em v-if="t.rank === 'genus'">{{ t.name }}</em><template v-else>{{ t.name }}</template> <span class="imm-step-pct">{{ fmtPct(t.prob) }}</span></span>
-                        </template>
-                      </span>
-                      <em v-if="immature.rank !== 'family'" class="imm-name" data-testid="immature-name">{{ immature.name }}</em>
-                      <span v-else class="imm-name" data-testid="immature-name">{{ immature.name }}</span>
-                    </div>
-                    <span class="imm-score">
-                      <span class="imm-pct" data-testid="immature-pct">{{ fmtPct(immature.prob) }}</span>
-                      <span class="imm-cal">Calibrated confidence</span>
-                    </span>
-                    <div v-if="immature.alternatives.length" class="imm-alts" data-testid="immature-alts">
-                      <span class="imm-alts-lbl">{{ immature.rank === 'family' ? 'Likely genera' : 'Other genera' }}</span>
-                      <span v-for="g in immature.alternatives" :key="g.name" class="imm-alt">
-                        <em>{{ g.name }}</em><span v-if="g.family" class="imm-alt-fam">{{ g.family }}</span><span class="imm-alt-pct">{{ fmtPct(g.prob) }}</span>
-                      </span>
-                    </div>
-                  </template>
-                  <template v-else-if="immature.kind === 'abstain'">
-                    <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-flag">Not identified</span></span>
-                    <p class="imm-text" data-testid="immature-abstain">{{ IMMATURE_TEXT.abstain[immature.stage] }}</p>
-                  </template>
-                  <template v-else>
-                    <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span></span>
-                    <p class="imm-text" data-testid="immature-egg">{{ IMMATURE_TEXT.eggNote }}</p>
-                  </template>
-                  <p v-if="active.pred" class="imm-foot">{{ IMMATURE_TEXT.adultBelow }}</p>
-                </section>
                 <!-- calibrated confidence of the top species; a click shows it beside your photo again -->
                 <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
                   :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
@@ -1237,10 +1243,10 @@ const showAbout = ref(false)
 .imm-flag { padding: 0 .4rem; border: 1px solid var(--wg-uncertain-accent); border-radius: 4px; font-size: .68rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: .03em; color: var(--wg-uncertain-text); }
 .imm-path { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; margin-top: .3rem; font-size: .8rem; color: var(--wg-text-2); }
-.imm-step { display: inline-flex; align-items: center; gap: .2rem; overflow-wrap: anywhere; }
+.imm-step { display: inline-flex; align-items: center; gap: .2rem; white-space: nowrap; }
 .imm-step svg { flex: 0 0 auto; fill: none; stroke: var(--wg-top-accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .imm-step-pct { color: var(--wg-muted); font-variant-numeric: tabular-nums; }
-.imm-sep { color: var(--wg-muted); }
+.imm-sep { margin-right: .1rem; color: var(--wg-muted); }
 .imm-name { margin-top: .15rem; font-size: 1.12rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .imm-score { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .imm-pct { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--wg-top-text); }
@@ -1254,8 +1260,19 @@ const showAbout = ref(false)
   border-radius: 5px; background: var(--wg-card); font-size: .8rem; overflow-wrap: anywhere; }
 .imm-alt-fam { font-size: .72rem; color: var(--wg-muted); }
 .imm-alt-pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--wg-text-2); }
-.imm-foot { grid-column: 1 / -1; margin: .45rem 0 0; padding-top: .35rem; border-top: 1px solid var(--wg-line-strong); font-size: .75rem; color: var(--wg-muted); }
-@media (min-width: 1200px) { .area-top .imm-card { margin-bottom: .5rem; } }
+.imm-card { max-width: 720px; }
+/* the folded adult wing output: one boxed row that lifts on hover and turns its chevron when open */
+.imm-adult-ref { display: flex; align-items: center; flex-wrap: wrap; gap: .1rem .6rem; width: 100%; max-width: 720px; margin-bottom: .75rem;
+  padding: .5rem .8rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card); border: 1px solid var(--wg-card-border);
+  border-radius: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
+.imm-adult-ref:hover { transform: translateY(-1px); box-shadow: 0 4px 12px var(--wg-shadow); }
+.imm-adult-ref:active { transform: translateY(0) scale(.99); box-shadow: none; }
+.imm-adult-lbl { font-size: .85rem; font-weight: 600; }
+.imm-adult-note { flex: 1 1 auto; font-size: .78rem; color: var(--wg-muted); }
+.imm-adult-chev { flex: 0 0 auto; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  transform: rotate(-90deg); transition: transform .15s ease; }
+.imm-adult-ref[aria-expanded="true"] .imm-adult-chev { transform: none; }
+@media (pointer: coarse) { .imm-adult-ref { min-height: 44px; } }
 .top-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; width: 100%; padding: .6rem .8rem .6rem .75rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card-2); border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
 .top-match:hover { transform: translateY(-1px); box-shadow: 0 4px 12px var(--wg-shadow); }
 .top-match:active { transform: translateY(0) scale(.99); box-shadow: none; }

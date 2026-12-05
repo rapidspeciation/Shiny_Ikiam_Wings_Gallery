@@ -14,7 +14,8 @@ export const IMMATURE_TEXT = {
     larva: 'Not confident enough to assign a Lepidoptera family. It may be an unfamiliar taxon or a larva of another insect.',
     pupa: 'Not confident enough to assign a Lepidoptera family. It may be an unfamiliar taxon or a pupa of another insect.',
   },
-  adultBelow: 'The wing match below is trained on adults and does not apply here.',
+  adultToggle: 'Adult wing reference',
+  adultToggleNote: 'Trained on adults; does not apply here',
 }
 
 const isProb = (p) => typeof p === 'number' && Number.isFinite(p) && p >= 0 && p <= 1

@@ -123,7 +123,7 @@ test('photo tabs name the immature answer, or the stage when nothing is confirme
 })
 
 test('user-facing text has no internal keys, machinery or em dashes', () => {
-  const texts = [IMMATURE_TEXT.eggNote, IMMATURE_TEXT.adultBelow, ...Object.values(IMMATURE_TEXT.abstain)]
+  const texts = [IMMATURE_TEXT.eggNote, IMMATURE_TEXT.adultToggle, IMMATURE_TEXT.adultToggleNote, ...Object.values(IMMATURE_TEXT.abstain)]
   for (const t of texts) {
     assert.ok(t.length < 130, t)
     assert.doesNotMatch(t, /—|tau|ImmLep|route|raw_prob|cutoff|abstain|threshold|!/i)
@@ -156,4 +156,21 @@ test('the AI Identifier wires the card above the adult Top match and keeps adult
   assert.match(script, /r\.immature \? immatureTabLabel\(r\.immature\) : r\.pred\?\.species\?\.\[0\]\?\.\[0\]/)
   assert.match(script, /!topMatch\.value && !immature\.value \? lowConfidenceMessage/)
   assert.doesNotMatch(tpl, /eggTitle|immaturePct/)
+})
+
+test('with an immature card the adult wing output folds behind one closed disclosure; adults see no wrapper', () => {
+  const source = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  const { descriptor } = parse(source)
+  const tpl = descriptor.template.content
+  // the disclosure exists only with an immature card, starts closed (per photo) and controls the adult grid
+  assert.match(tpl, /<button v-if="immature" type="button" class="imm-adult-ref" data-testid="adult-ref-toggle"\s+:aria-expanded="!!active\.adultOpen" aria-controls="ai-adult-grid" @click="active\.adultOpen = !active\.adultOpen">/)
+  assert.match(descriptor.scriptSetup.content, /immature: null, adultOpen: false,/)
+  // adults: the grid always shows and gets no id; immature: hidden until opened
+  assert.match(tpl, /<div v-show="!immature \|\| active\.adultOpen" class="res-grid"[^>]*\s+:id="immature \? 'ai-adult-grid' : undefined">/)
+  // the card sits above the disclosure, and the disclosure above the adult grid; no repeated footer line
+  const card = tpl.indexOf('class="imm-card"'), toggle = tpl.indexOf('class="imm-adult-ref"'), grid = tpl.indexOf('class="res-grid"')
+  assert.ok(card > 0 && card < toggle && toggle < grid)
+  assert.doesNotMatch(tpl, /imm-foot|adultBelow/)
+  // the path chevron lives inside the step it leads to, so it never ends a wrapped line
+  assert.match(tpl, /<span class="imm-step" :title="t\.label"><span v-if="i" class="imm-sep" aria-hidden="true">›<\/span>/)
 })
