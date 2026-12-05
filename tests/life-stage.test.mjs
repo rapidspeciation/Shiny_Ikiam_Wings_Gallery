@@ -28,7 +28,7 @@ test('the AI Identifier shows the note above the predictions and keeps it across
   const { descriptor, errors } = parse(source)
   assert.equal(errors.length, 0)
   compileScript(descriptor, { id: 'ai-identifier' })
-  assert.match(descriptor.scriptSetup.content, /const lifeNote = computed\(\(\) => lifeStageNote\(active\.value\?\.lifeStage\)\)/)
+  assert.match(descriptor.scriptSetup.content, /const lifeNote = computed\(\(\) => \(absorbsLifeNote\(immature\.value, active\.value\?\.lifeStage\) \? '' : lifeStageNote\(active\.value\?\.lifeStage\)\)\)/)
   assert.match(descriptor.scriptSetup.content, /onResult: \(raw\) => \{[\s\S]*?r\.lifeStage = raw\.life_stage \|\| null/)
   assert.match(descriptor.template.content, /<div v-if="lifeNote" class="life-note" role="status">\{\{ lifeNote \}\}<\/div>\s*<div v-if="lowConfidence"/)
   assert.match(descriptor.template.content, /No wings detected, using the centre of the photo\./)

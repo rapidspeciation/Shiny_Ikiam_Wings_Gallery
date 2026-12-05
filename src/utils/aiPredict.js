@@ -12,6 +12,7 @@
 import { entryFor, geoWeight, isOffRegion, DEFAULT_EPS } from './geoPrior.js'
 import { loadTaxonNames, canonicalLeaves } from './taxonNames.js'
 import { normalizeLifeStage } from './lifeStage.js'
+import { normalizeImmatureId } from './immatureId.js'
 
 const rawPrimary = (import.meta.env.VITE_AIID_API || '').replace(/\/$/, '')
 const rawFallback = (import.meta.env.VITE_AIID_FALLBACK_API || '').replace(/\/$/, '')
@@ -291,6 +292,7 @@ export function wakeBackend(force = false) {
 // Fetch RAW leaves for ONE prepared image item. Returns
 //   { id, filename, leaves: [[taxon, prob], ...], wing_box, boxes, life_stage, mock }
 // life_stage = { flag, notAdult } or null (see lifeStage.js)
+// immature_id = the caterpillar, pupa or egg card, or null for adults (see immatureId.js)
 // opts.box   = [x1,y1,x2,y2] normalised -> embed exactly that wing mask (lazy switch)
 // opts.yolo  = 'off' -> use the whole image (no wing crop)
 // opts.jobId = id sent as a (CORS-simple) form field so /status can track this request
@@ -351,6 +353,7 @@ async function parsePrediction(json, id, filename) {
     leaves: predictionLeaves({ ...r, mock: !!json.mock }),
     wing_box: r.wing_box || null, boxes: r.boxes || [], mock: !!json.mock,
     life_stage: json.mock ? null : normalizeLifeStage(r.life_stage),
+    immature_id: json.mock ? null : normalizeImmatureId(r.immature_id),
     beta_calibration: betaCal || null,
   }
 }
@@ -377,7 +380,7 @@ async function postWithWakeRetries(base, makeForm, id, filename, jobId) {
 async function predictOneRaw(f, i = 0, { box = null, yolo = 'auto', jobId = null } = {}) {
   const id = f.id || `img_${i}`
   if (!HAS_BACKEND) {
-    return { id, filename: f.name, leaves: mockRawLeaves(f.name), wing_box: null, boxes: [], life_stage: null, mock: true }
+    return { id, filename: f.name, leaves: mockRawLeaves(f.name), wing_box: null, boxes: [], life_stage: null, immature_id: null, mock: true }
   }
   const makeForm = () => {
     const form = new FormData()

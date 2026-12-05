@@ -33,6 +33,7 @@ import {
   preferredSubspeciesFor, topMatchSubspecies,
 } from '../utils/aiCandidates.js'
 import { lifeStageNote } from '../utils/lifeStage.js'
+import { IMMATURE_TEXT, immaturePct, absorbsLifeNote } from '../utils/immatureId.js'
 import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
 import { loadConfirmarManifest, resolveConfirmarForSide, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
 import { predictStream, predictOne, rankLeaves, getStatus, makeJobId, wakeBackend, HAS_BACKEND, PREDICTION_CACHE_VERSION } from '../utils/aiPredict.js'
@@ -434,7 +435,7 @@ async function run() {
     const placeholder = {
       id: it.id, filename: it.name, previewUrl: it.previewUrl, file: it,
       loading: true, error: null, mock: false, leaves: null,
-      boxes: [], unionBox: null, usedIndex: -1, predCache: {}, maskLoading: false, lifeStage: null,
+      boxes: [], unionBox: null, usedIndex: -1, predCache: {}, maskLoading: false, lifeStage: null, immature: null,
       exifGps: it.gps || null, loc: exifLoc(it.gps),   // EXIF GPS applies at once; otherwise Any
       priorStatus: '', rankSeq: 0, rankedLoc: null,
       suggest: [], pred: null, selected: '', userPicked: false, betaCal: null,
@@ -458,6 +459,7 @@ async function run() {
         const betaCal = raw.beta_calibration || null   // the head's confidence calibration (null: none)
         cacheLeaves(r, r.boxes.length ? 'all' : 'full', raw.leaves, betaCal)
         r.lifeStage = raw.life_stage || null      // from the photo's default crop; mask switches keep it
+        r.immature = raw.immature_id || null      // caterpillar, pupa or egg card (null for adults); kept likewise
         r.mock = raw.mock; r.loading = false
         ensureConfirmar()
         r.betaCal = betaCal
@@ -672,7 +674,9 @@ function onGuideSide(r, side) { r.confirmarSide = side; r.confirmarPreferredCard
 function onGuidePair(r, pairId) { r.confirmarPreferredPair = pairId; r.confirmarPreferredCard = null }
 const guideArea = ref(null)
 function scrollToGuide() { guideArea.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
-const lifeNote = computed(() => lifeStageNote(active.value?.lifeStage))
+const immature = computed(() => active.value?.immature || null)
+// the caterpillar, pupa or egg card already says the photo is not an adult
+const lifeNote = computed(() => (absorbsLifeNote(immature.value, active.value?.lifeStage) ? '' : lifeStageNote(active.value?.lifeStage)))
 const treeKey = (r) => `${r.id}|${r.usedIndex}`
 const photoTabs = ref(null)
 function onPhotoTabKey(e) {
@@ -788,6 +792,43 @@ const showAbout = ref(false)
             <div class="res-grid" :class="{ 'has-guide': !!activeConfirmarMatch }">
               <!-- page order = phone order = focus order; computers place them in two columns -->
               <div class="area-top">
+                <!-- caterpillar, pupa or egg: its own identification, above the adult wing match (null for adults) -->
+                <section v-if="immature" class="imm-card" :class="`imm-${immature.kind}`" data-testid="immature-card"
+                  :data-stage="immature.stage" :aria-label="immature.badge">
+                  <template v-if="immature.kind === 'taxon'">
+                    <div class="imm-main">
+                      <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-rank">{{ immature.rankLabel }}</span></span>
+                      <span v-if="immature.path.length > 1" class="imm-path" data-testid="immature-path">
+                        <template v-for="t in immature.path.slice(0, -1)" :key="t.rank">
+                          <span class="imm-step" :title="t.label"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg><em v-if="t.rank === 'genus'">{{ t.name }}</em><template v-else>{{ t.name }}</template> <span class="imm-step-pct">{{ immaturePct(t.prob) }}</span></span>
+                          <span class="imm-sep" aria-hidden="true">›</span>
+                        </template>
+                      </span>
+                      <em v-if="immature.rank !== 'family'" class="imm-name" data-testid="immature-name">{{ immature.name }}</em>
+                      <span v-else class="imm-name" data-testid="immature-name">{{ immature.name }}</span>
+                    </div>
+                    <span class="imm-score">
+                      <span class="imm-pct" data-testid="immature-pct">{{ immaturePct(immature.prob) }}</span>
+                      <span class="imm-cal">Calibrated confidence</span>
+                    </span>
+                    <div v-if="immature.alternatives.length" class="imm-alts" data-testid="immature-alts">
+                      <span class="imm-alts-lbl">{{ immature.rank === 'family' ? 'Likely genera' : 'Other genera' }}</span>
+                      <span v-for="g in immature.alternatives" :key="g.name" class="imm-alt">
+                        <em>{{ g.name }}</em><span v-if="g.family" class="imm-alt-fam">{{ g.family }}</span><span class="imm-alt-pct">{{ immaturePct(g.prob) }}</span>
+                      </span>
+                    </div>
+                  </template>
+                  <template v-else-if="immature.kind === 'abstain'">
+                    <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-flag">Not identified</span></span>
+                    <p class="imm-text" data-testid="immature-abstain">{{ IMMATURE_TEXT.abstain[immature.stage] }}</p>
+                  </template>
+                  <template v-else>
+                    <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span></span>
+                    <span class="imm-name">{{ IMMATURE_TEXT.eggTitle }}</span>
+                    <p class="imm-text" data-testid="immature-egg">{{ IMMATURE_TEXT.eggNote }}</p>
+                  </template>
+                  <p v-if="active.pred" class="imm-foot">{{ IMMATURE_TEXT.adultBelow }}</p>
+                </section>
                 <!-- calibrated confidence of the top species; a click shows it beside your photo again -->
                 <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
                   :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
@@ -1177,6 +1218,42 @@ const showAbout = ref(false)
 .preds-note { font-size: .75rem; color: var(--wg-muted); margin-bottom: .35rem; }
 
 /* Top match: calibrated confidence of the top species, boxed with a coloured edge */
+/* caterpillar, pupa or egg card: the Top match box language (facts-box fill, coloured outline and left bar),
+   but a static box, so no hover lift; green = a rank cleared its calibrated cutoff, amber = no family, grey = egg */
+.imm-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; margin-bottom: .75rem;
+  padding: .6rem .8rem .6rem .75rem; color: var(--wg-text-strong); background: var(--wg-card-2);
+  border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; }
+.imm-card.imm-abstain { grid-template-columns: minmax(0, 1fr); border-color: var(--wg-uncertain-accent); }
+.imm-card.imm-egg { grid-template-columns: minmax(0, 1fr); border-color: var(--wg-card-border); border-left-color: var(--wg-faint); }
+.imm-main { display: flex; flex-direction: column; min-width: 0; }
+.imm-head { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; }
+.imm-badge { padding: .05rem .45rem; border-radius: 4px; background: var(--wg-top-accent); color: var(--wg-card-2); font-size: .68rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
+.imm-abstain .imm-badge { background: var(--wg-uncertain-accent); }
+.imm-egg .imm-badge { background: var(--wg-text-3); }
+.imm-rank { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--wg-muted); }
+.imm-flag { padding: 0 .4rem; border: 1px solid var(--wg-uncertain-accent); border-radius: 4px; font-size: .68rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .03em; color: var(--wg-uncertain-text); }
+.imm-path { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; margin-top: .3rem; font-size: .8rem; color: var(--wg-text-2); }
+.imm-step { display: inline-flex; align-items: center; gap: .2rem; overflow-wrap: anywhere; }
+.imm-step svg { flex: 0 0 auto; fill: none; stroke: var(--wg-top-accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.imm-step-pct { color: var(--wg-muted); font-variant-numeric: tabular-nums; }
+.imm-sep { color: var(--wg-muted); }
+.imm-name { margin-top: .15rem; font-size: 1.12rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.imm-score { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
+.imm-pct { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--wg-top-text); }
+.imm-cal { margin-top: .2rem; font-size: .68rem; color: var(--wg-muted); white-space: nowrap; }
+.imm-text { margin: .3rem 0 0; font-size: .85rem; line-height: 1.4; color: var(--wg-text-2); }
+.imm-abstain .imm-text { color: var(--wg-text-strong); }
+.imm-alts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .35rem; margin-top: .45rem; padding-top: .4rem;
+  border-top: 1px solid var(--wg-line-strong); }
+.imm-alts-lbl { margin-right: .1rem; font-size: .72rem; font-weight: 600; color: var(--wg-muted); }
+.imm-alt { display: inline-flex; align-items: baseline; gap: .3rem; max-width: 100%; padding: .1rem .45rem; border: 1px solid var(--wg-card-border);
+  border-radius: 5px; background: var(--wg-card); font-size: .8rem; overflow-wrap: anywhere; }
+.imm-alt-fam { font-size: .72rem; color: var(--wg-muted); }
+.imm-alt-pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--wg-text-2); }
+.imm-foot { grid-column: 1 / -1; margin: .45rem 0 0; padding-top: .35rem; border-top: 1px solid var(--wg-line-strong); font-size: .75rem; color: var(--wg-muted); }
+@media (min-width: 1200px) { .area-top .imm-card { margin-bottom: .5rem; } }
 .top-match { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; width: 100%; padding: .6rem .8rem .6rem .75rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card-2); border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
 .top-match:hover { transform: translateY(-1px); box-shadow: 0 4px 12px var(--wg-shadow); }
 .top-match:active { transform: translateY(0) scale(.99); box-shadow: none; }
