@@ -600,7 +600,8 @@ function selectTop(r) {
 // "Zoom to wings" frames the user's photo on the wings the model used (all, or the
 // chosen mask); off shows the whole photo. It only changes the view, not the model input.
 // When the model reads the whole photo, the whole photo shows. With several detected
-// wings, numbered outlines on the photo match the "Identify from" buttons.
+// wings, numbered outlines on the photo match the "Identify from" buttons; one detected
+// crop gets a plain outline (green while the model reads it) and a status line under the photo.
 const framed = ref(true)
 function unionOf(boxes) {
   if (!boxes?.length) return null
@@ -613,7 +614,8 @@ const userPhoto = computed(() => {
   const has = !!r.boxes?.length
   const box = has && r.usedIndex !== -1 ? (r.usedIndex >= 0 && r.boxes[r.usedIndex] ? r.boxes[r.usedIndex].box : r.unionBox || unionOf(r.boxes)) : null
   const marks = r.boxes?.length > 1 ? r.boxes.map((b, i) => ({ box: b.box, label: String(i + 1),
-    active: r.usedIndex === -2 || r.usedIndex === i, title: `Identify from wings ${i + 1}` })) : []
+    active: r.usedIndex === -2 || r.usedIndex === i, title: `Identify from wings ${i + 1}` }))
+    : has ? [{ box: r.boxes[0].box, active: r.usedIndex !== -1, badge: false }] : []   // one crop: its outline, no number
   return { src: r.previewUrl, alt: `Your photo: ${r.filename}`, box, framed: framed.value, loading: !!r.maskLoading, marks }
 })
 // Tapping a candidate (or the top match) swaps the reference photo in place; when the
@@ -830,10 +832,13 @@ const showAbout = ref(false)
                             :disabled="active.maskLoading" @click="useFull(active)">Whole photo</button>
                         </div>
                       </div>
-                      <template v-else-if="active.boxes.length">
+                      <div v-else-if="active.boxes.length" class="mask-one" data-testid="mask-single">
+                        <span v-if="active.usedIndex !== -1" class="mask-state on"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg>Wings detected</span>
+                        <span v-else class="mask-state">Whole photo</span>
+                        <span class="mask-sep" aria-hidden="true">·</span>
                         <button v-if="active.usedIndex !== -1" type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useFull(active)">Identify whole photo</button>
                         <button v-else type="button" class="btn btn-link btn-sm mask-btn" :disabled="active.maskLoading" @click="useAll(active)">Identify wings only</button>
-                      </template>
+                      </div>
                       <span v-else class="mask-note">No wings detected, using the centre of the photo.</span>
                     </template>
                   </AIReferencePanel>
@@ -1239,6 +1244,15 @@ const showAbout = ref(false)
 .mask-lbl { font-size: .75rem; color: var(--wg-muted); }
 .mask-btn { padding: 0; font-size: .75rem; text-align: left; }
 .mask-note { display: block; font-size: .75rem; color: var(--wg-muted); }
+/* one detected crop: what the model reads, then the switch, on one line where it fits */
+.mask-one { display: flex; flex-wrap: wrap; align-items: center; column-gap: .3rem; font-size: .75rem; line-height: 1.5; }
+.mask-state { display: inline-flex; align-items: center; gap: .2rem; color: var(--wg-muted); font-weight: 600; }
+.mask-state.on { color: var(--wg-text-strong); }
+.mask-state svg { fill: none; stroke: #16a34a; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.mask-sep { color: var(--wg-muted); }
+.mask-one .mask-btn { line-height: 1.5; }
+/* phones: the narrow photo column puts the switch under the status, so no dangling dot */
+@media (max-width: 767.98px) { .mask-sep { display: none; } .mask-one { flex-direction: column; align-items: flex-start; } }
 .mask-ctl { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--wg-control-border); border-radius: 6px; overflow: hidden; background: var(--wg-card); }
 .mask-opt { min-height: 30px; min-width: 30px; padding: 0 .5rem; border: 0; background: transparent; color: var(--wg-text-strong); font-size: .75rem; font-weight: 600; }
 .mask-opt + .mask-opt { border-left: 1px solid var(--wg-control-border); }
@@ -1254,6 +1268,9 @@ const showAbout = ref(false)
 /* touch: every control here is a 44 px target */
 @media (pointer: coarse) {
   .mask-btn { display: inline-flex; align-items: center; min-height: 44px; }
+  /* one detected crop: two short lines in the old 44 px; the link's 44 px target reaches past its text */
+  .mask-one .mask-btn { min-height: 0; position: relative; }
+  .mask-one .mask-btn::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
   .mask-opt { min-height: 44px; min-width: 44px; }
   .clear-btn { display: inline-flex; align-items: center; min-height: 44px; }
   .about-btn { display: inline-flex; align-items: center; min-height: 44px; }

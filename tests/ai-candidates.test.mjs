@@ -246,10 +246,18 @@ test('inline compare round 2: focus order, sticky pair, numbered wings, source s
   // the whole photo shows when the model reads the whole photo; numbered outlines for several wings
   assert.match(js, /const box = has && r\.usedIndex !== -1 \?/)
   assert.match(js, /const marks = r\.boxes\?\.length > 1 \? r\.boxes\.map/)
+  // one detected crop: a plain outline (no number), green while the model reads it
+  assert.match(js, /: has \? \[\{ box: r\.boxes\[0\]\.box, active: r\.usedIndex !== -1, badge: false \}\] : \[\]/)
   assert.match(tpl, /@mask="\(i\) => selectMask\(active, i\)"/)
   // the model-crop controls say what they do, distinct from the view-only "Zoom to wings"
   assert.match(tpl, />Identify whole photo</)
   assert.match(tpl, />Identify wings only</)
+  // one detected crop: a status, then the switch, so a whole-looking close-up still reads as detected
+  const one = tpl.slice(tpl.indexOf('data-testid="mask-single"'), tpl.indexOf('class="mask-note"'))
+  assert.match(one, /v-if="active\.usedIndex !== -1" class="mask-state on">[\s\S]*?Wings detected<\/span>/)
+  assert.match(one, /v-else class="mask-state">Whole photo<\/span>/)
+  assert.ok(one.indexOf('Wings detected') < one.indexOf('>Identify whole photo<'), 'status before the switch')
+  assert.match(tpl, /class="mask-note">No wings detected, using the centre of the photo\./)
   assert.match(tpl, /Identify from:/)
   assert.match(tpl, />Whole photo</)
   assert.doesNotMatch(tpl, /Use full image|Use all wings/)
@@ -268,7 +276,8 @@ test('inline compare round 2: focus order, sticky pair, numbered wings, source s
   assert.match(panel.scriptSetup.content, /const move = \(d\) => \(props\.user \? stepWrap\(d\) : step\(d\)\)/)
   // your photo: keyed by its source, numbered wing outlines, "Zoom to wings" only when it changes the view
   assert.match(cmpTpl, /<CropImg :key="user\.src"/)
-  assert.match(cmpTpl, /:marks="user\.marks\?\.length > 1 \? user\.marks : \[\]"/)
+  assert.match(cmpTpl, /:marks="user\.marks \|\| \[\]"/)
+  assert.match(cmpTpl, /class="cmp-tile user" :class="\{ marked: user\.marks\?\.length > 0 \}"/)
   assert.match(cmpTpl, /v-if="user\.box && userZoomable"[^>]*data-testid="zoom-to-wings"|v-if="user\.box && userZoomable"[\s\S]*?data-testid="zoom-to-wings"/)
   // museum photos keep their own wing-crop button
   assert.match(cmpTpl, /v-if="heroBox && refZoomable"[\s\S]*?data-testid="toggle-ref-frame" @click="refFramed = !refFramed"/)
@@ -312,6 +321,12 @@ test('inline compare round 3: wing numbers in frame, badge contrast, photo loadi
   assert.deepEqual(close.map((m) => m.tap), [false, false], 'overlapping targets become plain labels')
   const wide = placeMarks(marks, whole.rect, { w: 600, h: 300 })
   assert.equal(placeMarks(marks, null, frame).length, 0)
+  // a single detected crop: drawn as an outline with no number, even when it fills the photo
+  const single = placeMarks([{ box: [0.02, 0.03, 0.97, 0.98], active: true, badge: false }], whole.rect, frame)
+  assert.equal(single.length, 1)
+  assert.ok(single[0].rect.width > 0 && single[0].rect.height > 0, 'outline drawn')
+  assert.equal(single[0].badgeAt, null, 'no number on a single crop')
+  assert.equal(single[0].tap, false)
   assert.ok(wide.filter(Boolean).length === 2)
 
   const crop = parse(readFileSync('src/components/CropImg.vue', 'utf8')).descriptor

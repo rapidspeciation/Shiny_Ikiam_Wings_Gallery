@@ -75,6 +75,7 @@ export function boxInFrame(box, rect) {
 // Each number is a button with a 44 x 44 px square target centred on it; a target the
 // frame would clip, or one whose square overlaps another's, becomes a plain label
 // (`tap: false`) and the 44 px numbered row under the photo does the selecting.
+// A mark with `badge: false` is an outline only, with no number.
 export const BADGE = 22
 export const TAP = 44
 const STEP = BADGE + 2
@@ -94,6 +95,7 @@ export function placeMarks(marks, rect, frame) {
     if (!b) return null
     const cx = b.left + b.width / 2, cy = b.top + b.height / 2
     if (cx < 0 || cx > CW || cy < 0 || cy > CH) return null
+    if (m.badge === false) return { ...m, rect: b, badgeAt: null, tap: false }   // outline only (a single detected crop)
     const at = findSpot(clamp(Math.max(b.left, 0) + 3, 3, maxX), clamp(Math.max(b.top, 0) + 3, 3, maxY))
     if (at) placed.push(at)
     return { ...m, rect: b, badgeAt: at, tap: !!at }

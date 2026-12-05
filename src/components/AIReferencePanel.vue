@@ -249,9 +249,9 @@ const altFor = (p, i) => (tab.value === 'field'
     <div class="cmp-grid">
       <figure class="cmp-col" data-testid="compare-user">
         <div class="cmp-head"><span class="cmp-lbl">Your photo</span></div>
-        <div class="cmp-tile user" :class="{ marked: user.marks?.length > 1 }">
+        <div class="cmp-tile user" :class="{ marked: user.marks?.length > 0 }">
           <CropImg :key="user.src" :src="user.src" :alt="user.alt || 'Your photo'" :box="user.box || null" :zoomed="user.framed !== false"
-            fit="contain" :marks="user.marks?.length > 1 ? user.marks : []" @zoomable="(z) => (userZoomable = z)" @mark="(i) => emit('mask', i)" />
+            fit="contain" :marks="user.marks || []" @zoomable="(z) => (userZoomable = z)" @mark="(i) => emit('mask', i)" />
           <!-- the photo opens the lightbox; the numbered wing outlines sit above it -->
           <button type="button" class="cmp-hit" tabindex="-1" aria-label="Open your photo full size" @click="zoom(0)"></button>
           <!-- "Zoom to wings": frame the photo on the wings the model reads, or show all of it (view only) -->
