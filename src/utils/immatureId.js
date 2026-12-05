@@ -5,22 +5,16 @@
 // and then the AI Identifier looks exactly as before. Each rank's `prob` is already calibrated, and
 // `decision_rank` is the finest rank whose calibrated probability cleared its cutoff, so the card names that
 // rank and never presents a lower rank as the answer.
-import { fmtPct } from './aiCandidates.js'
-
 const STAGES = { larva: 'Caterpillar', pupa: 'Pupa' }
 const RANKS = ['family', 'genus', 'species']
 const RANK_LABEL = { family: 'Family', genus: 'Genus', species: 'Species' }
-// a genus alternative is worth showing beside a species answer from this calibrated share up
-export const ALT_GENUS_MIN = 0.1
-
 export const IMMATURE_TEXT = {
-  eggTitle: 'Lepidoptera egg',
   eggNote: 'Taxonomic ID is not supported at the egg stage.',
   abstain: {
     larva: 'Not confident enough to assign a Lepidoptera family. It may be an unfamiliar taxon or a larva of another insect.',
     pupa: 'Not confident enough to assign a Lepidoptera family. It may be an unfamiliar taxon or a pupa of another insect.',
   },
-  adultBelow: 'The adult wing match below is shown for reference only.',
+  adultBelow: 'The wing match below is trained on adults and does not apply here.',
 }
 
 const isProb = (p) => typeof p === 'number' && Number.isFinite(p) && p >= 0 && p <= 1
@@ -59,8 +53,8 @@ export function normalizeImmatureId(value) {
   }
 }
 
-// Top genera worth showing: all of them when only the family is confirmed; the other genera when a genus or
-// species is confirmed, and beside a species only those with a meaningful share.
+// Top genera the backend returned: all of them when only the family is confirmed, otherwise the genera other than
+// the confirmed one.
 export function genusAlternatives(list, rank, path) {
   if (!Array.isArray(list)) return []
   const family = path[0]?.name || ''
@@ -70,14 +64,20 @@ export function genusAlternatives(list, rank, path) {
     if (!g || !isName(g.name) || !isProb(g.prob)) continue
     const name = g.name.trim()
     if (name === genus) continue
-    if (rank === 'species' && g.prob < ALT_GENUS_MIN) continue
     const fam = isName(g.family) ? g.family.trim() : ''
     out.push({ name, prob: g.prob, family: fam && fam !== family ? fam : '' })
   }
   return out
 }
 
-export const immaturePct = (p) => fmtPct(p)
+// What a photo tab says for an immature photo: the confirmed taxon, or the stage when nothing is confirmed.
+export function immatureTabLabel(card) {
+  if (!card) return ''
+  if (card.kind === 'taxon') return card.name
+  return card.kind === 'egg' ? 'Egg' : STAGES[card.stage] || ''
+}
+// genus and species names are italic; families and stage words are not
+export const immatureItalic = (card) => card?.kind === 'taxon' && card.rank !== 'family'
 
 // The card replaces the generic "may show an immature stage" note, so the same fact is not said twice.
 export function absorbsLifeNote(card, lifeStage) {

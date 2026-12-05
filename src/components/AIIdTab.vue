@@ -33,7 +33,7 @@ import {
   preferredSubspeciesFor, topMatchSubspecies,
 } from '../utils/aiCandidates.js'
 import { lifeStageNote } from '../utils/lifeStage.js'
-import { IMMATURE_TEXT, immaturePct, absorbsLifeNote } from '../utils/immatureId.js'
+import { IMMATURE_TEXT, absorbsLifeNote, immatureTabLabel, immatureItalic } from '../utils/immatureId.js'
 import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
 import { loadConfirmarManifest, resolveConfirmarForSide, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
 import { predictStream, predictOne, rankLeaves, getStatus, makeJobId, wakeBackend, HAS_BACKEND, PREDICTION_CACHE_VERSION } from '../utils/aiPredict.js'
@@ -574,6 +574,8 @@ const selectedMembers = computed(() => (active.value && rankOf(active.value.sele
 // when a species is selected, prioritise photos of its dominant predicted subspecies
 const preferredSubspecies = computed(() => (active.value?.pred && rankOf(active.value.selected) === 'species'
   ? preferredSubspeciesFor(active.value.pred, active.value.selected) : ''))
+// caterpillar, pupa or egg card (null for adults: then nothing below changes)
+const immature = computed(() => active.value?.immature || null)
 // Calibrated confidence of the top species and its genus (null for an uncalibrated head).
 const topMatch = computed(() => {
   const pred = active.value?.pred
@@ -588,7 +590,8 @@ const topMatch = computed(() => {
   }
 })
 // The Top match card says an uncertain call itself, so the banner is not shown beside it.
-const lowConfidence = computed(() => (active.value?.pred && !topMatch.value ? lowConfidenceMessage(active.value.pred, hasLocation(active.value)) : ''))
+// An immature card says the adult names do not apply, so no prompt to compare them.
+const lowConfidence = computed(() => (active.value?.pred && !topMatch.value && !immature.value ? lowConfidenceMessage(active.value.pred, hasLocation(active.value)) : ''))
 // the reference panel gets the card's calibrated number while the top species is selected
 const selectedCal = computed(() => (topMatch.value && active.value?.selected === topMatch.value.species ? topMatch.value.speciesPct : null))
 function selectTop(r) {
@@ -674,7 +677,6 @@ function onGuideSide(r, side) { r.confirmarSide = side; r.confirmarPreferredCard
 function onGuidePair(r, pairId) { r.confirmarPreferredPair = pairId; r.confirmarPreferredCard = null }
 const guideArea = ref(null)
 function scrollToGuide() { guideArea.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
-const immature = computed(() => active.value?.immature || null)
 // the caterpillar, pupa or egg card already says the photo is not an adult
 const lifeNote = computed(() => (absorbsLifeNote(immature.value, active.value?.lifeStage) ? '' : lifeStageNote(active.value?.lifeStage)))
 const treeKey = (r) => `${r.id}|${r.usedIndex}`
@@ -688,7 +690,8 @@ function onPhotoTabKey(e) {
   activeId.value = next.id
   nextTick(() => photoTabs.value?.querySelector(`[data-id="${next.id}"]`)?.focus())
 }
-const topLabel = (r) => (r.loading ? 'Identifying…' : r.error ? 'Failed' : r.pred?.species?.[0]?.[0] || '')
+const topLabel = (r) => (r.loading ? 'Identifying…' : r.error ? 'Failed' : r.immature ? immatureTabLabel(r.immature) : r.pred?.species?.[0]?.[0] || '')
+const topItalic = (r) => !r.immature || r.loading || r.error || immatureItalic(r.immature)
 
 const showAbout = ref(false)
 </script>
@@ -774,7 +777,7 @@ const showAbout = ref(false)
           <img :src="r.previewUrl" :alt="r.filename" />
           <span class="pt-text">
             <span class="pt-name">{{ r.filename }}</span>
-            <span class="pt-top"><span v-if="r.loading" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span><em>{{ topLabel(r) }}</em></span>
+            <span class="pt-top"><span v-if="r.loading" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span><em v-if="topItalic(r)">{{ topLabel(r) }}</em><template v-else>{{ topLabel(r) }}</template></span>
           </span>
         </button>
       </div>
@@ -799,22 +802,22 @@ const showAbout = ref(false)
                     <div class="imm-main">
                       <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span><span class="imm-rank">{{ immature.rankLabel }}</span></span>
                       <span v-if="immature.path.length > 1" class="imm-path" data-testid="immature-path">
-                        <template v-for="t in immature.path.slice(0, -1)" :key="t.rank">
-                          <span class="imm-step" :title="t.label"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg><em v-if="t.rank === 'genus'">{{ t.name }}</em><template v-else>{{ t.name }}</template> <span class="imm-step-pct">{{ immaturePct(t.prob) }}</span></span>
-                          <span class="imm-sep" aria-hidden="true">›</span>
+                        <template v-for="(t, i) in immature.path.slice(0, -1)" :key="t.rank">
+                          <span v-if="i" class="imm-sep" aria-hidden="true">›</span>
+                          <span class="imm-step" :title="t.label"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg><em v-if="t.rank === 'genus'">{{ t.name }}</em><template v-else>{{ t.name }}</template> <span class="imm-step-pct">{{ fmtPct(t.prob) }}</span></span>
                         </template>
                       </span>
                       <em v-if="immature.rank !== 'family'" class="imm-name" data-testid="immature-name">{{ immature.name }}</em>
                       <span v-else class="imm-name" data-testid="immature-name">{{ immature.name }}</span>
                     </div>
                     <span class="imm-score">
-                      <span class="imm-pct" data-testid="immature-pct">{{ immaturePct(immature.prob) }}</span>
+                      <span class="imm-pct" data-testid="immature-pct">{{ fmtPct(immature.prob) }}</span>
                       <span class="imm-cal">Calibrated confidence</span>
                     </span>
                     <div v-if="immature.alternatives.length" class="imm-alts" data-testid="immature-alts">
                       <span class="imm-alts-lbl">{{ immature.rank === 'family' ? 'Likely genera' : 'Other genera' }}</span>
                       <span v-for="g in immature.alternatives" :key="g.name" class="imm-alt">
-                        <em>{{ g.name }}</em><span v-if="g.family" class="imm-alt-fam">{{ g.family }}</span><span class="imm-alt-pct">{{ immaturePct(g.prob) }}</span>
+                        <em>{{ g.name }}</em><span v-if="g.family" class="imm-alt-fam">{{ g.family }}</span><span class="imm-alt-pct">{{ fmtPct(g.prob) }}</span>
                       </span>
                     </div>
                   </template>
@@ -824,7 +827,6 @@ const showAbout = ref(false)
                   </template>
                   <template v-else>
                     <span class="imm-head"><span class="imm-badge">{{ immature.badge }}</span></span>
-                    <span class="imm-name">{{ IMMATURE_TEXT.eggTitle }}</span>
                     <p class="imm-text" data-testid="immature-egg">{{ IMMATURE_TEXT.eggNote }}</p>
                   </template>
                   <p v-if="active.pred" class="imm-foot">{{ IMMATURE_TEXT.adultBelow }}</p>
@@ -833,7 +835,7 @@ const showAbout = ref(false)
                 <button v-if="topMatch" type="button" class="top-match" :class="{ uncertain: topMatch.uncertain }"
                   :aria-pressed="active.selected === topMatch.species" data-testid="top-match" @click="selectTop(active)">
                   <span class="tm-main">
-                    <span class="tm-lbl">Top match<span v-if="topMatch.uncertain" class="tm-flag">Uncertain</span></span>
+                    <span class="tm-lbl">{{ immature ? 'Adult wing reference' : 'Top match' }}<span v-if="topMatch.uncertain" class="tm-flag">Uncertain</span></span>
                     <em class="tm-species">{{ topMatch.species }}</em>
                     <span v-if="topMatch.subspecies" class="tm-subsp" data-testid="top-match-subspecies">
                       {{ topMatch.uncertain ? 'Likely subspecies:' : 'Most likely subspecies:' }}
@@ -845,7 +847,7 @@ const showAbout = ref(false)
                     <span class="tm-pct">{{ fmtPct(topMatch.speciesPct) }}</span>
                     <span class="tm-cal">Calibrated confidence</span>
                   </span>
-                  <span v-if="topMatch.uncertain" class="tm-hint">{{ topMatch.speciesPct >= MODERATE_CONFIDENCE ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
+                  <span v-if="topMatch.uncertain && !immature" class="tm-hint">{{ topMatch.speciesPct >= MODERATE_CONFIDENCE ? 'Moderate confidence: compare the candidates below.' : 'Low confidence: compare the candidates below.' }}</span>
                 </button>
                 <div v-if="lifeNote" class="life-note" role="status">{{ lifeNote }}</div>
                 <div v-if="lowConfidence" class="low-conf" role="status">{{ lowConfidence }}</div>
@@ -1224,13 +1226,13 @@ const showAbout = ref(false)
   padding: .6rem .8rem .6rem .75rem; color: var(--wg-text-strong); background: var(--wg-card-2);
   border: 1px solid var(--wg-top-accent); border-left: 5px solid var(--wg-top-accent); border-radius: 8px; }
 .imm-card.imm-abstain { grid-template-columns: minmax(0, 1fr); border-color: var(--wg-uncertain-accent); }
-.imm-card.imm-egg { grid-template-columns: minmax(0, 1fr); border-color: var(--wg-card-border); border-left-color: var(--wg-faint); }
+.imm-card.imm-egg { grid-template-columns: minmax(0, 1fr); border-color: var(--wg-guide-accent); }
 .imm-main { display: flex; flex-direction: column; min-width: 0; }
-.imm-head { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .45rem; }
+.imm-head { display: flex; flex-wrap: nowrap; align-items: center; gap: .45rem; min-width: 0; white-space: nowrap; }
 .imm-badge { padding: .05rem .45rem; border-radius: 4px; background: var(--wg-top-accent); color: var(--wg-card-2); font-size: .68rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; }
 .imm-abstain .imm-badge { background: var(--wg-uncertain-accent); }
-.imm-egg .imm-badge { background: var(--wg-text-3); }
+.imm-egg .imm-badge { background: var(--wg-guide-accent); }
 .imm-rank { font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--wg-muted); }
 .imm-flag { padding: 0 .4rem; border: 1px solid var(--wg-uncertain-accent); border-radius: 4px; font-size: .68rem; font-weight: 700;
   text-transform: uppercase; letter-spacing: .03em; color: var(--wg-uncertain-text); }
@@ -1244,7 +1246,7 @@ const showAbout = ref(false)
 .imm-pct { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--wg-top-text); }
 .imm-cal { margin-top: .2rem; font-size: .68rem; color: var(--wg-muted); white-space: nowrap; }
 .imm-text { margin: .3rem 0 0; font-size: .85rem; line-height: 1.4; color: var(--wg-text-2); }
-.imm-abstain .imm-text { color: var(--wg-text-strong); }
+.imm-abstain .imm-text, .imm-egg .imm-text { color: var(--wg-text-strong); }
 .imm-alts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .35rem; margin-top: .45rem; padding-top: .4rem;
   border-top: 1px solid var(--wg-line-strong); }
 .imm-alts-lbl { margin-right: .1rem; font-size: .72rem; font-weight: 600; color: var(--wg-muted); }
