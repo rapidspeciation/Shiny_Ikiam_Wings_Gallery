@@ -42,6 +42,7 @@ import { getGeoPrior, getCountryPresence, resolvePrior, cachedPrior, suggestEcRe
 import { readGpsFromFile } from '../utils/exifGps.js'
 import { getChecklist } from '../composables/useCurationData.js'
 import { useMediaQuery } from '../composables/useMediaQuery.js'
+import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 
 // ---- intake ----
 const items = ref([])              // { id, name, previewUrl, blob, status, error }
@@ -693,6 +694,11 @@ function onPhotoTabKey(e) {
 const topLabel = (r) => (r.loading ? 'Identifying…' : r.error ? 'Failed' : r.immature ? immatureTabLabel(r.immature) : r.pred?.species?.[0]?.[0] || '')
 const topItalic = (r) => !r.immature || r.loading || r.error || immatureItalic(r.immature)
 
+const { openLightbox } = usePhotoLightbox()
+function openUserPhoto(r) {
+  if (r?.previewUrl) openLightbox({ photos: [{ src: r.previewUrl, alt: `Your photo: ${r.filename}`, caption: 'Your photo' }], index: 0 })
+}
+
 const showAbout = ref(false)
 </script>
 
@@ -792,7 +798,9 @@ const showAbout = ref(false)
           <div v-else-if="active.error" class="alert alert-warning py-2 small mb-0">{{ active.filename }}: {{ active.error }}</div>
 
           <template v-else>
-            <!-- caterpillar, pupa or egg: its own identification, above the adult wing match (null for adults) -->
+            <!-- caterpillar, pupa or egg: its own identification, your photo beside it, the adult wing output folded below
+                 (none of this renders for adults) -->
+            <div v-if="immature" class="imm-layout" :class="{ 'adult-open': active.adultOpen }">
             <section v-if="immature" class="imm-card" :class="`imm-${immature.kind}`" data-testid="immature-card"
               :data-stage="immature.stage" :aria-label="immature.badge">
               <template v-if="immature.kind === 'taxon'">
@@ -826,6 +834,13 @@ const showAbout = ref(false)
                 <p class="imm-text" data-testid="immature-egg">{{ IMMATURE_TEXT.eggNote }}</p>
               </template>
             </section>
+            <!-- your photo stays on screen while the adult pair is folded; a click opens it large -->
+            <figure v-if="!active.adultOpen" class="imm-photo" data-testid="immature-photo">
+              <figcaption class="col-title">Your photo</figcaption>
+              <button type="button" class="imm-photo-btn" :aria-label="`Open your photo: ${active.filename}`" @click="openUserPhoto(active)">
+                <img :src="active.previewUrl" :alt="`Your photo: ${active.filename}`" />
+              </button>
+            </figure>
             <!-- with an immature card, the adult wing output folds behind one disclosure (closed by default) -->
             <button v-if="immature" type="button" class="imm-adult-ref" data-testid="adult-ref-toggle"
               :aria-expanded="!!active.adultOpen" aria-controls="ai-adult-grid" @click="active.adultOpen = !active.adultOpen">
@@ -833,6 +848,7 @@ const showAbout = ref(false)
               <span class="imm-adult-note">{{ IMMATURE_TEXT.adultToggleNote }}</span>
               <svg class="imm-adult-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
             </button>
+            </div>
             <div v-show="!immature || active.adultOpen" class="res-grid" :class="{ 'has-guide': !!activeConfirmarMatch }"
               :id="immature ? 'ai-adult-grid' : undefined">
               <!-- page order = phone order = focus order; computers place them in two columns -->
@@ -1260,7 +1276,22 @@ const showAbout = ref(false)
   border-radius: 5px; background: var(--wg-card); font-size: .8rem; overflow-wrap: anywhere; }
 .imm-alt-fam { font-size: .72rem; color: var(--wg-muted); }
 .imm-alt-pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--wg-text-2); }
-.imm-card { max-width: 720px; }
+/* phones: card, your photo, the adult disclosure; wider screens: card and disclosure on the left, your photo on the right */
+.imm-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "card" "photo" "toggle"; column-gap: 1.25rem; max-width: 1180px; }
+.imm-layout.adult-open { grid-template-areas: "card" "toggle"; max-width: 720px; }
+.imm-layout > .imm-card { grid-area: card; }
+.imm-layout > .imm-adult-ref { grid-area: toggle; align-self: start; }
+.imm-photo { grid-area: photo; min-width: 0; margin: 0 0 .75rem; }
+.imm-photo .col-title { margin-bottom: .35rem; }
+.imm-photo-btn { display: block; width: 100%; padding: 0; overflow: hidden; background: var(--wg-card-2); border: 1px solid var(--wg-card-border);
+  border-radius: 8px; cursor: zoom-in; }
+.imm-photo-btn img { display: block; width: 100%; max-height: 60vh; object-fit: contain; transition: transform .2s ease; }
+.imm-photo-btn:hover img { transform: scale(1.03); }
+@media (min-width: 768px) {
+  .imm-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-areas: "card photo" "toggle photo"; grid-template-rows: auto 1fr; }
+  .imm-layout.adult-open { grid-template-columns: minmax(0, 1fr); grid-template-areas: "card" "toggle"; grid-template-rows: auto; }
+  .imm-photo-btn img { max-height: 460px; }
+}
 /* the folded adult wing output: one boxed row that lifts on hover and turns its chevron when open */
 .imm-adult-ref { display: flex; align-items: center; flex-wrap: wrap; gap: .1rem .6rem; width: 100%; max-width: 720px; margin-bottom: .75rem;
   padding: .5rem .8rem; text-align: left; color: var(--wg-text-strong); background: var(--wg-card); border: 1px solid var(--wg-card-border);

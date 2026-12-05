@@ -171,6 +171,11 @@ test('with an immature card the adult wing output folds behind one closed disclo
   const card = tpl.indexOf('class="imm-card"'), toggle = tpl.indexOf('class="imm-adult-ref"'), grid = tpl.indexOf('class="res-grid"')
   assert.ok(card > 0 && card < toggle && toggle < grid)
   assert.doesNotMatch(tpl, /imm-foot|adultBelow/)
+  // your photo stays visible beside the card while the adult pair is folded, inside the immature-only layout
+  assert.match(tpl, /<div v-if="immature" class="imm-layout"/)
+  assert.match(tpl, /<figure v-if="!active\.adultOpen" class="imm-photo" data-testid="immature-photo">/)
+  assert.ok(card < tpl.indexOf('class="imm-photo"') && tpl.indexOf('class="imm-photo"') < toggle)
+  assert.match(tpl, /@click="openUserPhoto\(active\)"/)
   // the path chevron lives inside the step it leads to, so it never ends a wrapped line
   assert.match(tpl, /<span class="imm-step" :title="t\.label"><span v-if="i" class="imm-sep" aria-hidden="true">›<\/span>/)
 })
