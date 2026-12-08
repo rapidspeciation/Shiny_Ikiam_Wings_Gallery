@@ -3,21 +3,26 @@ name: Update Database
 on:
   workflow_dispatch:
 
+concurrency:
+  group: "update-data"
+  cancel-in-progress: false
+
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       actions: write  # to start the site's publishing once the data is committed
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: '3.13'
 
       - name: Install dependencies
         run: |
@@ -28,9 +33,9 @@ jobs:
           python scripts/process_data.py
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
 
       # Species, sex, wing boxes and wing outlines read by the Database Manager for new photos.
       # Any file it cannot serve keeps the gallery's current copy; this step never stops the update.
