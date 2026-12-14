@@ -1,26 +1,20 @@
 <script setup>
-import { ref, computed, provide, watch } from 'vue'
-import { useDataset } from '../composables/useDataset.js'
-import { useGallery } from '../composables/useGallery.js'
-import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
+import { ref, watch } from 'vue'
+import { useGalleryTab } from '../composables/useGalleryTab.js'
+import { useCascadingFilters } from '../composables/useCascadingFilters.js'
 import { getAllPredictions, getAllSexPredictions, predictionDiffers, resolveCamid } from '../composables/useCurationData.js'
 import { matchesSexFilter } from '../utils/sexPrediction.js'
-import ShareViewButton from './ShareViewButton.vue'
 import { useShareView } from '../composables/useShareView.js'
 import FilterSelect from './FilterSelect.vue'
-import PhotoGrid from './PhotoGrid.vue'
+import SexFilterSelect from './SexFilterSelect.vue'
+import GalleryTabShell from './GalleryTabShell.vue'
 
 // --- State ---
-const { data: rawData, loading, error, ensureLoaded } = useDataset('collection', './data/collection.json')
-// filters whose option list is still empty once the data is in hide themselves (FilterSelect)
-provide('filterDataReady', computed(() => (rawData.value?.length ?? 0) > 0))
-
-const { columns, sortBy, sortOrder, side, onlyPhotos, onePerSubspecies } = useGlobalGalleryOptions()
-
-// Initialize the Gallery Logic
 const {
+  rawData, loading, error, ensureLoaded,
+  columns, sortBy, side,
   isFiltered, allMatches, paginatedData, hasMore, loadMore, applyFilters, queryCount
-} = useGallery(rawData, { sortBy, sortOrder, side, onlyPhotos, onePerSubspecies })
+} = useGalleryTab('collection', './data/collection.json')
 
 const filters = ref({
   family: null,
@@ -35,55 +29,23 @@ const filters = ref({
 const sexFilterError = ref('')
 const taxonomyFilterError = ref('')
 
-const getUnique = (field, data) => {
-  const set = new Set(data.map(i => i[field]).filter(x => x && x !== "NA"))
-  return Array.from(set).sort()
-}
-
 // --- Cascading Filter Options ---
-const families = computed(() => getUnique('Family', rawData.value))
+const FILTER_LEVELS = [
+  { key: 'family', field: 'Family', resets: ['subfamily', 'tribe', 'species', 'subspecies'] },
+  { key: 'subfamily', field: 'Subfamily', dependsOn: ['family'], resets: ['tribe', 'species', 'subspecies'] },
+  { key: 'tribe', field: 'Tribe', dependsOn: ['family', 'subfamily'], resets: ['species', 'subspecies'] },
+  { key: 'species', field: 'Species', dependsOn: ['family', 'subfamily', 'tribe'], multiple: true },
+  {
+    key: 'subspecies',
+    field: 'Subspecies_Form',
+    dependsOn: ['species'],
+    fallbackDependsOn: ['family', 'subfamily', 'tribe'],
+    multiple: true
+  },
+  { key: 'idStatus', field: 'ID_status', multiple: true }
+]
 
-const subfamilies = computed(() => {
-  let data = rawData.value
-  if (filters.value.family) data = data.filter(i => i.Family === filters.value.family)
-  return getUnique('Subfamily', data)
-})
-
-const tribes = computed(() => {
-  let data = rawData.value
-  if (filters.value.family) data = data.filter(i => i.Family === filters.value.family)
-  if (filters.value.subfamily) data = data.filter(i => i.Subfamily === filters.value.subfamily)
-  return getUnique('Tribe', data)
-})
-
-const speciesList = computed(() => {
-  let data = rawData.value
-  if (filters.value.family) data = data.filter(i => i.Family === filters.value.family)
-  if (filters.value.subfamily) data = data.filter(i => i.Subfamily === filters.value.subfamily)
-  if (filters.value.tribe) data = data.filter(i => i.Tribe === filters.value.tribe)
-  return getUnique('Species', data)
-})
-
-const subspeciesList = computed(() => {
-  let data = rawData.value
-  if (filters.value.species.length > 0) {
-    data = data.filter(i => filters.value.species.includes(i.Species))
-  } else {
-    if (filters.value.family) data = data.filter(i => i.Family === filters.value.family)
-    if (filters.value.subfamily) data = data.filter(i => i.Subfamily === filters.value.subfamily)
-    if (filters.value.tribe) data = data.filter(i => i.Tribe === filters.value.tribe)
-  }
-  return getUnique('Subspecies_Form', data)
-})
-
-const idStatuses = computed(() => getUnique('ID_status', rawData.value))
-
-// Watchers
-watch(() => filters.value.family, () => { filters.value.subfamily = null; filters.value.tribe = null; filters.value.species = []; filters.value.subspecies = [] }, { flush: 'sync' })
-watch(() => filters.value.subfamily, () => { filters.value.tribe = null; filters.value.species = []; filters.value.subspecies = [] }, { flush: 'sync' })
-watch(() => filters.value.tribe, () => { filters.value.species = []; filters.value.subspecies = [] }, { flush: 'sync' })
-
-
+const { options: filterOptions, matchesItem } = useCascadingFilters(rawData, filters, FILTER_LEVELS)
 
 const onShowPhotos = async () => {
   sexFilterError.value = ''
@@ -116,12 +78,7 @@ const onShowPhotos = async () => {
   }
 
   applyFilters((item) => {
-    if (filters.value.family && item.Family !== filters.value.family) return false
-    if (filters.value.subfamily && item.Subfamily !== filters.value.subfamily) return false
-    if (filters.value.tribe && item.Tribe !== filters.value.tribe) return false
-    if (filters.value.species.length > 0 && !filters.value.species.includes(item.Species)) return false
-    if (filters.value.subspecies.length > 0 && !filters.value.subspecies.includes(item.Subspecies_Form)) return false
-    if (filters.value.idStatus.length > 0 && !filters.value.idStatus.includes(item.ID_status)) return false
+    if (!matchesItem(item)) return false
     if (filters.value.sex !== 'male and female' && item.Sex !== filters.value.sex) return false
 
     if (predictions) {
@@ -148,57 +105,45 @@ const { shareUrl } = useShareView({ slug: 'collection', filters, ensureLoaded, a
 </script>
 
 <template>
-  <div>
-    <!-- Filters -->
-    <!-- Updated classes to col-6 col-md-3 -->
-    <div class="row g-3 mb-4">
-      <div class="col-6 col-md-3"><FilterSelect label="Family" v-model="filters.family" :options="families" /></div>
-      <div class="col-6 col-md-3"><FilterSelect label="Subfamily" v-model="filters.subfamily" :options="subfamilies" /></div>
-      <div class="col-6 col-md-3"><FilterSelect label="Tribe" v-model="filters.tribe" :options="tribes" /></div>
-      <div class="col-6 col-md-3"><FilterSelect label="Species" v-model="filters.species" :options="speciesList" :multiple="true" /></div>
-      <div class="col-6 col-md-3"><FilterSelect label="Subspecies" v-model="filters.subspecies" :options="subspeciesList" :multiple="true" /></div>
+  <GalleryTabShell
+    button-label="Show Photos"
+    :share-url="shareUrl"
+    :query-count="queryCount"
+    :loading="loading"
+    :error="error"
+    :is-filtered="isFiltered"
+    :items="paginatedData"
+    :total-count="allMatches.length"
+    :has-more="hasMore"
+    :side="side"
+    :columns="columns"
+    @show-photos="onShowPhotos"
+    @load-more="loadMore"
+  >
+    <template #filters>
+      <div class="col-6 col-md-3"><FilterSelect label="Family" v-model="filters.family" :options="filterOptions.family.value" /></div>
+      <div class="col-6 col-md-3"><FilterSelect label="Subfamily" v-model="filters.subfamily" :options="filterOptions.subfamily.value" /></div>
+      <div class="col-6 col-md-3"><FilterSelect label="Tribe" v-model="filters.tribe" :options="filterOptions.tribe.value" /></div>
+      <div class="col-6 col-md-3"><FilterSelect label="Species" v-model="filters.species" :options="filterOptions.species.value" :multiple="true" /></div>
+      <div class="col-6 col-md-3"><FilterSelect label="Subspecies" v-model="filters.subspecies" :options="filterOptions.subspecies.value" :multiple="true" /></div>
+      <div class="col-6 col-md-3"><SexFilterSelect id="col-sex" v-model="filters.sex" /></div>
+      <div class="col-6 col-md-3"><FilterSelect label="ID Status" v-model="filters.idStatus" :options="filterOptions.idStatus.value" :multiple="true" /></div>
       <div class="col-6 col-md-3">
-         <label class="form-label small fw-bold" for="col-sex">Sex</label>
-         <select id="col-sex" class="form-select" v-model="filters.sex">
-           <option>male and female</option>
-           <option>male</option>
-           <option>female</option>
-         </select>
+        <label class="form-label small fw-bold" for="mvr-filter">Model vs recorded</label>
+        <select id="mvr-filter" class="form-select" v-model="filters.modelVsRecorded">
+          <option>All</option>
+          <option value="Differs">Taxonomy differs</option>
+          <option value="Matches">Taxonomy matches</option>
+          <option value="Sex differs">Sex differs</option>
+          <option value="Sex matches">Sex matches</option>
+          <option value="No sex prediction">No sex prediction</option>
+        </select>
       </div>
-      <div class="col-6 col-md-3"><FilterSelect label="ID Status" v-model="filters.idStatus" :options="idStatuses" :multiple="true" /></div>
-      <div class="col-6 col-md-3">
-         <label class="form-label small fw-bold" for="mvr-filter">Model vs recorded</label>
-         <select id="mvr-filter" class="form-select" v-model="filters.modelVsRecorded">
-           <option>All</option>
-           <option value="Differs">Taxonomy differs</option>
-           <option value="Matches">Taxonomy matches</option>
-           <option value="Sex differs">Sex differs</option>
-           <option value="Sex matches">Sex matches</option>
-           <option value="No sex prediction">No sex prediction</option>
-         </select>
-      </div>
-    </div>
+    </template>
 
-    <!-- Action -->
-    <div class="mb-4 text-center">
-      <button class="btn btn-primary px-5 fw-bold" @click="onShowPhotos">Show Photos</button>
-      <ShareViewButton class="ms-2" :get-url="shareUrl" />
+    <template #errors>
       <div v-if="taxonomyFilterError" class="small text-danger mt-2" role="alert">{{ taxonomyFilterError }}</div>
       <div v-if="sexFilterError" class="small text-danger mt-2" role="alert">{{ sexFilterError }}</div>
-    </div>
-
-    <!-- Grid -->
-    <PhotoGrid
-      :scroll-key="queryCount"
-      :loading="loading"
-      :error="error"
-      :isFiltered="isFiltered"
-      :items="paginatedData"
-      :totalCount="allMatches.length"
-      :hasMore="hasMore"
-      :side="side"
-      :columns="columns"
-      @loadMore="loadMore"
-    />
-  </div>
+    </template>
+  </GalleryTabShell>
 </template>

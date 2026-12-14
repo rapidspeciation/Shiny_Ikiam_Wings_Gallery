@@ -288,9 +288,12 @@ test('inline compare round 2: focus order, sticky pair, numbered wings, source s
   // the credit link has its own line and a text arrow (no emoji box)
   assert.match(cmpTpl, /'View on iNaturalist' : 'View record' \}\} ↗&#xFE0E;/)
   const pcss = panel.styles.map((s) => s.content).join('\n')
-  // light frame in light mode, the deep frame in dark mode; strip from tablets; switches in the reference column on computers
-  assert.match(pcss, /\.cmp-tile \{[^}]*background: var\(--wg-card-2\)/)
-  assert.match(pcss, /:global\(\[data-bs-theme="dark"\]\) \.cmp-tile \{ background: #0f172a; \}/)
+  // light frame in light mode, the deep frame in dark mode (via theme CSS variables, avoiding Vue scoped :global() traps)
+  const themeCss = readFileSync('src/style.css', 'utf8')
+  assert.match(pcss, /\.cmp-tile \{[^}]*background: var\(--wg-cmp-tile-bg, var\(--wg-card-2\)\)/)
+  assert.doesNotMatch(pcss, /:global\(/)
+  assert.match(themeCss, /--wg-cmp-tile-bg:\s*var\(--wg-card-2\);/)
+  assert.match(themeCss, /--wg-cmp-tile-bg:\s*#0f172a;/)
   assert.match(pcss, /@media \(min-width: 768px\) \{[^}]*\}\s*\.cmp \.strip \{ display: flex; \}/)
   assert.match(pcss, /\.cmp-meta \{ grid-column: 2; grid-row: 4;/)
   assert.match(pcss, /@media \(max-width: 480px\) \{\s*\.ov-prev \.dot, \.ov-next \.dot \{ width: 28px; height: 28px; \}/)
@@ -357,7 +360,7 @@ test('inline compare round 3: wing numbers in frame, badge contrast, photo loadi
   assert.match(pcss, /\.cmp-strip \{ grid-column: 2; grid-row: 5;/)
   // reduced motion really stops the hover zoom; the empty-state link uses the chip text colour
   assert.match(pcss, /prefers-reduced-motion: reduce\) \{[\s\S]*?\.cmp-tile:not\(\.marked\):hover :deep\(\.crop-img > img\), \.cmp-tile:hover :deep\(\.crop-img > img\) \{ transform: none; \}/)
-  assert.match(pcss, /\.cmp-empty \.cmp-link \{[^}]*color: var\(--wg-chip-text\);/)
+  assert.match(pcss, /\.cmp-empty \.cmp-link \{[^}]*color: var\(--wg-cmp-empty-link, var\(--wg-chip-text\)\);/)
   // closing the lightbox refocuses the opener only while it is still on the page
   assert.match(readFileSync('src/composables/usePhotoLightbox.js', 'utf8'), /if \(el\?\.isConnected\) el\.focus/)
 })

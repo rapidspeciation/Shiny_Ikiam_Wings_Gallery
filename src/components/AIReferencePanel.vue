@@ -512,20 +512,16 @@ const altFor = (p, i) => (tab.value === 'field'
 /* a candidate other than the top match: the selected row's green, so it is clear which taxon is shown */
 .cmp-taxon.compared { padding: .1rem .45rem .1rem .6rem; border-radius: 4px; background: var(--wg-sel-bg); box-shadow: inset 3px 0 0 #16a34a; color: var(--wg-text-strong); font-weight: 600; }
 .cmp-pct { margin-left: .2rem; font-variant-numeric: tabular-nums; }
-.cmp-tile { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; background: var(--wg-card-2); border: 1px solid var(--wg-line-strong); }
-/* light: a light neutral frame around a whole photo; dark: the deep frame */
-:global([data-bs-theme="dark"]) .cmp-tile { background: #0f172a; }
+.cmp-tile { position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 8px; background: var(--wg-cmp-tile-bg, var(--wg-card-2)); border: 1px solid var(--wg-line-strong); }
 .cmp-hit { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
 .cmp-tile :deep(.crop-img > img) { transition: transform .16s ease; }
 /* hover zoom, except while numbered wing outlines are drawn (they must stay on the wings) */
 @media (hover: hover) { .cmp-tile:not(.marked):hover :deep(.crop-img > img) { transform: scale(1.03); } }
-.cmp-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: .75rem; text-align: center; font-size: .8rem; color: var(--wg-text-2); }
+.cmp-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; padding: .75rem; text-align: center; font-size: .8rem; color: var(--wg-cmp-empty, var(--wg-text-2)); }
 .cmp-empty-msg { font-weight: 600; }
-.cmp-empty .cmp-link { display: inline-flex; align-items: center; min-height: 30px; color: var(--wg-chip-text); }
+.cmp-empty .cmp-link { display: inline-flex; align-items: center; min-height: 30px; color: var(--wg-cmp-empty-link, var(--wg-chip-text)); }
 .cmp-alt-btn { min-height: 34px; padding: 0 .75rem; border: 1px solid var(--wg-chip-border); border-radius: 999px; background: var(--wg-chip-bg); color: var(--wg-chip-text); font-size: .8rem; font-weight: 600; }
 .cmp-alt-btn:hover { background: var(--wg-chip-hover); }
-:global([data-bs-theme="dark"]) .cmp-empty { color: #e2e8f0; }
-:global([data-bs-theme="dark"]) .cmp-empty .cmp-link { color: #9ec5fe; }
 /* bottom centre, clear of the midpoint arrows, the counter and the corner buttons (full size appears once loaded) */
 .cmp-loading { position: absolute; left: 50%; top: auto; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: .4rem;
   padding: 4px 10px; border-radius: 6px; background: rgba(15, 23, 42, 0.78); color: #fff; font-size: .75rem; white-space: nowrap; pointer-events: none; }

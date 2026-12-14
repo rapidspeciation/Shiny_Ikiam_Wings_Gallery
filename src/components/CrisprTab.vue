@@ -1,22 +1,17 @@
 <script setup>
-import { ref, computed, provide } from 'vue'
-import { useDataset } from '../composables/useDataset.js'
-import { useGallery } from '../composables/useGallery.js'
-import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
-import ShareViewButton from './ShareViewButton.vue'
+import { ref } from 'vue'
+import { useGalleryTab } from '../composables/useGalleryTab.js'
+import { useCascadingFilters } from '../composables/useCascadingFilters.js'
 import { useShareView } from '../composables/useShareView.js'
 import FilterSelect from './FilterSelect.vue'
-import PhotoGrid from './PhotoGrid.vue'
-
-const { data: rawData, loading, error, ensureLoaded } = useDataset('crispr', './data/crispr.json')
-// filters whose option list is still empty once the data is in hide themselves (FilterSelect)
-provide('filterDataReady', computed(() => (rawData.value?.length ?? 0) > 0))
-
-const { columns, sortBy, sortOrder, side, onlyPhotos, onePerSubspecies } = useGlobalGalleryOptions()
+import SexFilterSelect from './SexFilterSelect.vue'
+import GalleryTabShell from './GalleryTabShell.vue'
 
 const {
+  rawData, loading, error, ensureLoaded,
+  columns, side,
   isFiltered, allMatches, paginatedData, hasMore, loadMore, applyFilters, queryCount
-} = useGallery(rawData, { sortBy, sortOrder, side, onlyPhotos, onePerSubspecies })
+} = useGalleryTab('crispr', './data/crispr.json')
 
 const filters = ref({
   species: [],
@@ -24,15 +19,15 @@ const filters = ref({
   mutant: 'All'
 })
 
-const getUnique = (field, data) => Array.from(new Set(data.map(i => i[field]).filter(x => x && x !== "NA"))).sort()
+const FILTER_LEVELS = [
+  { key: 'species', field: 'Species', multiple: true }
+]
 
-const speciesList = computed(() => getUnique('Species', rawData.value))
-
-
+const { options: filterOptions, matchesItem } = useCascadingFilters(rawData, filters, FILTER_LEVELS)
 
 const onShowPhotos = () => {
   applyFilters((item) => {
-    if (filters.value.species.length > 0 && !filters.value.species.includes(item.Species)) return false
+    if (!matchesItem(item)) return false
     if (filters.value.sex !== 'male and female' && item.Sex !== filters.value.sex) return false
     if (filters.value.mutant !== 'All' && filters.value.mutant !== 'Check') {
       if (item.Mutant !== filters.value.mutant) return false
@@ -44,41 +39,33 @@ const { shareUrl } = useShareView({ slug: 'crispr', filters, ensureLoaded, apply
 </script>
 
 <template>
-  <div>
-    <!-- Filters -->
-    <!-- Updated classes to col-6 col-md-3 -->
-    <div class="row g-3 mb-4">
-      <div class="col-6 col-md-3"><FilterSelect label="Species" v-model="filters.species" :options="speciesList" :multiple="true" /></div>
+  <GalleryTabShell
+    :share-url="shareUrl"
+    :query-count="queryCount"
+    :loading="loading"
+    :error="error"
+    :is-filtered="isFiltered"
+    :items="paginatedData"
+    :total-count="allMatches.length"
+    :has-more="hasMore"
+    :side="side"
+    :columns="columns"
+    @show-photos="onShowPhotos"
+    @load-more="loadMore"
+  >
+    <template #filters>
+      <div class="col-6 col-md-3"><FilterSelect label="Species" v-model="filters.species" :options="filterOptions.species.value" :multiple="true" /></div>
+      <div class="col-6 col-md-3"><SexFilterSelect id="crispr-sex" v-model="filters.sex" /></div>
       <div class="col-6 col-md-3">
-         <label class="form-label small fw-bold" for="crispr-sex">Sex</label>
-         <select id="crispr-sex" class="form-select" v-model="filters.sex">
-           <option>male and female</option>
-           <option>male</option>
-           <option>female</option>
-         </select>
+        <label class="form-label small fw-bold" for="crispr-mutant">Mutant</label>
+        <select id="crispr-mutant" class="form-select" v-model="filters.mutant">
+          <option>All</option>
+          <option>Yes</option>
+          <option>No</option>
+          <option>Check</option>
+          <option>NA</option>
+        </select>
       </div>
-      <div class="col-6 col-md-3">
-         <label class="form-label small fw-bold" for="crispr-mutant">Mutant</label>
-         <select id="crispr-mutant" class="form-select" v-model="filters.mutant">
-           <option>All</option>
-           <option>Yes</option>
-           <option>No</option>
-           <option>Check</option>
-           <option>NA</option>
-         </select>
-      </div>
-    </div>
-
-    <div class="mb-4 text-center">
-      <button class="btn btn-primary px-5 fw-bold" @click="onShowPhotos">Show Photos</button>
-      <ShareViewButton class="ms-2" :get-url="shareUrl" />
-    </div>
-
-    <PhotoGrid
-      :scroll-key="queryCount"
-      :loading="loading" :error="error" :isFiltered="isFiltered"
-      :items="paginatedData" :totalCount="allMatches.length" :hasMore="hasMore"
-      :side="side" :columns="columns" @loadMore="loadMore"
-    />
-  </div>
+    </template>
+  </GalleryTabShell>
 </template>

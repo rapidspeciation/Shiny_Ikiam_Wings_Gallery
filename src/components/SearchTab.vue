@@ -108,6 +108,12 @@ const displayResults = computed(() => {
     Insectary: applyGlobalPipeline(results.value.Insectary, options)
   }
 })
+const RESULT_GROUPS = ['Collection', 'CRISPR', 'Insectary']
+const visibleResultSections = computed(() =>
+  RESULT_GROUPS
+    .map(label => ({ label, items: displayResults.value[label] }))
+    .filter(section => section.items.length > 0)
+)
 const { shareUrl } = useShareView({ slug: 'search', filters: searchFilters,
   ensureLoaded: () => Promise.all([ensureCollectionLoaded(), ensureCrisprLoaded(), ensureInsectaryLoaded()]), apply: performSearch })
 </script>
@@ -144,42 +150,24 @@ const { shareUrl } = useShareView({ slug: 'search', filters: searchFilters,
 
     <!-- at least a screen tall, so a single result can scroll up under the navbar with its facts in view -->
     <div v-if="hasSearched && !loading" ref="resultsEl" class="search-results">
-      
-      <!-- Collection Results -->
-      <div v-if="displayResults.Collection.length > 0" class="mb-5">
-        <h4 class="border-bottom pb-2">Collection Results ({{ displayResults.Collection.length }})</h4>
-        <PhotoGrid 
-          :loading="false" :isFiltered="true" :items="displayResults.Collection" 
-          :totalCount="displayResults.Collection.length" :hasMore="false" hide-count
-          :side="side" :columns="columns" 
-        />
-      </div>
-
-      <!-- CRISPR Results -->
-      <div v-if="displayResults.CRISPR.length > 0" class="mb-5">
-        <h4 class="border-bottom pb-2">CRISPR Results ({{ displayResults.CRISPR.length }})</h4>
-        <PhotoGrid 
-          :loading="false" :isFiltered="true" :items="displayResults.CRISPR" 
-          :totalCount="displayResults.CRISPR.length" :hasMore="false" hide-count
-          :side="side" :columns="columns" 
-        />
-      </div>
-
-      <!-- Insectary Results -->
-      <div v-if="displayResults.Insectary.length > 0" class="mb-5">
-        <h4 class="border-bottom pb-2">Insectary Results ({{ displayResults.Insectary.length }})</h4>
-        <PhotoGrid 
-          :loading="false" :isFiltered="true" :items="displayResults.Insectary" 
-          :totalCount="displayResults.Insectary.length" :hasMore="false" hide-count
-          :side="side" :columns="columns" 
+      <div v-for="section in visibleResultSections" :key="section.label" class="mb-5">
+        <h4 class="border-bottom pb-2">{{ section.label }} Results ({{ section.items.length }})</h4>
+        <PhotoGrid
+          :loading="false"
+          :isFiltered="true"
+          :items="section.items"
+          :totalCount="section.items.length"
+          :hasMore="false"
+          hide-count
+          :side="side"
+          :columns="columns"
         />
       </div>
 
       <!-- No Results -->
-      <div v-if="displayResults.Collection.length === 0 && displayResults.CRISPR.length === 0 && displayResults.Insectary.length === 0" class="text-center text-muted mt-5">
+      <div v-if="visibleResultSections.length === 0" class="text-center text-muted mt-5">
         No results found for these IDs.
       </div>
-
     </div>
   </div>
 </template>

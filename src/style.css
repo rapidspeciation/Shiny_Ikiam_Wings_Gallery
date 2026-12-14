@@ -42,6 +42,9 @@
   --wg-uncertain-accent: #b45309; /* uncertain top match, look-alike notes: 4.9:1 on the facts box */
   --wg-uncertain-text: #92400e;   /* 7.0:1 on the facts box */
   --wg-guide-accent: #1d4ed8;  /* visual guide card outline: 6.7:1 on white */
+  --wg-cmp-tile-bg: var(--wg-card-2);
+  --wg-cmp-empty: var(--wg-text-2);
+  --wg-cmp-empty-link: var(--wg-chip-text);
   color-scheme: light;         /* Light chosen on a dark system: light scrollbars and form controls */
 }
 
@@ -82,6 +85,9 @@
   --wg-uncertain-accent: #fbbf24;
   --wg-uncertain-text: #fcd34d; /* 9:1 on the facts box */
   --wg-guide-accent: #6ea8fe;  /* 6.2:1 on the card */
+  --wg-cmp-tile-bg: #0f172a;
+  --wg-cmp-empty: #e2e8f0;
+  --wg-cmp-empty-link: #9ec5fe;
   color-scheme: dark;
 }
 
