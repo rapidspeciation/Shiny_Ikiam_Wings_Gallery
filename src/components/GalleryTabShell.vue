@@ -7,13 +7,13 @@ defineProps({
   buttonLabel: { type: String, default: 'Show Photos' },
   queryCount: { type: Number, default: 0 },
   loading: { type: Boolean, default: false },
-  error: { type: [String, Object, null], default: null },
+  error: { type: String, default: null },
   isFiltered: { type: Boolean, default: false },
   items: { type: Array, default: () => [] },
   totalCount: { type: Number, default: 0 },
   hasMore: { type: Boolean, default: false },
   side: { type: String, required: true },
-  columns: { type: Number, required: true }
+  columns: { type: [String, Number], default: 'Auto' }
 })
 
 const emit = defineEmits(['show-photos', 'load-more'])

@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, getCurrentScope, onScopeDispose } from 'vue'
 import { getStatus, wakeBackend, HAS_BACKEND } from '../utils/aiPredict.js'
 
 // How long to wait before declaring the server DOWN instead of "still waking". A cold
@@ -237,6 +237,10 @@ export function useSpaceWarmup({
   function cleanup() {
     clearReadyTimer()
     stopPolling()
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(cleanup)
   }
 
   // When the Space reports ready during warm-up, flash the green confirmation then hide.

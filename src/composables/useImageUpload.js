@@ -1,4 +1,4 @@
-import { ref, computed } from 'vue'
+import { ref, computed, getCurrentScope, onScopeDispose } from 'vue'
 import { readGpsFromFile } from '../utils/exifGps.js'
 
 export const HEIC_ERROR_MESSAGE =
@@ -49,25 +49,39 @@ export function extractClipboardImageFiles(clipboardData) {
     .filter(Boolean)
 }
 
-function loadImage(file) {
+function loadImageFromUrl(objectUrl) {
   return new Promise((res, rej) => {
     const img = new Image()
     img.onload = () => res(img)
     img.onerror = () => rej(new Error('decode'))
-    img.src = URL.createObjectURL(file)
+    img.src = objectUrl
   })
 }
 
 // Downscale on-device so the free-tier backend isn't fed 8–20 MB phone photos.
-export async function downscaleImageFile(file, maxEdge = 1600, q = 0.85) {
-  const img = await loadImage(file)
-  const { width: w, height: h } = computeDownscaleSize(img.width, img.height, maxEdge)
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  c.getContext('2d').drawImage(img, 0, 0, w, h)
-  URL.revokeObjectURL(img.src)
-  return await new Promise((r) => c.toBlob(r, 'image/jpeg', q))
+// Always revokes its temporary decoder blob URL in `finally`, even if decode fails.
+export async function downscaleImageFile(
+  file,
+  maxEdge = 1600,
+  q = 0.85,
+  {
+    createObjectURL = (f) => URL.createObjectURL(f),
+    revokeObjectURL = (u) => URL.revokeObjectURL(u),
+    loadImageFn = loadImageFromUrl
+  } = {}
+) {
+  const objectUrl = createObjectURL(file)
+  try {
+    const img = await loadImageFn(objectUrl)
+    const { width: w, height: h } = computeDownscaleSize(img.width, img.height, maxEdge)
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    c.getContext('2d').drawImage(img, 0, 0, w, h)
+    return await new Promise((r) => c.toBlob(r, 'image/jpeg', q))
+  } finally {
+    revokeObjectURL(objectUrl)
+  }
 }
 
 /**
@@ -88,50 +102,68 @@ export function useImageUpload({
   const dragActive = ref(false)      // full-page drag overlay
   let nextId = 0
   let dragDepth = 0
+  let generation = 0                 // bumped by clearAll()/dispose() to discard stale async additions
+  let activePreparations = 0
+  let attachedTarget = null
 
   async function addFiles(fileList) {
     const files = Array.from(fileList || [])
     if (!files.length) return
+    const batchGen = generation
+    activePreparations++
     preparing.value = true
-    for (const file of files) {
-      const id = `img_${++nextId}`
-      const check = validateImageFile(file)
-      if (!check.valid) {
-        items.value.push({
-          id,
-          name: file?.name || 'image',
-          previewUrl: null,
-          blob: null,
-          status: 'invalid',
-          error: check.error
-        })
-        continue
+    try {
+      for (const file of files) {
+        if (batchGen !== generation) break
+        const id = `img_${++nextId}`
+        const check = validateImageFile(file)
+        if (!check.valid) {
+          items.value.push({
+            id,
+            name: file?.name || 'image',
+            previewUrl: null,
+            blob: null,
+            status: 'invalid',
+            error: check.error
+          })
+          continue
+        }
+        const previewUrl = createObjectURL(file)
+        try {
+          // GPS stays in the browser
+          const [blob, gps] = await Promise.all([downscaleFn(file), readGpsFn(file)])
+          if (batchGen !== generation) {
+            revokeObjectURL(previewUrl)
+            break
+          }
+          items.value.push({
+            id,
+            name: file.name || `pasted-${nextId}.jpg`,
+            previewUrl,
+            blob,
+            gps,
+            status: 'ready',
+            error: null
+          })
+        } catch {
+          if (batchGen !== generation) {
+            revokeObjectURL(previewUrl)
+            break
+          }
+          items.value.push({
+            id,
+            name: file.name || 'image',
+            previewUrl,
+            blob: null,
+            status: 'invalid',
+            error: DECODE_ERROR_MESSAGE
+          })
+        }
       }
-      const previewUrl = createObjectURL(file)
-      try {
-        // GPS stays in the browser
-        const [blob, gps] = await Promise.all([downscaleFn(file), readGpsFn(file)])
-        items.value.push({
-          id,
-          name: file.name || `pasted-${nextId}.jpg`,
-          previewUrl,
-          blob,
-          gps,
-          status: 'ready',
-          error: null
-        })
-      } catch {
-        items.value.push({
-          id,
-          name: file.name || 'image',
-          previewUrl,
-          blob: null,
-          status: 'invalid',
-          error: DECODE_ERROR_MESSAGE
-        })
-      }
+    } finally {
+      activePreparations = Math.max(0, activePreparations - 1)
+      preparing.value = activePreparations > 0
     }
-    preparing.value = false
   }
 
   function onPick(e) {
@@ -153,6 +185,7 @@ export function useImageUpload({
   }
 
   function clearAll() {
+    generation++
     revokeAll()
     items.value = []
     onClear?.()
@@ -192,7 +225,16 @@ export function useImageUpload({
     }
   }
 
+  function resetDragState() {
+    dragDepth = 0
+    dragActive.value = false
+    isOver.value = false
+  }
+
   function attachListeners(target = window) {
+    if (!target || attachedTarget === target) return
+    if (attachedTarget) detachListeners(attachedTarget)
+    attachedTarget = target
     target.addEventListener('dragenter', onWinDragEnter)
     target.addEventListener('dragover', onWinDragOver)
     target.addEventListener('dragleave', onWinDragLeave)
@@ -200,12 +242,28 @@ export function useImageUpload({
     target.addEventListener('paste', onPaste)
   }
 
-  function detachListeners(target = window) {
+  function detachListeners(target = attachedTarget) {
+    if (!target) {
+      resetDragState()
+      return
+    }
     target.removeEventListener('dragenter', onWinDragEnter)
     target.removeEventListener('dragover', onWinDragOver)
     target.removeEventListener('dragleave', onWinDragLeave)
     target.removeEventListener('drop', onWinDrop)
     target.removeEventListener('paste', onPaste)
+    if (attachedTarget === target) attachedTarget = null
+    resetDragState()
+  }
+
+  function dispose() {
+    generation++
+    detachListeners()
+    revokeAll()
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(dispose)
   }
 
   return {
@@ -220,6 +278,7 @@ export function useImageUpload({
     clearAll,
     revokeAll,
     attachListeners,
-    detachListeners
+    detachListeners,
+    dispose
   }
 }

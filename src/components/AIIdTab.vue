@@ -51,7 +51,7 @@ const fileInput = ref(null)
 const cameraInput = ref(null)
 const {
   items, preparing, isOver, dragActive, validItems,
-  onPick, removeItem, clearAll, revokeAll, attachListeners, detachListeners,
+  onPick, removeItem, clearAll, attachListeners, detachListeners, dispose: disposeUpload,
 } = useImageUpload({
   onRemove(id) {
     const ri = results.value.findIndex((x) => x.id === id)
@@ -75,15 +75,15 @@ onMounted(async () => {
   checklist.value = await getChecklist()   // fallback rule only (spatial files unavailable)
   for (const r of results.value) if (r.leaves) updateSuggest(r)
 })
-// keep-alive caches this tab; re-ping + re-show warm state on return in case it dozed off.
-onActivated(() => wakeAndWarm())
-// leaving the tab: drop the warm notice and stop the idle poll (a running batch keeps its own).
-onDeactivated(() => endWarm())
+// keep-alive caches this tab; re-ping + re-show warm state and re-attach drop/paste on return.
+onActivated(() => { wakeAndWarm(); attachListeners(window) })
+// leaving the tab: drop the warm notice, stop idle poll, and detach window drag/paste listeners
+// (a running inference batch keeps its own poll and results untouched).
+onDeactivated(() => { endWarm(); detachListeners(window) })
 onBeforeUnmount(() => {
-  detachListeners(window)
+  disposeUpload()
   mobileMq?.removeEventListener?.('change', onMq)
   cleanupWarmup()
-  revokeAll()
 })
 
 // ---- geographic prior (per photo) ----
