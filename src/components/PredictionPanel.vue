@@ -11,13 +11,20 @@ import {
   getPredictions, getSexPrediction, getFormPrediction, predictionDiffers, getPredictionMissingReason,
 } from '../composables/useCurationData.js'
 import { useTaxonDrawer } from '../composables/useTaxonDrawer.js'
-import { speciesOf } from '../utils/taxonTree.js'
 import TaxonTree from './TaxonTree.vue'
 import { resolveCamid } from '../utils/galleryPipeline.js'
-import { REVIEW_RANKS, rankComparison, recordedPredictionEvidence, recordedTaxonomy } from '../utils/taxonomy.js'
+import { REVIEW_RANKS, rankComparison, recordedTaxonomy } from '../utils/taxonomy.js'
 import { formatSexPrediction, sexComparison } from '../utils/sexPrediction.js'
 import { fmtPct } from '../utils/aiCandidates.js'
 import { predictionFitNote } from '../utils/predictionCoverage.js'
+import {
+  formatCalibratedPct,
+  formatDiffersText,
+  publicMissingReason,
+  suggestedSubspecies,
+  formatSuggestedSubspecies,
+  buildRecordedTreeContext,
+} from '../utils/predictionSummary.js'
 
 // `item` drives the existing CAMID-based curation flow (Collection tab).
 // `prediction` passes a model result directly (no CAMID, no recorded taxon).
@@ -45,13 +52,7 @@ const camid = computed(() => resolveCamid(props.item))
 
 const recorded = computed(() => recordedTaxonomy(props.item))
 const recordedSpecies = computed(() => recorded.value.species)
-const recordedSubsp = computed(() => recorded.value.subspecies)
-const recordedTaxon = computed(() => {
-  const sp = recordedSpecies.value, ssp = recordedSubsp.value
-  if (sp && ssp) return ssp.startsWith(sp) ? ssp : `${sp} ${ssp}`
-  return sp
-})
-const hasRecordedSubsp = computed(() => !!recordedSubsp.value)
+const hasRecordedSubsp = computed(() => !!recorded.value.subspecies)
 
 const side = computed(() => pred.value?.side || '')
 // Out-of-fold or final-fit, and which file the row came from (predictionCoverage.js).
@@ -59,27 +60,20 @@ const fitNote = computed(() => predictionFitNote(toRaw(pred.value)))
 const topSpeciesName = computed(() => pred.value?.species?.[0]?.[0] || '')
 // A direct prediction from a calibrated head carries the top species' calibrated
 // confidence (Collection predictions have none, so their header is unchanged).
-const calibratedPct = computed(() => {
-  const c = pred.value?.display_confidence?.species
-  return typeof c === 'number' && Number.isFinite(c) ? fmtPct(c) : ''
-})
+const calibratedPct = computed(() => formatCalibratedPct(pred.value))
 
 // "differs from recorded" badge uses the SAME helper as the gallery filter, and names
 // what differs: the species, the sex, or both.
 const differs = computed(() => predictionDiffers(props.item, pred.value))
 const sexDiffers = computed(() => sexState.value === 'ready' && sexComparison(props.item, sexPred.value) === 'differs')
-const differsText = computed(() => {
-  const sp = state.value === 'ready' && differs.value
-  if (sp && sexDiffers.value) return 'species and sex differ from recorded'
-  if (sp) return 'species differs from recorded'
-  if (sexDiffers.value) return 'sex differs from recorded'
-  return ''
-})
+const differsText = computed(() => formatDiffersText({
+  ready: state.value === 'ready',
+  speciesDiffers: differs.value,
+  sexDiffers: sexDiffers.value,
+}))
 
 const rankRows = computed(() => REVIEW_RANKS.map(rank => rankComparison(props.item, pred.value, rank)))
-const publicReason = (reason) => String(reason || '')
-  .replaceAll('candidate-D', 'corrected model')
-  .replaceAll('OOF', 'held-out')
+const publicReason = publicMissingReason
 
 // model form (colour morph) disagrees with a recorded form
 const formDiffers = computed(() => {
@@ -87,44 +81,13 @@ const formDiffers = computed(() => {
   return !!(f && f.recorded && f.recorded !== f.form)
 })
 
-// A subspecies suggestion only makes sense when the model's top subspecies belongs
-// to its top predicted species AND has real confidence. The flat subspecies list
-// always holds *some* trinomial, so without this guard a confident species-level
-// call (e.g. Echydna punctata 99.7%, a species with no subspecies) would wrongly
-// "suggest" an unrelated ~0% subspecies. '' when there's nothing sensible to suggest.
-const SUGGEST_MIN = 0.05
-const suggestedSubsp = computed(() => {
-  const top = pred.value?.subspecies?.[0]
-  if (!top) return ''
-  const [name, prob] = top
-  if (!(prob >= SUGGEST_MIN)) return ''
-  if (speciesOf(name).toLowerCase() !== topSpeciesName.value.toLowerCase()) return ''
-  return name
-})
-// chip text for that suggestion: the subspecies epithet and its probability
-const suggestedSubspText = computed(() => {
-  const name = suggestedSubsp.value
-  if (!name) return ''
-  const prob = pred.value?.subspecies?.[0]?.[1]
-  return `suggests ssp. ${name.split(/\s+/).pop()}${typeof prob === 'number' ? ' · ' + fmtPct(prob) : ''}`
-})
+const suggestedSubsp = computed(() => suggestedSubspecies(pred.value, topSpeciesName.value))
+const suggestedSubspText = computed(() => formatSuggestedSubspecies(pred.value, topSpeciesName.value))
 
 // --- Taxonomy table (shared TaxonTree; logic in utils/taxonTree.js) ----------
 // The recorded taxon always appears in the table: the collection row supplies its
 // identity and the prediction arrays supply any matching probability.
-const treeRecorded = computed(() => {
-  if (!recordedSpecies.value) return null
-  const subspecies = hasRecordedSubsp.value ? recordedTaxon.value : ''
-  return {
-    species: recordedSpecies.value,
-    subspecies,
-    evidence: {
-      genus: recordedPredictionEvidence(props.item, pred.value, 'genus'),
-      species: recordedPredictionEvidence(props.item, pred.value, 'species'),
-      subspecies: subspecies ? recordedPredictionEvidence(props.item, pred.value, 'subspecies') : null,
-    },
-  }
-})
+const treeRecorded = computed(() => buildRecordedTreeContext(props.item, pred.value))
 // A taxon clicked in the table opens the compare drawer next to this specimen.
 const { state: drawer, openDrawer } = useTaxonDrawer()
 const selectedHere = computed(() => (drawer.open && drawer.item === props.item ? drawer.taxon : ''))

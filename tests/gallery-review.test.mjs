@@ -231,7 +231,7 @@ test('upstream review surface retains prediction controls and wing-box behavior'
 })
 
 test('AI Identifier About copy uses one matched-prior Top-1 and Top-5 contract', () => {
-  const about = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  const about = readFileSync('src/components/AIIdAboutCard.vue', 'utf8')
   for (const obsolete of ['Classifier v2', 'Segmenter v2', 'Version 2']) {
     assert.doesNotMatch(about, new RegExp(obsolete))
   }

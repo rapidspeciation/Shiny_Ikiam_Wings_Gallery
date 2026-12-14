@@ -64,10 +64,14 @@ test('confidences that round to 100% read ">99%", not certainty', async () => {
   )
 })
 
-test('the prediction chip names what differs from the record', () => {
+test('the prediction chip names what differs from the record', async () => {
   const panel = readFileSync('src/components/PredictionPanel.vue', 'utf8')
-  assert.match(panel, /species differs from recorded/)
-  assert.match(panel, /sex differs from recorded/)
-  assert.match(panel, /species and sex differ from recorded/)
+  assert.match(panel, /formatDiffersText/)
   assert.doesNotMatch(panel, /No subspecies recorded/)
+  const { formatDiffersText } = await import('../src/utils/predictionSummary.js')
+  assert.equal(formatDiffersText({ ready: true, speciesDiffers: true, sexDiffers: false }), 'species differs from recorded')
+  assert.equal(formatDiffersText({ ready: true, speciesDiffers: false, sexDiffers: true }), 'sex differs from recorded')
+  assert.equal(formatDiffersText({ ready: true, speciesDiffers: true, sexDiffers: true }), 'species and sex differ from recorded')
+  assert.equal(formatDiffersText({ ready: false, speciesDiffers: true, sexDiffers: true }), 'sex differs from recorded')
+  assert.equal(formatDiffersText({ ready: true, speciesDiffers: false, sexDiffers: false }), '')
 })

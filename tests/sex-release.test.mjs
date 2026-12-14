@@ -12,7 +12,7 @@ test('published sex release uses the androconial-strip CNN OOF scores and states
  assert.equal(rows.CAM070978.sex,'female')
  assert.equal(rows.CAM070978.supported,true)
  assert.equal(Object.values(rows).filter(r=>r.evaluation_provenance.partition==='unlabelled_target').length,347)
-  const about=read('src/components/AIIdTab.vue')
+  const about=read('src/components/AIIdAboutCard.vue')
  assert.match(about,/Sex prediction is not yet supported for uploaded photos\./)
  assert.match(about,/94\.0%/)
  assert.match(about,/3,462/)

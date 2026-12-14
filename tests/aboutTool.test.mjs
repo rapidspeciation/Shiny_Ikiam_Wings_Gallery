@@ -3,8 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 const DATE = /<strong>(\d{1,2} (?:September|October|November|December) 2026):<\/strong>/g
+const ABOUT_FILE = 'src/components/AIIdAboutCard.vue'
+
 test('About shows current held-out results and dated history separately', () => {
-  const about = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  const aiTab = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  assert.match(aiTab, /<AIIdAboutCard\s*\/>/)
+  const about = readFileSync(ABOUT_FILE, 'utf8')
   const current = about.split('<strong>Changelog</strong>')[0].split('About this tool')[1]
   assert.doesNotMatch(current, /<strong>\d{1,2} (September|October|November|December) 2026:<\/strong>/)
   for (const copy of ['3,829', 'Collection accuracy', 'AI Identifier accuracy',
@@ -34,7 +38,7 @@ test('About shows current held-out results and dated history separately', () => 
 })
 
 test('About changelog has one entry per date and describes the spatial location prior', () => {
-  const about = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  const about = readFileSync(ABOUT_FILE, 'utf8')
   const log = about.split('<strong>Changelog</strong>')[1]
   const dates = [...log.matchAll(DATE)].map((m) => m[1])
   assert.equal(new Set(dates).size, dates.length, 'one changelog entry per date')
@@ -61,18 +65,18 @@ test('About changelog has one entry per date and describes the spatial location 
 })
 
 test('the Supported label is gone: About and the changelog explain only Uncertain', () => {
-  const about = readFileSync('src/components/AIIdTab.vue', 'utf8').split('About this tool')[1]
+  const about = readFileSync(ABOUT_FILE, 'utf8').split('About this tool')[1]
   assert.doesNotMatch(about, /Supported/)
   assert.match(about.replace(/\s+/g, ' '), /A prediction is marked <strong>Uncertain<\/strong> when its confidence is below 85%/)
 })
 
 test('About text does not expose internal model names (links excluded)', () => {
-  const about = readFileSync('src/components/AIIdTab.vue', 'utf8').split('About this tool')[1].replace(/href="[^"]*"/g, '')
+  const about = readFileSync(ABOUT_FILE, 'utf8').split('About this tool')[1].replace(/href="[^"]*"/g, '')
   for (const internal of [/\bv6\b/i, /Wings-v\d/i, /wing_seg/i, /Candidate D/, /\bG1000\b|\bV1000\b|\bVF_DH_PARTS\b/]) assert.doesNotMatch(about, internal)
 })
 
 test('About names the three-backbone classifier, its calibration and guides, with the DINOv3 attribution', () => {
-  const src = readFileSync('src/components/AIIdTab.vue', 'utf8')
+  const src = readFileSync(ABOUT_FILE, 'utf8')
   const about = src.split('About this tool')[1]
   const current = about.split('<strong>Changelog</strong>')[0].replace(/\s+/g, ' ')
   for (const copy of ['<strong>BioCLIP 2.5-H</strong>', '<strong>DINOv2-S</strong>', '<strong>Meta DINOv3-S</strong>',

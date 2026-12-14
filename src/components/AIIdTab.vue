@@ -28,6 +28,7 @@ import TaxonTree from './TaxonTree.vue'
 import AIReferencePanel from './AIReferencePanel.vue'
 import InferenceProgress from './InferenceProgress.vue'
 import ConfirmarVisualCard from './ConfirmarVisualCard.vue'
+import AIIdAboutCard from './AIIdAboutCard.vue'
 import {
   taxonInfo, fmtPct, lowConfidenceMessage, CALIBRATED_SPECIES_CUT, MODERATE_CONFIDENCE,
   preferredSubspeciesFor, topMatchSubspecies,
@@ -36,105 +37,35 @@ import { lifeStageNote } from '../utils/lifeStage.js'
 import { IMMATURE_TEXT, absorbsLifeNote, immatureTabLabel, immatureItalic } from '../utils/immatureId.js'
 import { keepSelection, genusMembers, rankOf, speciesOf } from '../utils/taxonTree.js'
 import { loadConfirmarManifest, resolveConfirmarForSide, confirmarContextForLoc } from '../utils/confirmarVisualRouter.js'
-import { predictStream, predictOne, rankLeaves, getStatus, makeJobId, wakeBackend, HAS_BACKEND, PREDICTION_CACHE_VERSION } from '../utils/aiPredict.js'
+import { predictStream, predictOne, rankLeaves, makeJobId, PREDICTION_CACHE_VERSION } from '../utils/aiPredict.js'
 import { suggestLocations, speciesProbs, countryList, countryName, checklistCountry } from '../utils/geoPrior.js'
 import { getGeoPrior, getCountryPresence, resolvePrior, cachedPrior, suggestEcRegion } from '../utils/geoSpatial.js'
-import { readGpsFromFile } from '../utils/exifGps.js'
 import { getChecklist } from '../composables/useCurationData.js'
 import { useMediaQuery } from '../composables/useMediaQuery.js'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
+import { useImageUpload } from '../composables/useImageUpload.js'
+import { useSpaceWarmup } from '../composables/useSpaceWarmup.js'
 
-// ---- intake ----
-const items = ref([])              // { id, name, previewUrl, blob, status, error }
-const preparing = ref(false)
+// ---- intake (file validation, downscaling, EXIF GPS, page drag/drop & paste) ----
 const fileInput = ref(null)
 const cameraInput = ref(null)
-const isOver = ref(false)
-const dragActive = ref(false)      // full-page drag overlay
-let _id = 0
-
-function loadImage(file) {
-  return new Promise((res, rej) => {
-    const img = new Image()
-    img.onload = () => res(img)
-    img.onerror = () => rej(new Error('decode'))
-    img.src = URL.createObjectURL(file)
-  })
-}
-
-// Downscale on-device so the free-tier backend isn't fed 8–20 MB phone photos.
-async function downscale(file, maxEdge = 1600, q = 0.85) {
-  const img = await loadImage(file)
-  const scale = Math.min(1, maxEdge / Math.max(img.width, img.height))
-  const w = Math.round(img.width * scale), h = Math.round(img.height * scale)
-  const c = document.createElement('canvas')
-  c.width = w; c.height = h
-  c.getContext('2d').drawImage(img, 0, 0, w, h)
-  URL.revokeObjectURL(img.src)
-  return await new Promise((r) => c.toBlob(r, 'image/jpeg', q))
-}
-
-async function addFiles(fileList) {
-  const files = Array.from(fileList || [])
-  if (!files.length) return
-  preparing.value = true
-  for (const file of files) {
-    const id = `img_${++_id}`
-    if (!file.type.startsWith('image/') || /\.hei[cf]$/i.test(file.name)) {
-      items.value.push({ id, name: file.name || 'image', previewUrl: null, blob: null, status: 'invalid',
-        error: /\.hei[cf]$/i.test(file.name) ? 'HEIC isn\'t supported in browsers; set your camera to "Most Compatible" (JPEG).' : 'Not an image file.' })
-      continue
-    }
-    const previewUrl = URL.createObjectURL(file)
-    try {
-      const [blob, gps] = await Promise.all([downscale(file), readGpsFromFile(file)])   // GPS stays in the browser
-      items.value.push({ id, name: file.name || `pasted-${_id}.jpg`, previewUrl, blob, gps, status: 'ready', error: null })
-    } catch {
-      items.value.push({ id, name: file.name || 'image', previewUrl, blob: null, status: 'invalid', error: 'Could not read this image.' })
-    }
-  }
-  preparing.value = false
-}
-
-function onPick(e) { if (e.target.files?.length) addFiles(e.target.files); e.target.value = '' }
-function removeItem(id) {
-  const i = items.value.findIndex((x) => x.id === id)
-  if (i >= 0) { if (items.value[i].previewUrl) URL.revokeObjectURL(items.value[i].previewUrl); items.value.splice(i, 1) }
-  const ri = results.value.findIndex((x) => x.id === id)
-  if (ri >= 0) results.value.splice(ri, 1)
-  if (activeId.value === id) activeId.value = results.value[0]?.id || ''
-}
-function clearAll() {
-  items.value.forEach((it) => it.previewUrl && URL.revokeObjectURL(it.previewUrl))
-  items.value = []; results.value = []; errorMsg.value = ''; activeId.value = ''
-}
-const validItems = computed(() => items.value.filter((i) => i.status === 'ready' && i.blob))
-
-// ---- drop anywhere on the page + paste from clipboard ----
-const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files')
-let dragDepth = 0
-function onWinDragEnter(e) { if (hasFiles(e)) { dragDepth++; dragActive.value = true } }
-function onWinDragOver(e) { if (hasFiles(e)) e.preventDefault() }   // allow the drop
-function onWinDragLeave(e) { if (hasFiles(e)) { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dragActive.value = false } }
-function onWinDrop(e) {
-  if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles(e.dataTransfer.files) }
-  dragDepth = 0; dragActive.value = false
-}
-function onPaste(e) {
-  const files = Array.from(e.clipboardData?.items || [])
-    .filter((it) => it.kind === 'file' && it.type.startsWith('image/'))
-    .map((it) => it.getAsFile())
-    .filter(Boolean)
-  if (files.length) { e.preventDefault(); addFiles(files) }
-}
+const {
+  items, preparing, isOver, dragActive, validItems,
+  onPick, removeItem, clearAll, revokeAll, attachListeners, detachListeners,
+} = useImageUpload({
+  onRemove(id) {
+    const ri = results.value.findIndex((x) => x.id === id)
+    if (ri >= 0) results.value.splice(ri, 1)
+    if (activeId.value === id) activeId.value = results.value[0]?.id || ''
+  },
+  onClear() {
+    results.value = []; errorMsg.value = ''; activeId.value = ''
+  },
+})
 
 onMounted(async () => {
-  wakeBackend(); startWarm()   // wake the Space + show its warm state the moment the tab opens
-  window.addEventListener('dragenter', onWinDragEnter)
-  window.addEventListener('dragover', onWinDragOver)
-  window.addEventListener('dragleave', onWinDragLeave)
-  window.addEventListener('drop', onWinDrop)
-  window.addEventListener('paste', onPaste)
+  wakeAndWarm()   // wake the Space + show its warm state the moment the tab opens
+  attachListeners(window)
   if (typeof window.matchMedia === 'function') {
     mobileMq = window.matchMedia(MOBILE_QUERY)
     isMobile.value = mobileMq.matches
@@ -145,19 +76,14 @@ onMounted(async () => {
   for (const r of results.value) if (r.leaves) updateSuggest(r)
 })
 // keep-alive caches this tab; re-ping + re-show warm state on return in case it dozed off.
-onActivated(() => { wakeBackend(); startWarm() })
+onActivated(() => wakeAndWarm())
 // leaving the tab: drop the warm notice and stop the idle poll (a running batch keeps its own).
 onDeactivated(() => endWarm())
 onBeforeUnmount(() => {
-  if (readyTimer) { clearTimeout(readyTimer); readyTimer = null }
-  window.removeEventListener('dragenter', onWinDragEnter)
-  window.removeEventListener('dragover', onWinDragOver)
-  window.removeEventListener('dragleave', onWinDragLeave)
-  window.removeEventListener('drop', onWinDrop)
-  window.removeEventListener('paste', onPaste)
+  detachListeners(window)
   mobileMq?.removeEventListener?.('change', onMq)
-  stopPolling()
-  items.value.forEach((it) => it.previewUrl && URL.revokeObjectURL(it.previewUrl))
+  cleanupWarmup()
+  revokeAll()
 })
 
 // ---- geographic prior (per photo) ----
@@ -192,163 +118,12 @@ const results = ref([])   // see placeholder shape in run()
 const running = ref(false)
 const errorMsg = ref('')
 
-// ---- live progress notification (waking / loading / queue / analyzing) ----
-// While a batch runs we poll the backend's /status: it reports the model load stage
-// (so a cold Space shows "loading the model"), the queue depth (so a busy Space shows
-// "Nth in line"), and the representative request's step ("yolo"/"features"). null from
-// getStatus means the Space is unreachable, i.e. still waking from sleep.
-const statusInfo = ref(null)
-const statusChecked = ref(false) // true once the active poll window has received its first answer
-const pollTick = ref(0)          // bumps each poll so the time-based "down" cutoff re-evaluates
-const activeJobId = ref('')      // most recent in-flight job, for the substage line
+// ---- live progress notification & pre-identify warm-up (useSpaceWarmup) ----
 const batchTotal = ref(0)
 const batchDone = ref(0)
-let pollTimer = null
-let pollStartAt = 0              // ms epoch when the current wake/poll window began
-let pollSeq = 0                  // invalidates stale in-flight polls after stopPolling()
-
-// How long to wait before declaring the server DOWN instead of "still waking". A cold
-// fallback wake + model load runs ~1-2 min; past these the frontend stops spinning
-// forever (the old bug) and shows an honest, retryable error instead.
-const WAKE_GRACE_MS = 90000      // status unreachable (getStatus === null)
-const LOAD_GRACE_MS = 210000     // reachable but never becomes ready (loading/degraded)
-
-async function pollStatus() {
-  const seq = pollSeq
-  const info = await getStatus(activeJobId.value)
-  if (seq !== pollSeq) return
-  statusInfo.value = info
-  statusChecked.value = true
-  pollTick.value++
-}
-function startPolling() {
-  if (!HAS_BACKEND || pollTimer) return
-  pollSeq++
-  statusInfo.value = null
-  statusChecked.value = false
-  pollStartAt = Date.now()
-  pollStatus()
-  pollTimer = setInterval(pollStatus, 1200)
-}
-function stopPolling() {
-  pollSeq++
-  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
-  statusInfo.value = null; statusChecked.value = false; activeJobId.value = ''; pollStartAt = 0
-}
-// User hit "Try again" on the down notice: restart the wake window and re-ping. Any
-// request wakes the fallback if needed; if a backend recovers meanwhile, the next poll
-// flips the notice back to ready on its own.
-function retryWarm() {
-  pollStartAt = Date.now()
-  pollTick.value++
-  wakeBackend(true)
-  pollStatus()
-}
-
-// Shared "is the server actually down?" check for both the warm and running notices.
-// Returns a terminal 'down' notice (red, retryable) once we're past the grace window,
-// or null while it's still plausibly just waking/loading.
-function downNotice(s, elapsed) {
-  if (s === null && elapsed > WAKE_GRACE_MS) {
-    return { kind: 'down', title: 'Identifier is unavailable', retryable: true, progress: null,
-      detail: 'The server is not responding. It may be down or restarting. Please try again shortly.' }
-  }
-  if (s && s.stage === 'degraded' && elapsed > LOAD_GRACE_MS) {
-    return { kind: 'down', title: 'The model failed to load', retryable: true, progress: null,
-      detail: 'The server is up but the model is not loading. It keeps retrying; please try again in a minute.' }
-  }
-  if (s && !s.ready && s.stage !== 'degraded' && s.stage !== 'busy' && elapsed > LOAD_GRACE_MS) {
-    return { kind: 'down', title: 'Identifier is unavailable', retryable: true, progress: null,
-      detail: 'The model did not become ready in time. Please try again shortly.' }
-  }
-  return null
-}
-
-const SUBSTAGE = { yolo: 'detecting the wings', features: 'extracting wing features' }
-
-// Notice shown WHILE a batch is running: analyzing / loading / queue / waking.
-function runningNotice() {
-  const total = Math.max(1, batchTotal.value)
-  const counter = total > 1 ? ` (photo ${Math.min(batchDone.value + 1, total)} of ${total})` : ''
-  const frac = batchDone.value / total
-  if (!HAS_BACKEND) {
-    return { kind: 'analyzing', title: 'Analyzing' + counter, detail: 'Running the offline demo model.', progress: frac }
-  }
-  const s = statusInfo.value
-  const down = downNotice(s, pollStartAt ? Date.now() - pollStartAt : 0)
-  if (down) return down
-  if (s === null) {
-    if (!statusChecked.value) {
-      return { kind: 'analyzing', title: 'Analyzing' + counter, detail: 'On the server.', progress: frac }
-    }
-    return { kind: 'waking', title: 'Waking up the server',
-      detail: 'Waiting for the server to wake up; this can take up to a minute.', progress: null }
-  }
-  if (!s.ready && s.stage !== 'busy') {
-    return { kind: 'loading', title: 'Loading the model',
-      detail: 'Getting the classifier ready on the server (first run only).', progress: null }
-  }
-  const waiting = s.queue?.waiting || 0
-  if (waiting > 0) {
-    return { kind: 'queued', title: 'Waiting in queue',
-      detail: `${waiting} request${waiting > 1 ? 's' : ''} ahead of you`, progress: null }
-  }
-  const sub = SUBSTAGE[s.job] ? `, ${SUBSTAGE[s.job]}` : ''
-  return { kind: 'analyzing', title: 'Analyzing' + counter, detail: `On the server${sub}.`, progress: frac }
-}
-
-// ---- pre-identify warm-up indicator ----
-// On tab open we already ping the backend (wakeBackend). This surfaces that state so the
-// user knows whether the server is waking, loading, or already ready BEFORE they upload.
-// Wait for the first /status response before showing a waking banner so a warm primary
-// server goes straight to "Server ready" without flashing "Warming up".
-// The "ready" confirmation auto-dismisses after a couple of seconds.
-const warmActive = ref(false)
-let readyTimer = null
-
-function warmNotice() {
-  const s = statusInfo.value
-  const down = downNotice(s, pollStartAt ? Date.now() - pollStartAt : 0)
-  if (down) return down
-  if (s === null) {
-    if (!statusChecked.value) return null
-    return { kind: 'waking', title: 'Warming up the server',
-      detail: 'Waiting for the server to wake up so identifying is quick.', progress: null }
-  }
-  if (s.stage === 'degraded') {
-    return { kind: 'loading', title: 'Warming up the model',
-      detail: 'The model is taking longer than usual to load; the server is retrying.', progress: null }
-  }
-  if (!s.ready) {
-    return { kind: 'loading', title: 'Warming up the model',
-      detail: 'Getting the classifier ready on the server (first run only).', progress: null }
-  }
-  return { kind: 'ready', title: 'Server ready', detail: 'Upload a photo and hit Identify.', progress: 1 }
-}
-
-function startWarm() {
-  if (!HAS_BACKEND || running.value || warmActive.value) return
-  warmActive.value = true
-  startPolling()
-  // already known-ready (e.g. returning to the tab): show the brief confirmation
-  if (statusInfo.value?.ready && !readyTimer) readyTimer = setTimeout(endWarm, 2600)
-}
-function endWarm() {
-  warmActive.value = false
-  if (readyTimer) { clearTimeout(readyTimer); readyTimer = null }
-  if (!running.value) stopPolling()
-}
-// When the Space reports ready during warm-up, flash the green confirmation then hide.
-watch(() => !!(statusInfo.value && statusInfo.value.ready), (ready) => {
-  if (ready && warmActive.value && !running.value && !readyTimer) readyTimer = setTimeout(endWarm, 2600)
-})
-
-const progress = computed(() => {
-  void pollTick.value   // re-evaluate each poll so the elapsed-time "down" cutoff fires
-  if (running.value) return runningNotice()
-  if (warmActive.value) return warmNotice()
-  return null
-})
+const {
+  activeJobId, progress, wakeAndWarm, endWarm, retryWarm, beginRun, stopPolling, cleanup: cleanupWarmup,
+} = useSpaceWarmup({ running, batchTotal, batchDone })
 
 // Species / genera the table lists before "+ all species" (the *_all lists keep the rest).
 const TOP_SPECIES = 10
@@ -426,12 +201,10 @@ async function run() {
   const pending = pendingItems.value
   if (!pending.length) return
   running.value = true; errorMsg.value = ''
-  warmActive.value = false                              // the run notice takes over
-  if (readyTimer) { clearTimeout(readyTimer); readyTimer = null }
   batchTotal.value = pending.length; batchDone.value = 0
   activeId.value = pending[0].id                        // show the first new photo's results
   const jobs = pending.map((it) => makeJobId(it.id))
-  startPolling()
+  beginRun()
   for (const it of pending) {
     const placeholder = {
       id: it.id, filename: it.name, previewUrl: it.previewUrl, file: it,
@@ -698,8 +471,6 @@ const { openLightbox } = usePhotoLightbox()
 function openUserPhoto(r) {
   if (r?.previewUrl) openLightbox({ photos: [{ src: r.previewUrl, alt: `Your photo: ${r.filename}`, caption: 'Your photo' }], index: 0 })
 }
-
-const showAbout = ref(false)
 </script>
 
 <template>
@@ -945,261 +716,7 @@ const showAbout = ref(false)
       </div>
     </section>
 
-    <!-- About (simplified) -->
-    <div class="card mt-3">
-      <div class="card-body">
-        <button class="btn btn-link p-0 fw-bold about-btn" @click="showAbout = !showAbout" :aria-expanded="showAbout">
-          About this tool {{ showAbout ? '▾' : '▸' }}
-        </button>
-        <div v-show="showAbout" class="small mt-2">
-          <p>A model that identifies butterflies and nocturnal moths from wing photos, used as a curation tool to flag
-          uncertain or mislabelled identifications in the image database. The AI Identifier combines three frozen image
-          backbones, <strong>BioCLIP 2.5-H</strong>, <strong>DINOv2-S</strong> and <strong>Meta DINOv3-S</strong>, with a
-          hierarchical classification head stored in compact 8-bit (INT8) form. The head predicts the finest taxon
-          and rolls those predictions up the taxonomy, keeping them consistent across subspecies, species, genus, and
-          higher ranks. Collection predictions keep the frozen BioCLIP 2.5-H backbone. To focus
-          the models on wing pattern, images are first cropped to the wings by a lightweight
-          YOLO26n-seg butterfly segmentation model trained on wing outlines made automatically with SAM 3 and other
-          segmentation models.</p>
-          <p><strong>Confidence and look-alikes:</strong> the Top match card gives a calibrated confidence for the top
-          species and its genus. A smooth Beta calibration, fitted on held-out butterfly field photos, maps the model's score to how often
-          calls with that score were right in testing, and it follows the location you choose. The percentages in the
-          table stay relative shares across candidates. For look-alike Neotropical butterflies, a visual comparison guide
-          shows the features that tell the two apart, for the right region of Ecuador when their forms differ.</p>
-          <p><strong>Coverage:</strong> the label space spans about 4,100 Neotropical butterfly species across all
-          major families (Nymphalidae, Hesperiidae, Riodinidae, Lycaenidae, Pieridae, Papilionidae) and about 8,000
-          moth species, mainly Erebidae, Sphingidae, Geometridae, Saturniidae, Crambidae and Noctuidae.
-          Rare species represented by even single observations are included in training. Sampling remains
-          uneven: in the September 2026 butterfly training set, the <em>Ithomiini</em> mimicry radiation made up about
-          4% of the photos (21,901 of 508,718), and small or rarely
-          photographed moths have few training photos, so confident calls on sparsely-sampled groups (skippers,
-          hairstreaks, micromoths) warrant extra caution. Moths outside the label space receive the name of a similar
-          species. Within Ithomiini, Müllerian mimicry makes subspecies look-alikes genuinely hard to
-          tell apart.</p>
-          <p>The collection classifier uses an attention model to combine dorsal and ventral photos for 3,829
-          specimens with verified pairs, learning how much to rely on each view. Other specimens keep their previous
-          predictions. AI Identifier uses a separate single-photo classifier.</p>
-          <section aria-labelledby="attention-benchmark-title">
-            <p id="attention-benchmark-title" class="mb-1"><strong>Collection accuracy</strong> on 539 Sanger
-            dorsal/ventral pairs picked at random within each tribe and scored by a copy of the model retrained
-            without them, without the side-of-Andes + Ecuador prior that the gallery applies:</p>
-            <table id="attention-benchmark" class="table table-sm table-bordered w-auto small">
-              <thead><tr><th>Rank</th><th>Specimens</th><th>Top-1</th><th>Top-5</th></tr></thead>
-              <tbody>
-                <tr><td>Named subspecies</td><td>502</td><td>84.46%</td><td></td></tr>
-                <tr><td>Species</td><td>539</td><td>90.54%</td><td>97.03%</td></tr>
-                <tr><td>Genus</td><td>539</td><td>96.47%</td><td></td></tr>
-                <tr><td>Species with 5 or fewer specimens in training</td><td>123</td><td>73.17%</td><td></td></tr>
-              </tbody>
-            </table>
-            <p>Cross-validation over 2,154 other verified pairs gives nearly the same result (species 90.5%, named
-            subspecies 83.5%). Species with few photographed specimens cause more than half of the species errors.
-            Earlier versions of this page reported 95.22% on 314 held-out pairs; those pairs come from species with
-            many specimens, so that figure overstates accuracy for the collection as a whole.</p>
-          </section>
-          <section aria-labelledby="field-benchmark-title">
-            <p id="field-benchmark-title" class="mb-1"><strong>AI Identifier accuracy (previous BioCLIP 2.5-H classifier)</strong> on 4,566 held-out
-            field photos from GBIF (iNaturalist Research Grade, 629 species from Ecuador, Colombia and Peru),
-            recorded between 12 February and 7 September 2026, after BioCLIP 2.5-H was released. No location selected;
-            identifications scored under current names:</p>
-            <table id="field-benchmark" class="table table-sm table-bordered w-auto small">
-              <thead><tr><th>Rank</th><th>Photographs</th><th>Top-1</th><th>Top-5</th></tr></thead>
-              <tbody>
-                <tr><td>Species</td><td>4,566</td><td>87.32%</td><td>96.58%</td></tr>
-                <tr><td>Genus</td><td>4,566</td><td>95.75%</td><td></td></tr>
-              </tbody>
-            </table>
-          </section>
-          <section aria-labelledby="moth-benchmark-title">
-            <p id="moth-benchmark-title" class="mb-1"><strong>AI Identifier accuracy on moths (previous BioCLIP 2.5-H classifier)</strong> on 10,582
-            iNaturalist Research Grade moth photos from 1,387 observers whose photos were not used for training
-            (recorded before 12 February 2026, before BioCLIP 2.5-H was released, so the backbone may have seen some of
-            them). No location selected; species scores cover the 9,750 photos of species in the label space:</p>
-            <table id="moth-benchmark" class="table table-sm table-bordered w-auto small">
-              <thead><tr><th>Rank</th><th>Photographs</th><th>Top-1</th><th>Top-5</th></tr></thead>
-              <tbody>
-                <tr><td>Species</td><td>9,750</td><td>85.43%</td><td>96.88%</td></tr>
-                <tr><td>Family</td><td>10,582</td><td>98.43%</td><td></td></tr>
-              </tbody>
-            </table>
-          </section>
-          <p class="text-muted">Top-1: the recorded identification ranks first. Top-5: it is among the first five.
-          The tables measure different tasks and should not be compared with each other. The tables do not cover species
-          outside the label space. On 3,782 newer iNaturalist photos recorded after 7 September 2026, which
-          were not used for training, Species Top-1 is 86.67% (Top-5: 96.22%) with no location. These three AI Identifier
-          test sets were also used while choosing between model versions, so those scores may be slightly optimistic; the
-          539 collection pairs were not.</p>
-          <!-- Sex benchmark and support details are generated from the verified OOF export. -->
-          <section aria-labelledby="sex-benchmark-title">
-          <p id="sex-benchmark-title" class="mb-1"><strong>Sex prediction</strong></p>
-          <p>Collection predictions look at four narrow wing strips where males carry scent scales: the front edge of
-          each dorsal hindwing and the inner edge of each ventral forewing. A small image network reads the strips a
-          specimen has, for 3,809 Sanger specimens. The benchmark below covers 3,462 specimens with a recorded sex
-          across 381 species.</p>
-          <table id="sex-benchmark" class="table table-sm table-bordered w-auto small">
-            <thead><tr><th scope="col">Evaluation</th><th scope="col">Specimens</th><th scope="col">Accuracy</th></tr></thead>
-            <tbody>
-              <tr><td>All scored specimens</td><td>3,462</td><td>94.0%</td></tr>
-              <tr><td>Ithomiini</td><td>2,733</td><td>97.2%</td></tr>
-              <tr><td>Heliconiini</td><td>305</td><td>91.8%</td></tr>
-              <tr><td>Species not seen in training</td><td>3,462</td><td>92.8%</td></tr>
-            </tbody>
-          </table>
-          <p>Scores average three models that each excluded the specimen from training and checkpoint selection. The model
-          design was chosen using 2,771 of these specimens; on the other 691, held back from every choice, it recorded the
-          correct sex for 95.4%. A prediction is marked <strong>Uncertain</strong> when its confidence is below 85% or the
-          model has a weak track record for that species on other specimens. Predictions not marked Uncertain were 97.6%
-          correct, and 43 of them disagree with the recorded sex and are candidates for review. Groups outside Ithomiini and
-          Heliconiini have fewer examples (75.2% correct) and are mostly Uncertain.</p>
-          <p>Sex prediction is not yet supported for uploaded photos. The current method needs the wing strips from the
-          dorsal and the ventral photo of a Sanger specimen.</p>
-
-          </section>
-          <p class="mb-1">
-            <strong>Models &amp; code:</strong>
-            single-photo head:
-            <a href="https://huggingface.co/fr4nzzch/butterfly-id-classifier" target="_blank" rel="noopener noreferrer">fr4nzzch/butterfly-id-classifier</a>
-            · <a href="https://huggingface.co/spaces/fr4nzzch/butterfly-id/blob/main/assets/wing_seg_v5n.pt" target="_blank" rel="noopener noreferrer">butterfly segmentation model</a>
-            · collection attention model:
-            <a href="https://github.com/rapidspeciation/Shiny_Ikiam_Wings_Gallery/releases/tag/collection-attention-20260926" target="_blank" rel="noopener noreferrer">collection-attention-20260926</a>
-            · <a href="https://huggingface.co/spaces/fr4nzzch/butterfly-id" target="_blank" rel="noopener noreferrer">fallback inference Space</a>
-            · backbone <a href="https://huggingface.co/imageomics/bioclip-2.5-vith14" target="_blank" rel="noopener noreferrer">BioCLIP 2.5-H</a>
-            · <a href="https://huggingface.co/facebook/sam3" target="_blank" rel="noopener noreferrer">SAM 3</a> (wing-mask training labels)
-            · AI Identifier backbones <a href="https://huggingface.co/imageomics/bioclip-2.5-vith14" target="_blank" rel="noopener noreferrer">BioCLIP 2.5-H</a>,
-            <a href="https://github.com/facebookresearch/dinov2" target="_blank" rel="noopener noreferrer">DINOv2-S</a> and
-            <a href="https://github.com/facebookresearch/dinov3" target="_blank" rel="noopener noreferrer">Meta DINOv3-S</a>.
-          </p>
-          <p class="mb-1">
-            <strong>Built with DINOv3.</strong> The AI Identifier uses image features from Meta DINOv3 under the Meta DINOv3
-            License:
-            <a :href="`${BASE}DINOv3-LICENSE.txt`" target="_blank" rel="noopener noreferrer">Meta DINOv3 License (local copy)</a>
-            · <a href="https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md" target="_blank" rel="noopener noreferrer">Meta DINOv3 License</a>.
-          </p>
-          <p class="mb-1">
-            <strong>Training data:</strong> the subspecies-level taxonomic identifications used to train the
-            classifier were compiled from
-            <a href="https://www.butterfliesofamerica.com" target="_blank" rel="noopener noreferrer">Butterflies of America</a>,
-            <a href="https://www.sangay.eu" target="_blank" rel="noopener noreferrer">Sangay</a>,
-            <a href="https://www.noreste.eu" target="_blank" rel="noopener noreferrer">Noreste</a>, and
-            <a href="https://www.cotacachi.eu" target="_blank" rel="noopener noreferrer">Cotacachi</a>, expanded with
-            additional Neotropical butterfly photo databases from across the region and, for moths,
-            specialist collections such as the <a href="https://sphingidae.myspecies.info" target="_blank" rel="noopener noreferrer">Sphingidae
-            Taxonomic Inventory</a>, other hawkmoth, silkmoth and light-trap resources, and research-grade iNaturalist
-            moth observations. The AI Identifier classifier is also trained on
-            research-grade iNaturalist and museum photos from GBIF, used for training only.
-          </p>
-          <p class="mb-1"><strong>Changelog</strong></p>
-          <p class="mb-1"><strong>4 December 2026:</strong></p>
-          <ul class="mb-2">
-            <li>The AI Identifier classifier now combines three image backbones (BioCLIP 2.5-H, DINOv2-S and Meta DINOv3-S)
-            with a classification head stored in 8-bit form. The AI Identifier accuracy tables above still describe the
-            previous classifier.</li>
-            <li>A Top match card gives the calibrated confidence of the top species and its genus, and updates when the
-            location changes. The table keeps the relative shares across candidates.</li>
-            <li>Visual comparison guides for 73 pairs of look-alike Neotropical butterflies, chosen by region of Ecuador
-            where the forms differ, and a short note for pairs that photos alone cannot separate.</li>
-          </ul>
-          <p class="mb-1"><strong>27 October 2026:</strong></p>
-          <ul class="mb-2">
-            <li>Retrained the AI Identifier classifier with the same species and names, adding 28,318 research-grade
-            iNaturalist photos of 667 species that GBIF files under another name (older genus combinations and
-            spelling variants). On 78 held-out photos of such species, Species Top-1 rose from 53.85% to 71.79%. On the
-            other test sets the change is within noise; the accuracy tables above show the new classifier.</li>
-          </ul>
-          <p class="mb-1"><strong>20 October 2026:</strong></p>
-          <ul class="mb-2">
-            <li>Collection sex prediction now reads only four narrow wing strips where males carry scent scales, with a
-            small image network, instead of four wing crops and eight close-up tiles. Out-of-fold accuracy on 3,462
-            specimens rose from 92.3% to 94.0% (Ithomiini 95.7% to 97.2%, Heliconiini 86.6% to 91.8%; species not seen
-            in training 90.1% to 92.8%), and 1,828 predictions are now confident enough not to be marked Uncertain (was 1,592). It also gives a sex for
-            specimens with a missing or damaged wing.</li>
-            <li>Each specimen now shows an out-of-fold species prediction (from a model that did not see it in
-            training) whenever one exists.</li>
-            <li>Specimens photographed after the last release get species and sex predictions from the Database
-            Manager, updated automatically after new photos are read.</li>
-          </ul>
-          <p class="mb-1"><strong>14 October 2026:</strong></p>
-          <ul class="mb-2">
-            <li>Retrained the AI Identifier classifier with the same species and names: iNaturalist photos and
-            species-level examples count more in training, and species with fewer than 60 training photos received
-            additional research-grade iNaturalist photos recorded before 8 September 2026. On 3,782 iNaturalist photos
-            recorded after 7 September 2026 (2,260 butterflies, 1,522 moths) and not used for training, Species
-            Top-1 rose from 84.29% to 86.83% (Top-5: 96.19%) with no location. On the 4,566 GBIF butterfly field
-            photos, Species Top-1 rose from 85.74% to 87.25% (Top-5: 96.58%), and on the 9,750 moth photos from 85.15%
-            to 85.52%. With a location, Species Top-1 on 3,694 butterfly field photos is 89.12% with
-            the country and 89.74% with coordinates. On 797 photos of pinned moth specimens, Species Top-1 fell from
-            71.14% to 68.51%.</li>
-            <li>When no butterfly or moth is found in a photo, the identifier now uses the central part of the photo
-            instead of the whole photo.</li>
-            <li>A short note now appears when a photo looks like an egg, caterpillar or pupa, or like a specimen label or
-            preparation. The note comes from a separate small classifier and does not change the names offered.</li>
-            <li>Collection sex prediction now also looks at eight close-up tiles of the wing regions that carry male
-            scent scales. Out-of-fold accuracy on 3,462 specimens rose from 90.2% to 92.3% (Ithomiini 94.0% to 95.7%,
-            Heliconiini 79.7% to 86.6%; species not seen in training 85.5% to 90.1%), and 1,592 predictions are now
-            confident enough not to be marked Uncertain (was 1,435), 98.0% correct in testing.</li>
-          </ul>
-          <p class="mb-1"><strong>29 September 2026:</strong></p>
-          <ul class="mb-2">
-            <li>Added about 8,000 moth species to the AI Identifier, mainly Erebidae, Sphingidae, Geometridae, Saturniidae,
-            Crambidae and Noctuidae, trained with specimen and light-trap photos and about 102,000 research-grade
-            iNaturalist moth photos recorded before 12 February 2026. Before, about two in three moth photos received a
-            butterfly name. On 9,750 moth photos from iNaturalist observers not used for training, Species Top-1 is
-            85.15% (Top-5: 96.86%) with no location and 87.94% with coordinates. On the 4,566 GBIF butterfly field photos,
-            Species Top-1 is unchanged at 85.74% and Top-5 is 96.01% (was 96.23%); 0.39% of butterfly photos now receive
-            a moth name. Hawkmoth genitalia preparations and label photos were removed from training, and the location
-            prior now includes GBIF records of the moth species (on 3,694 butterfly field photos, Species Top-1 is 87.93%
-            with the country and 88.66% with coordinates).</li>
-          </ul>
-          <p class="mb-1"><strong>27 September 2026:</strong></p>
-          <ul class="mb-2">
-            <li>Retrained the AI Identifier classifier with about 457,000 additional GBIF photos (research-grade
-            iNaturalist observations and museum specimens recorded before 12 February 2026, up to 1,000 per species).
-            On the GBIF field photos, Species Top-1 rose from 73.92% to 85.15% (+11.23 pp) and Top-5 from 92.05% to
-            96.12% (+4.07 pp).</li>
-            <li>Updated AI Identifier names to the current taxonomy, following Butterflies of America: 246 duplicate,
-            misspelled or outdated species names were merged into their valid names (for example
-            Agraulis vanillae is now Dione vanillae), and non-adult and mislabelled training photos were removed. Former names are shown next to
-            renamed species. Accuracy is unchanged when test photos are scored under the same names.</li>
-            <li>New location prior based on GBIF occurrence records dated before 12 February 2026 near where the photo was
-            taken: GPS from the photo, a map pin, a country, or a region of Ecuador (Costa, Sierra, Oriente, Galapagos).
-            The previous filter treated a missing checklist record as proof of absence, so choosing the correct country
-            lowered accuracy. On 3,694 field photos from observers not used for tuning, Species Top-1 is 85.08% with no
-            location, 87.87% with the country and 88.71% with coordinates. Rare species gain little. Photo GPS is read in
-            your browser and is not uploaded.</li>
-            <li>Retrained collection sex prediction on 3,462 specimens (was 1,220) and added predictions for 347 specimens
-            without a recorded or with an uncertain sex. On the original 1,220 benchmark specimens, accuracy rose from 89.7%
-            to 92.0%. A prediction is now marked Uncertain unless it has at least 85% confidence and a good track record for
-            that species on other specimens; 1,435 predictions are not marked Uncertain (98.2% correct in testing).</li>
-          </ul>
-          <p class="mb-1"><strong>26 September 2026:</strong></p>
-          <ul class="mb-2">
-            <li>Collection predictions for verified dorsal/ventral pairs now use an attention model. On 314 held-out pairs,
-            Species Top-1 rose from 92.04% to 95.22% (+3.18 pp) over averaging single-photo predictions across the two views.</li>
-            <li>AI Identifier now crops photos with the current butterfly segmentation model, fixes 92 taxon names, and no longer guesses a location
-            when none is selected. On the GBIF field photos, Species Top-1 rose from 67.50% to 73.37% (+5.87 pp) and Top-5
-            from 85.59% to 92.05% (+6.46 pp), with the previous classification head.</li>
-            <li>Retrained the AI Identifier classifier after correcting 558 training labels using their source captions.
-            On the GBIF field photos, Species Top-1 rose from 73.37% to 73.92% (+0.55 pp); Top-5 is unchanged at 92.05%.</li>
-          </ul>
-          <p><strong>10 September 2026:</strong> Added joint dorsal/ventral features for taxonomic prediction
-          in specimens with verified paired photos, retaining the previous method for other specimens.
-          Species Top-1 accuracy reaches 91.33% (+0.85 pp, Top-5: 97.91%) and Subspecies Top-1 reaches 87.93%
-          (+0.87 pp, Top-5: 97.33%), on a five-fold Sanger evaluation of 3,355 specimens with the geographic prior (Genus Top-1: 95.55%,
-          Family Top-1: 99.32%). For uploaded photos, the model does not yet support combining dorsal and ventral photos of the same individual.</p>
-          <p><strong>9 September 2026:</strong> Added out-of-fold sex predictions from separate ventral forewing and dorsal
-          hindwing features, confidence scores and Uncertain labels.</p>
-          <p><strong>6 September 2026:</strong> Retrained the taxonomic classification head with the expanded Butterflies of America
-          dataset, retaining rare species down to single observations (covering 4,478 species and 4,958 subspecies).
-          BioCLIP features are extracted from tight crops focused strictly on the wings, improving Species Top-1 accuracy
-          to 91.6% (+1.4 pp, Top-5: 98.0%) and Subspecies Top-1 to 85.7% (+1.0 pp, Top-5: 96.5%).</p>
-          <p><strong>3 September 2026:</strong> Updated wing segmentation to reduce crops of envelopes and color charts,
-          improving Species Top-1 by +1.0 pp and Genus Top-1 by +0.8 pp. Corrected taxonomic synonyms, spelling variants,
-          and eliminated 315 invalid placeholder classes (such as <em>NOT_FOUND</em>), lifting overall Subspecies Top-1 by
-          +0.7 pp (84.0% → 84.7%) and Species Top-1 by +0.5 pp (89.7% → 90.2%).</p>
-          <p class="text-muted mb-0"><strong>This is an AI suggestion, not a definitive identification.</strong></p>
-        </div>
-      </div>
-    </div>
+    <AIIdAboutCard />
   </div>
 </template>
 
@@ -1403,7 +920,6 @@ const showAbout = ref(false)
   .mask-one { min-height: 44px; }
   .mask-opt { min-height: 44px; min-width: 44px; }
   .clear-btn { display: inline-flex; align-items: center; min-height: 44px; }
-  .about-btn { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 .drop-overlay { position: fixed; inset: 0; z-index: 1080; background: rgba(13,110,253,.12); backdrop-filter: blur(1px); display: flex; align-items: center; justify-content: center; pointer-events: none; }
