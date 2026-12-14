@@ -1,46 +1,33 @@
 <script setup>
 import { ref } from 'vue'
+import { DEFAULT_WORKER_URL, submitDatabaseUpdate } from '../utils/updateDatabase.js'
 
 const password = ref('')
 const status = ref('')
-const isAuthorized = ref(false)
+const statusKind = ref('info')
 const loading = ref(false)
 
-// ---------------------------------------------------------
-// REPLACE THIS WITH YOUR CLOUDFLARE WORKER URL
-// Example: "https://ikiam-updater.your-name.workers.dev"
-// ---------------------------------------------------------
-const workerUrl = "https://ikiam-db-updater.franz-chandi.workers.dev/" 
-
-const checkPassword = () => {
-  if (password.value === 'Hyalyris') { 
-    isAuthorized.value = true
-    status.value = 'Access Granted.' 
-  } else { 
-    status.value = 'Incorrect Password'
-    password.value = '' 
-  }
-}
+const workerUrl = DEFAULT_WORKER_URL
 
 const triggerUpdate = async () => {
+  if (loading.value) return
+  if (!password.value.trim()) {
+    status.value = 'Please enter the update password.'
+    statusKind.value = 'error'
+    return
+  }
+
   loading.value = true
   status.value = 'Contacting server...'
-  
-  try {
-    const response = await fetch(workerUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: 'Hyalyris' }) // Sending password for worker verification
-    })
+  statusKind.value = 'info'
 
-    if (response.ok) {
-      status.value = '✅ Success! The database is updating in the background. Check back in 3 minutes.'
-    } else {
-      const data = await response.json()
-      status.value = `❌ Error: ${data.message || 'Unknown error'}`
+  try {
+    const result = await submitDatabaseUpdate(password.value, { workerUrl })
+    status.value = result.message
+    statusKind.value = result.kind
+    if (result.ok || result.unauthorized) {
+      password.value = ''
     }
-  } catch (e) {
-    status.value = '❌ Network Error. Could not reach update server.'
   } finally {
     loading.value = false
   }
@@ -52,29 +39,47 @@ const triggerUpdate = async () => {
     <div class="card shadow">
       <div class="card-header bg-dark text-white fw-bold">Update Database</div>
       <div class="card-body text-center">
-        
-        <div v-if="!isAuthorized">
-          <input type="password" v-model="password" class="form-control mb-3" placeholder="Enter Password to Unlock" @keyup.enter="checkPassword">
-          <button class="btn btn-primary w-100" @click="checkPassword">Unlock</button>
+        <div class="alert alert-info small text-start">
+          <strong>Database Update:</strong>
+          <ul class="mb-0 ps-3 mt-1">
+            <li>This will fetch new data from Google Sheets.</li>
+            <li>The process takes about 2 minutes.</li>
+            <li>The website will refresh automatically when done.</li>
+          </ul>
         </div>
 
-        <div v-else>
-          <div class="alert alert-info small text-start">
-            <strong>Ready to Update:</strong>
-            <ul class="mb-0 ps-3 mt-1">
-              <li>This will fetch new data from Google Sheets.</li>
-              <li>The process takes about 2 minutes.</li>
-              <li>The website will refresh automatically when done.</li>
-            </ul>
-          </div>
-          
-          <button class="btn btn-success btn-lg w-100" @click="triggerUpdate" :disabled="loading">
+        <form @submit.prevent="triggerUpdate">
+          <input
+            type="password"
+            v-model="password"
+            class="form-control mb-3"
+            placeholder="Enter update password"
+            autocomplete="current-password"
+            :disabled="loading"
+          >
+          <button
+            type="submit"
+            class="btn btn-success btn-lg w-100"
+            :disabled="loading || !password.trim()"
+          >
             <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
-            {{ loading ? 'Starting Update...' : '🚀 Start Update Now' }}
+            {{ loading ? 'Starting Update...' : 'Start Update' }}
           </button>
-        </div>
+        </form>
 
-        <p class="mt-3 text-muted fw-bold">{{ status }}</p>
+        <p
+          v-if="status"
+          class="mt-3 fw-bold"
+          :class="{
+            'text-success': statusKind === 'success',
+            'text-danger': statusKind === 'error',
+            'text-muted': statusKind === 'info'
+          }"
+          role="status"
+          aria-live="polite"
+        >
+          {{ status }}
+        </p>
       </div>
     </div>
   </div>
