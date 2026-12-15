@@ -1,3 +1,31 @@
+<script>
+import { ref, shallowRef } from 'vue'
+import { getChecklist } from '../composables/useCurationData.js'
+import { loadTaxonNames, taxonNamesVersion } from '../utils/taxonNames.js'
+
+// Shared across all TaxonTree instances: shallowRef avoids deep-proxying the
+// 1.2 MB region checklist and avoids 200 duplicate async requests on mount.
+const sharedChecklist = shallowRef(null)
+let checklistStarted = false
+function ensureSharedChecklist() {
+  if (checklistStarted) return
+  checklistStarted = true
+  getChecklist()
+    .then(c => { sharedChecklist.value = c })
+    .catch(() => { checklistStarted = false })
+}
+
+const sharedNamesVersion = ref(taxonNamesVersion())
+let namesStarted = false
+function ensureSharedTaxonNames() {
+  if (namesStarted) return
+  namesStarted = true
+  loadTaxonNames()
+    .then(() => { sharedNamesVersion.value = taxonNamesVersion() })
+    .catch(() => { namesStarted = false })
+}
+</script>
+
 <script setup>
 // Shared compact taxonomy table (Collection cards and AI Identifier):
 // genus > species > subspecies, one line per taxon with its probability, a thin
@@ -6,7 +34,7 @@
 // including 0% ones. Every taxon row is selectable (click, Enter); arrows move,
 // left/right collapse/expand. Guide links are NOT shown per row: the reference
 // panel or drawer shows them once for the selected taxon. Logic in taxonTree.js.
-import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import {
   buildTree, defaultExpansion, expandEverything, flattenTree, extraRows, probIndex,
   speciesCandidates, subspeciesCandidates, genusMembers, genusOf, treeKeyAction, GENUS_LIMIT,
@@ -14,8 +42,7 @@ import {
 import { fmtPct, preferredSubspeciesFor } from '../utils/aiCandidates.js'
 import { fieldPhotos } from '../utils/inatPhotos.js'
 import { fallbackToDirect } from '../utils/imageProxy.js'
-import { getChecklist } from '../composables/useCurationData.js'
-import { loadTaxonNames, taxonNamesVersion, formerlyText } from '../utils/taxonNames.js'
+import { formerlyText } from '../utils/taxonNames.js'
 
 const props = defineProps({
   pred: { type: Object, default: null },
@@ -35,11 +62,12 @@ const props = defineProps({
 const emit = defineEmits(['select', 'activate'])
 
 // ---- checklist (region mode) ----
-const checklist = ref(null)
-onMounted(async () => { if (props.browse === 'region') checklist.value = await getChecklist() })
-// old / new taxon names (taxonNames.js): "+ all" rows list a taxon once under either name
-const namesVersion = ref(taxonNamesVersion())
-onMounted(() => loadTaxonNames().then(() => { namesVersion.value = taxonNamesVersion() }))
+const checklist = sharedChecklist
+const namesVersion = sharedNamesVersion
+onMounted(() => {
+  if (props.browse === 'region') ensureSharedChecklist()
+  ensureSharedTaxonNames()
+})
 
 // ---- tree + expansion ----
 const tree = computed(() => buildTree(props.pred, props.recorded))
@@ -58,11 +86,18 @@ function assign(next) {
   }
 }
 function reset() {
-  showAllGenera.value = false
-  assign(defaultExpansion(tree.value, { topSpecies: topSpecies.value, recordedSpecies: props.recorded?.species || '', selected: props.selected }))
+  const t = tree.value
+  const def = defaultExpansion(t, { topSpecies: topSpecies.value, recordedSpecies: props.recorded?.species || '', selected: props.selected })
   browseSpecies.clear()
-  for (const v of open.species) browseSpecies.add(v)
-  if (props.expandAll) { showAllGenera.value = true; assign({ ...open, ...expandEverything(tree.value) }) }
+  for (const v of def.species) browseSpecies.add(v)
+  if (props.expandAll) {
+    showAllGenera.value = true
+    const every = expandEverything(t)
+    assign({ ...def, genera: every.genera, species: every.species })
+  } else {
+    showAllGenera.value = false
+    assign(def)
+  }
 }
 // only a new photo / specimen (or its first prediction) resets; a re-rank keeps the user's layout
 watch(() => `${props.resetKey}|${tree.value.length > 0}`, reset, { immediate: true })

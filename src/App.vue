@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { usePanzoomRegistry } from './composables/usePanzoomRegistry.js'
 import { useGlobalGalleryOptions } from './composables/useGlobalGalleryOptions.js'
 import { useDataset } from './composables/useDataset.js'
-import { preloadBoxes } from './composables/useCurationData.js'
+import { preloadBoxes, getChecklist } from './composables/useCurationData.js'
 import { useWingOutlines } from './composables/useWingOutlines.js'
 import { useColorCalibration } from './composables/useColorCalibration.js'
 import { extractGoogleDriveFileId, checkAllTiers } from './utils/imageProxy.js'
@@ -30,8 +30,10 @@ const { zoomWings, showOutlines, expandPredictions, calibrateColors } = useGloba
 const { outlineStatus, ensureOutlines } = useWingOutlines()
 watch(showOutlines, on => { if (on) ensureOutlines() }, { immediate: true })
 
-// ColorChecker LUTs are fetched lazily ONLY when "Calibrate colors" is turned on.
+// ColorChecker LUTs load cleanly in the background whenever "Calibrate colors" is on,
+// and degrade gracefully (turning the switch off & disabled) if unavailable.
 const { lutStatus, ensureColorLuts } = useColorCalibration()
+const calibrateUnavailable = computed(() => lutStatus.value === 'empty' || lutStatus.value === 'error')
 watch([calibrateColors, lutStatus], ([on, status]) => {
   if (!on) return
   if (status === 'empty' || status === 'error') {
@@ -124,11 +126,12 @@ onMounted(async () => {
     }
   } catch { /* dataset load handled elsewhere */ }
 
-  // Warm the wing-boxes cache during idle so the first "Zoom to wings" / "Wing
-  // boxes" toggle is instant instead of waiting on a ~2 MB cold fetch.
-  const warm = () => preloadBoxes()
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 4000 })
-  else setTimeout(warm, 2000)
+  // Warm wing boxes (needed immediately with Zoom to wings default ON) and the
+  // region checklist (used when Show predictions opens) without blocking initial paint.
+  preloadBoxes()
+  const warmIdle = () => { getChecklist().catch(() => {}) }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(warmIdle, { timeout: 3000 })
+  else setTimeout(warmIdle, 1500)
 })
 </script>
 
@@ -173,20 +176,23 @@ onMounted(async () => {
           </ul>
           
           <!-- Pinned curation toggles + Reset (stay reachable while scrolling); only on the photo tabs -->
-          <div v-if="hasPhotoTools" class="d-flex flex-wrap align-items-center gap-2 ms-xl-auto mt-2 mt-xl-0 nav-tools">
+          <div v-if="hasPhotoTools" class="d-flex flex-wrap flex-xl-nowrap align-items-center gap-2 ms-xl-auto mt-2 mt-xl-0 nav-tools">
             <div class="form-check form-switch mb-0">
               <input class="form-check-input" type="checkbox" role="switch" id="navZoomWings" v-model="zoomWings">
-              <label class="form-check-label small text-light" for="navZoomWings">Zoom to wings</label>
+              <label class="form-check-label small text-light text-nowrap" for="navZoomWings">Zoom to wings</label>
             </div>
-            <div class="form-check form-switch mb-0" title="Forewings orange, hindwings blue">
-              <input class="form-check-input" type="checkbox" role="switch" id="navShowOutlines" v-model="showOutlines">
-              <label class="form-check-label small text-light" for="navShowOutlines">
-                Wing outlines<span v-if="showOutlines && outlineStatus === 'loading'" class="text-white-50"> (loading&hellip;)</span><span v-else-if="showOutlines && ['empty', 'error'].includes(outlineStatus)" class="text-white-50"> (not available)</span>
+            <div class="form-check form-switch mb-0" :title="calibrateUnavailable ? 'Calibration data not available yet' : 'Normalize exposure and white balance using each photo\'s in-frame ColorChecker card'">
+              <input class="form-check-input" type="checkbox" role="switch" id="navCalibrateColors" v-model="calibrateColors" :disabled="calibrateUnavailable" aria-describedby="navCalibrateColorsHelp">
+              <label class="form-check-label small text-light text-nowrap" for="navCalibrateColors">
+                Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-white-50"> (loading&hellip;)</span><span v-else-if="calibrateUnavailable" class="text-white-50"> (unavailable)</span>
               </label>
             </div>
+            <span id="navCalibrateColorsHelp" class="visually-hidden">
+              Normalize exposure and white balance using each photo's in-frame ColorChecker card
+            </span>
             <div class="form-check form-switch mb-0">
               <input class="form-check-input" type="checkbox" role="switch" id="navShowPred" v-model="expandPredictions">
-              <label class="form-check-label small text-light" for="navShowPred">Show predictions</label>
+              <label class="form-check-label small text-light text-nowrap" for="navShowPred">Show predictions</label>
             </div>
             <button type="button" class="btn btn-sm btn-outline-light nav-icon-btn" aria-label="Reset zoom" title="Reset zoom" @click="resetAll">
               <!-- arrow-counterclockwise (Bootstrap Icons, MIT) -->
@@ -258,26 +264,22 @@ onMounted(async () => {
 .nav-link {
   cursor: pointer;
 }
-/* 1200 to 1399 px: tabs, switches and the theme and settings buttons share one row (they wrapped to 74 to 87 px) */
+/* 1200 to 1399 px: tabs, switches and the theme and settings buttons share one row (never wrap to 74+ px) */
 @media (min-width: 1200px) and (max-width: 1399.98px) {
-  .navbar-nav .nav-link.px-2 { padding-left: 0.4rem !important; padding-right: 0.4rem !important; }
-  .nav-tools { column-gap: 0.6rem !important; }
-  .navbar-brand { margin-right: 0.6rem; }
-}
-@media (min-width: 1200px) and (max-width: 1365.98px) {
   .navbar-nav .nav-link.px-2 { padding-left: 0.3rem !important; padding-right: 0.3rem !important; }
-  .nav-tools { column-gap: 0.45rem !important; }
-  .nav-tools .form-switch { padding-left: 2.25em; }
-  .navbar-brand { margin-right: 0.4rem; }
+  .navbar-nav .small-text { font-size: 0.875rem; }
+  .nav-tools { column-gap: 0.75rem !important; }
+  .nav-tools .form-switch { padding-left: 2.5em; }
+  .nav-tools .form-check-label { font-size: 0.825rem; }
+  .navbar-brand { margin-right: 0.45rem; font-size: 1.125rem; }
   .nav-end { gap: 0.35rem !important; }
 }
 @media (min-width: 1200px) and (max-width: 1279.98px) {
-  .navbar-brand { font-size: 1.0625rem; }
-  .navbar-nav .small-text { font-size: 0.85rem; }
-  .nav-tools .form-check-label { font-size: 0.8125rem; }
-}
-@media (min-width: 1280px) and (max-width: 1365.98px) {
-  .navbar-nav .small-text { font-size: 0.9rem; }   /* a little room to spare beside the switches */
+  .navbar-brand { font-size: 1.02rem; margin-right: 0.3rem; }
+  .navbar-nav .nav-link.px-2 { padding-left: 0.22rem !important; padding-right: 0.22rem !important; }
+  .navbar-nav .small-text { font-size: 0.82rem; }
+  .nav-tools { column-gap: 0.55rem !important; }
+  .nav-tools .form-check-label { font-size: 0.78rem; }
 }
 /* narrow phones: brand, theme, settings and menu buttons on one row */
 @media (max-width: 399.98px) {

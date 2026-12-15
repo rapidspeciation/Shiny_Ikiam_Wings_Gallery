@@ -173,7 +173,7 @@ test('useColorCalibration ref-counts activeDefs and degrades gracefully when dat
   resetColorCalibrationForTest(null)
 })
 
-test('SVG filter host, PhotoCard, PhotoLightbox, and GalleryOptionsBar enforce color-calibration contracts', () => {
+test('SVG filter host, PhotoCard, PhotoLightbox, App navbar, and GalleryOptionsBar enforce color-calibration contracts', () => {
   const defsSrc = readFileSync('src/components/ColorCalibrationDefs.vue', 'utf8')
   const defs = parse(defsSrc, { filename: 'ColorCalibrationDefs.vue' }).descriptor
   compileScript(defs, { id: 'cc-defs' })
@@ -206,16 +206,17 @@ test('SVG filter host, PhotoCard, PhotoLightbox, and GalleryOptionsBar enforce c
   const optsSrc = readFileSync('src/components/GalleryOptionsBar.vue', 'utf8')
   const opts = parse(optsSrc, { filename: 'GalleryOptionsBar.vue' }).descriptor
   compileScript(opts, { id: 'gallery-opts' })
-  assert.match(opts.template.content, /Calibrate colors/)
-  assert.match(opts.template.content, /:disabled="calibrateUnavailable"/)
-  assert.doesNotMatch(opts.template.content, /\bLUT\b|CIE Y/)
-  assert.match(opts.scriptSetup.content, /const calibrateUnavailable = computed\(\(\) => lutStatus\.value === 'empty' \|\| lutStatus\.value === 'error'\)/)
-  assert.match(opts.scriptSetup.content, /if \(calibrateColors\.value && lutStatus\.value === 'ready'\) parts\.push\('Calibrated'\)/)
+  assert.doesNotMatch(opts.template.content, /Calibrate colors/)
+  assert.match(opts.template.content, /Wing boxes[\s\S]*Wing outlines/)
   assert.doesNotMatch(opts.scriptSetup.content, /watch\(lutStatus/)
 
   const appSrc = readFileSync('src/App.vue', 'utf8')
   const app = parse(appSrc, { filename: 'App.vue' }).descriptor
   compileScript(app, { id: 'app-root' })
+  assert.match(app.template.content, /Calibrate colors/)
+  assert.match(app.template.content, /:disabled="calibrateUnavailable"/)
+  assert.doesNotMatch(app.template.content, /\bLUT\b|CIE Y/)
+  assert.match(app.scriptSetup.content, /const calibrateUnavailable = computed\(\(\) => lutStatus\.value === 'empty' \|\| lutStatus\.value === 'error'\)/)
   assert.match(app.scriptSetup.content, /watch\(\[calibrateColors, lutStatus\]/)
 })
 
@@ -286,14 +287,14 @@ test('loadColorLuts parses the canonical { p: { ... } } JSON envelope cleanly', 
   }
 })
 
-test('shareView omits default calibrateColors=false and round-trips calibrateColors=true', () => {
-  assert.equal(VIEW_DEFAULTS.calibrateColors, false)
+test('shareView omits default calibrateColors=true, round-trips calibrateColors=false, and accepts legacy =1', () => {
+  assert.equal(VIEW_DEFAULTS.calibrateColors, true)
   const defUrl = new URL(writeView('https://example.org/gallery/collection', VIEW_DEFAULTS, VIEW_DEFAULTS))
   assert.equal(defUrl.searchParams.has('calibrateColors'), false)
 
-  const onUrl = new URL(writeView('https://example.org/gallery/collection', { ...VIEW_DEFAULTS, calibrateColors: true }, VIEW_DEFAULTS))
-  assert.equal(onUrl.searchParams.get('calibrateColors'), '1')
-  assert.equal(readView(onUrl.search, VIEW_DEFAULTS).calibrateColors, true)
-  assert.equal(readView('?calibrateColors=0', VIEW_DEFAULTS).calibrateColors, false)
-  assert.equal(readView('?calibrateColors=invalid', VIEW_DEFAULTS).calibrateColors, false)
+  const offUrl = new URL(writeView('https://example.org/gallery/collection', { ...VIEW_DEFAULTS, calibrateColors: false }, VIEW_DEFAULTS))
+  assert.equal(offUrl.searchParams.get('calibrateColors'), '0')
+  assert.equal(readView(offUrl.search, VIEW_DEFAULTS).calibrateColors, false)
+  assert.equal(readView('?calibrateColors=1', VIEW_DEFAULTS).calibrateColors, true)
+  assert.equal(readView('?calibrateColors=invalid', VIEW_DEFAULTS).calibrateColors, true)
 })

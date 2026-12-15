@@ -12,7 +12,7 @@ import GalleryTabShell from './GalleryTabShell.vue'
 // --- State ---
 const {
   rawData, loading, error, ensureLoaded,
-  columns, sortBy, side, stage,
+  columns, sortBy, side,
   isFiltered, allMatches, paginatedData, hasMore, loadMore, applyFilters, queryCount
 } = useGalleryTab('collection', './data/collection.json')
 
@@ -116,7 +116,6 @@ const { shareUrl } = useShareView({ slug: 'collection', filters, ensureLoaded, a
     :total-count="allMatches.length"
     :has-more="hasMore"
     :side="side"
-    :stage="stage"
     :columns="columns"
     @show-photos="onShowPhotos"
     @load-more="loadMore"

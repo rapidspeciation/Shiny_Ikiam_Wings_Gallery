@@ -98,7 +98,6 @@ const displayResults = computed(() => {
   const options = {
     sortBy: sortBy.value,
     sortOrder: sortOrder.value,
-    stage: 'All',
     onlyPhotos: onlyPhotos.value,
     onePerSubspecies: onePerSubspecies.value
   }
@@ -161,7 +160,6 @@ const { shareUrl } = useShareView({ slug: 'search', filters: searchFilters,
           :hasMore="false"
           hide-count
           :side="side"
-          stage="All"
           :columns="columns"
         />
       </div>

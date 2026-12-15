@@ -1,14 +1,13 @@
 export const VIEW_DEFAULTS = {
   columns: 'Auto', sortBy: 'Preservation_date', sortOrder: 'desc',
-  side: 'Dorsal and Ventral', stage: 'Adults', onlyPhotos: true, onePerSubspecies: false,
-  showBoxes: false, zoomWings: false, showOutlines: false, expandPredictions: false,
-  calibrateColors: false
+  side: 'Dorsal and Ventral', onlyPhotos: true, onePerSubspecies: false,
+  showBoxes: false, zoomWings: true, showOutlines: false, expandPredictions: false,
+  calibrateColors: true
 }
 const choices = {
   columns: ['Auto', '1', '2', '3'],
   sortBy: ['Preservation_date', 'CAM_ID', 'Row Number', 'ModelConfidence', 'SexConfidence'],
   sortOrder: ['asc', 'desc'], side: ['Dorsal', 'Ventral', 'Dorsal and Ventral'],
-  stage: ['Adults', 'Larvae', 'Pupae', 'All'],
   sex: ['male and female', 'male', 'female'],
   mutant: ['All', 'Yes', 'No', 'Check', 'NA'],
   modelVsRecorded: ['All', 'Differs', 'Matches', 'No prediction', 'Sex differs', 'Sex matches', 'No sex prediction']

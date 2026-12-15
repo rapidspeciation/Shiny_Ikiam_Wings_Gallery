@@ -165,8 +165,8 @@ export function outlinesFor(photos, name, fileId = null) {
   return photoOutlines(photos, boxKeyFromName(name), fileId)
 }
 
-// Per-photo ColorChecker LUT map (`public/data/color_luts.json`), loaded lazily on first
-// "Calibrate colors" toggle. Resolves to a frozen map (or {} if absent/not published yet).
+// Per-photo ColorChecker LUT map (`public/data/color_luts.json`), loaded when
+// "Calibrate colors" is active. Resolves to a frozen map (or {} if absent/not published yet).
 let colorLutsPromise = null
 export function loadColorLuts() {
   if (!colorLutsPromise) {
@@ -179,22 +179,6 @@ export function loadColorLuts() {
       .catch(() => Object.freeze({}))
   }
   return colorLutsPromise
-}
-
-// Sparse per-photo non-adult life-stage tags (`public/data/photo_lifestage.json`).
-// Keyed by Google Drive file ID; missing/absent file resolves gracefully to {}.
-let photoLifeStagePromise = null
-export function getPhotoLifeStage() {
-  if (!photoLifeStagePromise) {
-    photoLifeStagePromise = loadOptionalFile('photo_lifestage')
-      .then(data => {
-        if (!data || typeof data !== 'object' || Array.isArray(data)) return Object.freeze({})
-        const tags = data.tags && typeof data.tags === 'object' && !Array.isArray(data.tags) ? data.tags : {}
-        return Object.freeze(tags)
-      })
-      .catch(() => Object.freeze({}))
-  }
-  return photoLifeStagePromise
 }
 
 export async function getAllBoxes(source = 'v6') {
@@ -225,7 +209,7 @@ let sexPredictionsPromise = null
 export async function getAllSexPredictions() {
   if (!sexPredictionsPromise) {
     sexPredictionsPromise = Promise.all([loadFile('sex_predictions'), loadOptionalFile('sex_predictions_app')])
-      .then(([release, app]) => ({ ...app, ...release }))
+      .then(([release, app]) => Object.freeze({ ...app, ...release }))
       .catch(error => { sexPredictionsPromise = null; throw error })
   }
   return sexPredictionsPromise
@@ -333,9 +317,9 @@ export async function getChecklist() {
       try { ck = await loadFile('region_checklist') } catch { return {} }
       try {
         const [presence] = await Promise.all([loadFile('gbif_country_presence'), loadTaxonNames()])
-        return mergeGbifPresence(ck, presence, canonical)
+        return Object.freeze(mergeGbifPresence(ck, presence, canonical))
       } catch {
-        return ck // GBIF presence is an enhancement; the checklist alone still works
+        return Object.freeze(ck) // GBIF presence is an enhancement; the checklist alone still works
       }
     })()
   }
@@ -426,7 +410,7 @@ export function linksFor(data, taxon, { speciesFallback = true } = {}) {
 
 export function useCurationData() {
   return {
-    getBoxes, getAllBoxes, preloadBoxes, loadOutlines, outlinesFor, loadColorLuts, getPhotoLifeStage,
+    getBoxes, getAllBoxes, preloadBoxes, loadOutlines, outlinesFor, loadColorLuts,
     driveFileId, getPredictions, getAllPredictions,
     getSexPrediction, getAllSexPredictions, getLinks, boxKeyFromName,
     getCurationSourceMeta, compareCurationVersions, topPredictionTaxon,

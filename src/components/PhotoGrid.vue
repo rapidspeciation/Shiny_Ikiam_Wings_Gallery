@@ -10,7 +10,6 @@ const props = defineProps({
   totalCount: Number,
   hasMore: Boolean,
   side: String,
-  stage: { type: String, default: 'All' },
   error: String,
   columns: { type: [String, Number], default: 'Auto' },
   // changes once per new query (not per re-sort): bring the new results into view
@@ -26,12 +25,6 @@ const countLine = computed(() => {
   let s = `${fmt(n)} ${n === 1 ? 'specimen' : 'specimens'}`
   if (props.hasMore && props.items.length < n) s += ` · showing ${fmt(props.items.length)}`
   return s
-})
-
-const emptyMessage = computed(() => {
-  if (props.stage === 'Larvae') return 'No larvae photos in this selection.'
-  if (props.stage === 'Pupae') return 'No pupae photos in this selection.'
-  return 'No results found matching these filters.'
 })
 
 defineEmits(['loadMore'])
@@ -65,7 +58,7 @@ watch(() => props.scrollKey, async () => {
       <!-- Dynamic Grid System -->
       <div class="custom-grid" :class="`cols-${columns}`">
         <div class="grid-item" v-for="item in items" :key="item.CAM_ID">
-          <PhotoCard :item="item" :side="side" :stage="stage" />
+          <PhotoCard :item="item" :side="side" />
         </div>
       </div>
 
@@ -74,7 +67,7 @@ watch(() => props.scrollKey, async () => {
       </div>
       
       <div v-if="totalCount === 0" class="text-center text-muted py-5">
-        {{ emptyMessage }}
+        No results found matching these filters.
       </div>
     </div>
   </div>

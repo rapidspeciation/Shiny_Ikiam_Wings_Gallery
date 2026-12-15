@@ -5,7 +5,7 @@
 // line per taxon with RECORDED / PREDICTED badges and region "+ all" browsing).
 // Clicking a taxon opens the compare drawer (TaxonDrawer) with guide links and
 // reference photos beside this specimen. British spelling throughout.
-import { ref, computed, watch, toRaw } from 'vue'
+import { ref, shallowRef, computed, watch, toRaw } from 'vue'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
 import {
   getPredictions, getSexPrediction, getFormPrediction, predictionDiffers, getPredictionMissingReason,
@@ -13,7 +13,7 @@ import {
 import { useTaxonDrawer } from '../composables/useTaxonDrawer.js'
 import TaxonTree from './TaxonTree.vue'
 import { resolveCamid } from '../utils/galleryPipeline.js'
-import { REVIEW_RANKS, rankComparison, recordedTaxonomy } from '../utils/taxonomy.js'
+import { recordedTaxonomy } from '../utils/taxonomy.js'
 import { formatSexPrediction, sexComparison } from '../utils/sexPrediction.js'
 import { fmtPct } from '../utils/aiCandidates.js'
 import { predictionFitNote } from '../utils/predictionCoverage.js'
@@ -32,21 +32,32 @@ const props = defineProps({
   item: { type: Object, default: () => ({}) },
   prediction: { type: Object, default: null },
   startOpen: { type: Boolean, default: false },
+  nearViewport: { type: Boolean, default: true },
 })
 
 const { expandPredictions } = useGlobalGalleryOptions()
 
 const state = ref('loading')   // 'loading' | 'ready' | 'none' | 'error'
-const pred = ref(null)
+const pred = shallowRef(null)
 const missingReason = ref('')
-const rankMissingReasons = ref({})
-const formPred = ref(null)     // model FORM prediction (polymorphic morph), or null
-const sexPred = ref(null)
+const formPred = shallowRef(null)     // model FORM prediction (polymorphic morph), or null
+const sexPred = shallowRef(null)
 const sexState = ref('none')
 const displayedSex = computed(() => formatSexPrediction(sexPred.value, recordedSpecies.value))
 const open = ref(props.startOpen || expandPredictions.value)   // compact by default; "Show predictions" opens all
+// Mount the heavy TaxonTree body only while open AND near the viewport (latched while
+// open so scrolled-past cards above never collapse and shift scroll position).
+const bodyMounted = ref(open.value && props.nearViewport)
 // "Show predictions" global toggle: open every panel (the table expands fully too)
 watch(expandPredictions, (on) => { open.value = on })
+watch([open, () => props.nearViewport], ([isOpen, near]) => {
+  if (!isOpen) bodyMounted.value = false
+  else if (near) bodyMounted.value = true
+}, { immediate: true })
+function toggleOpen() {
+  open.value = !open.value
+  if (open.value) bodyMounted.value = true
+}
 
 const camid = computed(() => resolveCamid(props.item))
 
@@ -72,7 +83,6 @@ const differsText = computed(() => formatDiffersText({
   sexDiffers: sexDiffers.value,
 }))
 
-const rankRows = computed(() => REVIEW_RANKS.map(rank => rankComparison(props.item, pred.value, rank)))
 const publicReason = publicMissingReason
 
 // model form (colour morph) disagrees with a recorded form
@@ -95,44 +105,48 @@ function inspect(taxon) {
   openDrawer({ item: props.item, pred: pred.value, taxon, recorded: treeRecorded.value })
 }
 
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
   state.value = 'loading'
   missingReason.value = ''
-  rankMissingReasons.value = {}
   formPred.value = null
   sexPred.value = null
   sexState.value = 'none'
   // A direct taxonomy prediction belongs to the AI Identifier upload flow,
   // where sex prediction is not yet supported.
   if (!props.prediction) {
+    const id = camid.value
+    const sexPromise = getSexPrediction(camid.value).then(
+      s => { if (seq === loadSeq) { sexPred.value = s; sexState.value = s ? 'ready' : 'none' } },
+      () => { if (seq === loadSeq) sexState.value = 'error' }
+    )
+    const formPromise = getFormPrediction(id).then(
+      f => { if (seq === loadSeq) formPred.value = f },
+      () => {}
+    )
     try {
-      sexPred.value = await getSexPrediction(camid.value)
-      sexState.value = sexPred.value ? 'ready' : 'none'
+      const p = await getPredictions(id)
+      if (seq !== loadSeq) return
+      if (!p) {
+        pred.value = null
+        missingReason.value = await getPredictionMissingReason(id)
+        if (seq !== loadSeq) return
+        state.value = 'none'
+      } else {
+        pred.value = p
+        state.value = 'ready'
+        if (expandPredictions.value) open.value = true
+      }
     } catch {
-      sexState.value = 'error'
+      if (seq === loadSeq) state.value = 'error'
     }
+    await Promise.all([sexPromise, formPromise])
+    return
   }
-  try {
-    // AI ID tab supplies the prediction directly; Collection tab fetches by CAMID.
-    if (!props.prediction) getFormPrediction(camid.value).then(f => { formPred.value = f })
-    const p = props.prediction || await getPredictions(camid.value)
-    if (!p) {
-      pred.value = null
-      missingReason.value = await getPredictionMissingReason(camid.value)
-      state.value = 'none'
-      return
-    }
-    pred.value = p
-    const missing = {}
-    for (const row of rankRows.value) {
-      if (row.status === 'missing') missing[row.rank] = await getPredictionMissingReason(camid.value, row.rank)
-    }
-    rankMissingReasons.value = missing
-    state.value = 'ready'
-    if (expandPredictions.value) open.value = true
-  } catch {
-    state.value = 'error'
-  }
+  pred.value = props.prediction
+  state.value = 'ready'
+  if (expandPredictions.value) open.value = true
 }
 watch([camid, () => props.prediction], load, { immediate: true })
 </script>
@@ -144,7 +158,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
       class="pred-head btn btn-sm w-100 d-flex align-items-center justify-content-between text-start px-2 py-1"
       :aria-expanded="open"
       :aria-controls="'pred-body-' + camid"
-      @click="open = !open"
+      @click="toggleOpen"
     >
       <span class="d-flex align-items-center gap-2 flex-wrap">
         <span class="fw-bold small" :title="fitNote.title">Model predictions</span>
@@ -165,7 +179,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
       <span class="chevron small" :class="{ open }" aria-hidden="true">&#9656;</span>
     </button>
 
-    <div v-show="open" :id="'pred-body-' + camid" class="pred-body px-2 pb-2">
+    <div v-if="open && bodyMounted" :id="'pred-body-' + camid" class="pred-body px-2 pb-2">
       <div v-if="displayedSex" class="pred-sex mt-2">{{ displayedSex.text }}</div>
       <div v-else-if="sexState === 'error'" class="text-muted small mt-2">Sex prediction unavailable.</div>
       <div v-if="state === 'loading'" class="text-muted small py-2 d-flex align-items-center gap-2">

@@ -31,39 +31,60 @@ export function onSide(entry, side) {
   if (side === 'West') return entry.West > 0
   return entry.East > 0 || entry.West > 0
 }
-// Memoised per checklist object: many cards ask for the same genus.
-const _memo = new WeakMap()
-function memo(checklist, key, fn) {
-  let m = _memo.get(checklist)
-  if (!m) { m = new Map(); _memo.set(checklist, m) }
-  if (!m.has(key)) m.set(key, fn())
-  return m.get(key)
+// Single-pass index per checklist object: turns O(N_checklist) scans per genus/species
+// into O(1) Map lookups across all 200 gallery cards.
+const EMPTY_LIST = Object.freeze([])
+const _indexMemo = new WeakMap()
+function getChecklistIndex(checklist) {
+  let idx = _indexMemo.get(checklist)
+  if (idx) return idx
+  const spEast = new Map(), spWest = new Map(), spAny = new Map()
+  const ssEast = new Map(), ssWest = new Map(), ssAny = new Map()
+  const addTo = (map, key, val) => {
+    let set = map.get(key)
+    if (!set) { set = new Set(); map.set(key, set) }
+    set.add(val)
+  }
+  for (const k in checklist) {
+    const entry = checklist[k]
+    if (!entry) continue
+    const east = entry.East > 0
+    const west = entry.West > 0
+    if (!east && !west) continue
+    const p = k.split(/\s+/)
+    if (p.length < 2) continue
+    const genus = p[0]
+    const species = `${p[0]} ${p[1]}`
+    if (east) addTo(spEast, genus, species)
+    if (west) addTo(spWest, genus, species)
+    addTo(spAny, genus, species)
+    if (p.length === 3) {
+      if (east) addTo(ssEast, species, k)
+      if (west) addTo(ssWest, species, k)
+      addTo(ssAny, species, k)
+    }
+  }
+  const freezeSorted = (map) => {
+    const out = new Map()
+    for (const [k, set] of map) out.set(k, Object.freeze([...set].sort()))
+    return out
+  }
+  idx = {
+    sp: { East: freezeSorted(spEast), West: freezeSorted(spWest), '': freezeSorted(spAny) },
+    ss: { East: freezeSorted(ssEast), West: freezeSorted(ssWest), '': freezeSorted(ssAny) },
+  }
+  _indexMemo.set(checklist, idx)
+  return idx
 }
 export function regionSpecies(checklist, genus, side) {
   if (!genus || !checklist) return []
-  return memo(checklist, `sp|${genus}|${side || ''}`, () => scanSpecies(checklist, genus, side))
-}
-function scanSpecies(checklist, genus, side) {
-  const prefix = `${genus} `
-  const set = new Set()
-  for (const k in checklist) {
-    if (!k.startsWith(prefix) || !onSide(checklist[k], side)) continue
-    const p = k.split(/\s+/)
-    if (p.length >= 2) set.add(`${p[0]} ${p[1]}`)
-  }
-  return [...set].sort()
+  const bucket = side === 'East' || side === 'West' ? side : ''
+  return getChecklistIndex(checklist).sp[bucket].get(genus) || EMPTY_LIST
 }
 export function regionSubspecies(checklist, species, side) {
   if (!species || !checklist) return []
-  return memo(checklist, `ss|${species}|${side || ''}`, () => scanSubspecies(checklist, species, side))
-}
-function scanSubspecies(checklist, species, side) {
-  const prefix = `${species} `
-  const out = []
-  for (const k in checklist) {
-    if (k.startsWith(prefix) && k.split(/\s+/).length === 3 && onSide(checklist[k], side)) out.push(k)
-  }
-  return out.sort()
+  const bucket = side === 'East' || side === 'West' ? side : ''
+  return getChecklistIndex(checklist).ss[bucket].get(species) || EMPTY_LIST
 }
 
 // ---- tree ----------------------------------------------------------------

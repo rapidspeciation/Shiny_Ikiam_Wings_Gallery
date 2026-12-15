@@ -13,7 +13,6 @@ defineProps({
   totalCount: { type: Number, default: 0 },
   hasMore: { type: Boolean, default: false },
   side: { type: String, required: true },
-  stage: { type: String, default: 'All' },
   columns: { type: [String, Number], default: 'Auto' }
 })
 
@@ -44,7 +43,6 @@ const emit = defineEmits(['show-photos', 'load-more'])
       :totalCount="totalCount"
       :hasMore="hasMore"
       :side="side"
-      :stage="stage"
       :columns="columns"
       @loadMore="emit('load-more')"
     />

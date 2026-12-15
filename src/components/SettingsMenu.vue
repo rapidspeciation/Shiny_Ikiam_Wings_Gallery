@@ -1,17 +1,24 @@
 <script setup>
-// Settings button in the top navbar (gear): on the photo tabs the image cache and the photo
-// shortcuts; once a theme was picked with the sun/moon button, a way back to the device's setting.
-// Reachable from the sticky navbar at any scroll depth. Hidden when it would be empty.
+// Settings button in the top navbar (gear): explicit Theme choice (Follow system /
+// Light / Dark, synced with the navbar sun/moon button), plus image cache and photo
+// shortcuts on the photo tabs. Reachable from the sticky navbar at any scroll depth.
+import { computed } from 'vue'
 import { useTheme } from '../composables/useTheme.js'
 import ImageCacheSettings from './ImageCacheSettings.vue'
 
 defineProps({ showImageCache: { type: Boolean, default: false } })
 
-const { themeMode, setTheme } = useTheme()
+const { themeMode, systemTheme, setTheme } = useTheme()
+const systemThemeLabel = computed(() => (systemTheme.value === 'dark' ? 'Dark' : 'Light'))
+const themeOptions = [
+  { value: 'system', label: 'Follow system' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' }
+]
 </script>
 
 <template>
-  <div v-if="showImageCache || themeMode !== 'system'" class="dropdown">
+  <div class="dropdown">
     <button type="button" class="btn btn-outline-light nav-icon-btn nav-square" data-bs-toggle="dropdown" data-bs-auto-close="outside"
       aria-expanded="false" aria-label="Settings" title="Settings">
       <!-- gear-fill (Bootstrap Icons, MIT) -->
@@ -20,11 +27,25 @@ const { themeMode, setTheme } = useTheme()
       </svg>
     </button>
     <div class="dropdown-menu dropdown-menu-end p-3 settings-menu">
-      <button v-if="themeMode !== 'system'" type="button" class="btn btn-link btn-sm p-0 text-start" @click="setTheme('system')">
-        Theme: follow system setting
-      </button>
+      <fieldset class="theme-setting mb-0">
+        <legend class="fs-6 fw-bold mb-1">Theme</legend>
+        <div v-for="opt in themeOptions" :key="opt.value" class="form-check mb-0">
+          <input
+            class="form-check-input"
+            type="radio"
+            name="themeMode"
+            :id="'theme-' + opt.value"
+            :value="opt.value"
+            :checked="themeMode === opt.value"
+            @change="setTheme(opt.value)"
+          >
+          <label class="form-check-label" :for="'theme-' + opt.value">
+            {{ opt.label }}<span v-if="opt.value === 'system'" class="text-body-secondary small"> ({{ systemThemeLabel }})</span>
+          </label>
+        </div>
+      </fieldset>
       <template v-if="showImageCache">
-        <hr v-if="themeMode !== 'system'" class="my-3">
+        <hr class="my-3">
         <ImageCacheSettings />
         <!-- mouse and keyboard shortcuts (not on phones) -->
         <div class="d-none d-md-block small">
@@ -43,5 +64,6 @@ const { themeMode, setTheme } = useTheme()
 </template>
 
 <style scoped>
-.settings-menu { min-width: 15rem; }
+.settings-menu { min-width: 15.5rem; }
+@media (pointer: coarse) { .theme-setting .form-check { display: flex; } }
 </style>

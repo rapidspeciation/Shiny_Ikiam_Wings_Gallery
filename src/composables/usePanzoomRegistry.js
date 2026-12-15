@@ -1,11 +1,12 @@
 import { onMounted, onUnmounted } from 'vue'
 
-const instances = new Set()
+// Maps each registered Panzoom instance to an optional custom reset handler
+// (e.g. re-framing on wings when "Zoom to wings" is active).
+const instances = new Map()
 
 export function usePanzoomRegistry() {
-
-  const register = (instance) => {
-    instances.add(instance)
+  const register = (instance, onReset = null) => {
+    instances.set(instance, typeof onReset === 'function' ? onReset : null)
   }
 
   const unregister = (instance) => {
@@ -14,18 +15,18 @@ export function usePanzoomRegistry() {
 
   const zoomAll = (e) => {
     const delta = e.deltaY === 0 && e.deltaX ? e.deltaX : e.deltaY
-    const scaleMultiplier = delta < 0 ? 1.1 : 0.9 
+    const scaleMultiplier = delta < 0 ? 1.1 : 0.9
 
-    instances.forEach(pz => {
+    instances.forEach((_, pz) => {
       const currentScale = pz.getScale()
       pz.zoom(currentScale * scaleMultiplier, { animate: true })
     })
   }
 
-  // --- NEW: Reset Function ---
   const resetAll = () => {
-    instances.forEach(pz => {
-      pz.reset({ animate: true })
+    instances.forEach((onReset, pz) => {
+      if (onReset) onReset()
+      else pz.reset({ animate: true })
     })
   }
 
@@ -48,7 +49,7 @@ export function usePanzoomRegistry() {
     register,
     unregister,
     zoomAll,
-    resetAll, // Export this
+    resetAll,
     attachGlobalListeners
   }
 }

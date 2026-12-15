@@ -1,6 +1,5 @@
 import { predictionRank } from './taxonomy.js'
 import { formatSexPrediction } from './sexPrediction.js'
-import { matchesStage } from './lifeStage.js'
 
 export function hasAnyPhoto(item) {
   const hasLegacy = item.URLd || item.URLv
@@ -91,12 +90,6 @@ export function applyGlobalPipeline(items, options) {
 
   if (options.onlyPhotos) {
     results = results.filter(hasAnyPhoto)
-  }
-
-  if (options.stage && options.stage !== 'All') {
-    results = results.filter(item =>
-      matchesStage(item, options.stage, options.lifeStageMap, { onlyPhotos: options.onlyPhotos })
-    )
   }
 
   if (options.onePerSubspecies) {

@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 
 const cache = new Map()
 
@@ -10,7 +10,7 @@ export function useDataset(key, url) {
   url = fromBase(url)
   if (!cache.has(key)) {
     cache.set(key, {
-      dataRef: ref([]),
+      dataRef: shallowRef([]),
       loadingRef: ref(false),
       errorRef: ref(null),
       promise: null,

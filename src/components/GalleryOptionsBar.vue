@@ -1,7 +1,7 @@
 <script setup>
 import { computed, watch } from 'vue'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
-import { useColorCalibration } from '../composables/useColorCalibration.js'
+import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useMediaQuery } from '../composables/useMediaQuery.js'
 
 const props = defineProps({ currentTab: { type: String, default: '' } })
@@ -11,16 +11,14 @@ const {
   sortBy,
   sortOrder,
   side,
-  stage,
   onlyPhotos,
   onePerSubspecies,
   showBoxes,
-  calibrateColors
-  // zoomWings + expandPredictions live in the top navbar now (App.vue)
+  showOutlines
+  // zoomWings, calibrateColors + expandPredictions live in the top navbar (App.vue)
 } = useGlobalGalleryOptions()
 
-const { lutStatus } = useColorCalibration()
-const calibrateUnavailable = computed(() => lutStatus.value === 'empty' || lutStatus.value === 'error')
+const { outlineStatus } = useWingOutlines()
 
 // Only the Collection tab carries model predictions, so "Model confidence" sort is
 // offered there alone. Leaving it (or any tab without predictions) reverts the sort
@@ -31,10 +29,6 @@ watch(supportsModelConfidence, (ok) => {
   if (!ok && ['ModelConfidence', 'SexConfidence'].includes(sortBy.value)) sortBy.value = DEFAULT_SORT
 }, { immediate: true })
 
-// Life-stage filter applies on the three dataset gallery tabs, never Search CAMID or Update DB.
-const supportsStage = computed(() => ['Collection', 'Insectary', 'CRISPR'].includes(props.currentTab))
-const sideDisabled = computed(() => supportsStage.value && (stage.value === 'Larvae' || stage.value === 'Pupae'))
-
 // Phones: the box folds into one line that states the current choice, so the taxon
 // filters and Show Photos come up into the first screen.
 const isPhone = useMediaQuery('(max-width: 575.98px)')
@@ -43,15 +37,11 @@ const summary = computed(() => {
   const order = sortBy.value === 'Preservation_date'
     ? (sortOrder.value === 'desc' ? 'newest first' : 'oldest first')
     : (sortOrder.value === 'desc' ? 'descending' : 'ascending')
-  const parts = [`${SORT_LABELS[sortBy.value] || sortBy.value}, ${order}`]
-  if (!sideDisabled.value) parts.push(side.value)
-  if (supportsStage.value && stage.value !== 'Adults') {
-    parts.push(stage.value === 'All' ? 'All stages' : stage.value)
-  }
+  const parts = [`${SORT_LABELS[sortBy.value] || sortBy.value}, ${order}`, side.value]
   if (onlyPhotos.value) parts.push('Has Photos')
   if (onePerSubspecies.value) parts.push('Unique Subsp')
   if (showBoxes.value) parts.push('Wing boxes')
-  if (calibrateColors.value && lutStatus.value === 'ready') parts.push('Calibrated')
+  if (showOutlines.value) parts.push('Wing outlines')
   return parts.join(' · ')
 })
 </script>
@@ -70,7 +60,7 @@ const summary = computed(() => {
         <option value="3">3</option>
       </select>
     </div>
-    <div :class="supportsStage ? 'col-6 col-md-3 col-xl-2' : 'col-6 col-md-4 col-xl-2'">
+    <div class="col-6 col-md-4 col-xl-2">
       <label class="form-label small fw-bold" for="opt-sort">Sort By</label>
       <select id="opt-sort" class="form-select form-select-sm" v-model="sortBy">
         <option value="Preservation_date">Date</option>
@@ -87,30 +77,15 @@ const summary = computed(() => {
         <option value="asc">Asc</option>
       </select>
     </div>
-    <div :class="supportsStage ? 'col-6 col-md-3 col-xl-2' : 'col-12 col-md-4 col-xl-2'">
+    <div class="col-12 col-md-4 col-xl-2">
       <label class="form-label small fw-bold" for="opt-side">Side</label>
-      <select
-        id="opt-side"
-        class="form-select form-select-sm"
-        v-model="side"
-        :disabled="sideDisabled"
-        :title="sideDisabled ? 'Dorsal/Ventral applies to adult wings only' : undefined"
-      >
+      <select id="opt-side" class="form-select form-select-sm" v-model="side">
         <option>Dorsal</option>
         <option>Ventral</option>
         <option>Dorsal and Ventral</option>
       </select>
     </div>
-    <div v-if="supportsStage" class="col-6 col-md-2 col-xl-auto">
-      <label class="form-label small fw-bold" for="opt-stage">Stage</label>
-      <select id="opt-stage" class="form-select form-select-sm" v-model="stage">
-        <option value="Adults">Adults</option>
-        <option value="Larvae">Larvae</option>
-        <option value="Pupae">Pupae</option>
-        <option value="All">All stages</option>
-      </select>
-    </div>
-    <div :class="supportsStage ? 'col-12 col-xl' : 'col-12 col-xl-6'">
+    <div class="col-12 col-xl-6">
       <div class="opt-checks d-flex flex-wrap align-items-center column-gap-3 row-gap-1">
         <div class="form-check mb-0">
           <input class="form-check-input" type="checkbox" v-model="onlyPhotos" id="chkPhotosGlobal">
@@ -120,23 +95,21 @@ const summary = computed(() => {
           <input class="form-check-input" type="checkbox" v-model="onePerSubspecies" id="chkOneGlobal">
           <label class="form-check-label small" for="chkOneGlobal">Unique Subsp</label>
         </div>
-        <!-- the image cache choice moved to the page footer (troubleshooting) -->
+        <!-- Geometry overlays grouped together -->
         <div class="form-check form-switch mb-0">
           <input class="form-check-input" type="checkbox" role="switch" id="chkShowBoxes"
                  v-model="showBoxes" aria-describedby="chkShowBoxesHelp">
           <label class="form-check-label small" for="chkShowBoxes">Wing boxes</label>
         </div>
         <span id="chkShowBoxesHelp" class="visually-hidden">Draw detected wing bounding boxes over each photo</span>
-        <div class="form-check form-switch mb-0" :title="calibrateUnavailable ? 'Calibration data not available yet' : undefined">
-          <input class="form-check-input" type="checkbox" role="switch" id="chkCalibrateColors"
-                 v-model="calibrateColors" :disabled="calibrateUnavailable" aria-describedby="chkCalibrateColorsHelp">
-          <label class="form-check-label small" for="chkCalibrateColors">
-            Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-body-secondary"> (loading&hellip;)</span><span v-else-if="calibrateUnavailable" class="text-body-secondary"> (unavailable)</span>
+        <div class="form-check form-switch mb-0" title="Forewings orange, hindwings blue">
+          <input class="form-check-input" type="checkbox" role="switch" id="chkShowOutlines"
+                 v-model="showOutlines" aria-describedby="chkShowOutlinesHelp">
+          <label class="form-check-label small" for="chkShowOutlines">
+            Wing outlines<span v-if="showOutlines && outlineStatus === 'loading'" class="text-body-secondary"> (loading&hellip;)</span><span v-else-if="showOutlines && ['empty', 'error'].includes(outlineStatus)" class="text-body-secondary"> (not available)</span>
           </label>
         </div>
-        <span id="chkCalibrateColorsHelp" class="visually-hidden">
-          Normalize exposure and white balance using each photo's in-frame ColorChecker card
-        </span>
+        <span id="chkShowOutlinesHelp" class="visually-hidden">Draw detected forewing and hindwing outlines over each photo</span>
       </div>
     </div>
     </div>

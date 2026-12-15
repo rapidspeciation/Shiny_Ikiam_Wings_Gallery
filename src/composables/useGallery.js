@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue'
+import { ref, shallowRef, computed, watch } from 'vue'
 import { applyGlobalPipeline } from '../utils/galleryPipeline.js'
 
 const PAGE_SIZE = 200
@@ -6,14 +6,14 @@ const PAGE_SIZE = 200
 export function useGallery(rawData, options) {
   // --- State ---
   const isFiltered = ref(false)      // Has "Show Photos" been clicked?
-  const allMatches = ref([])         // All items matching filters
+  const allMatches = shallowRef([])  // All items matching filters (read-only rows)
   const displayedCount = ref(PAGE_SIZE)    // How many are currently rendered
   const lastFilterFn = ref(null)
-  const lastSexPredictions = ref(null)
-  const lastPredictions = ref(null)  // cached for re-sorts (e.g. sort-dropdown change)
+  const lastSexPredictions = shallowRef(null)
+  const lastPredictions = shallowRef(null)  // cached for re-sorts (e.g. sort-dropdown change)
   const queryCount = ref(0)          // +1 per Show Photos / shared link, not per re-sort
 
-  const { sortBy, sortOrder, side, stage, lifeStageMap, onlyPhotos, onePerSubspecies, reviewRank } = options
+  const { sortBy, sortOrder, onlyPhotos, onePerSubspecies, reviewRank } = options
 
   // --- Actions ---
 
@@ -30,8 +30,6 @@ export function useGallery(rawData, options) {
     results = applyGlobalPipeline(results, {
       sortBy: sortBy.value,
       sortOrder: sortOrder.value,
-      stage: stage?.value,
-      lifeStageMap: lifeStageMap?.value,
       onlyPhotos: onlyPhotos.value,
       onePerSubspecies: onePerSubspecies.value,
       predictions: lastPredictions.value,
@@ -66,7 +64,7 @@ export function useGallery(rawData, options) {
   })
 
   watch(
-    () => [sortBy.value, sortOrder.value, stage?.value, lifeStageMap?.value, onlyPhotos.value, onePerSubspecies.value],
+    () => [sortBy.value, sortOrder.value, onlyPhotos.value, onePerSubspecies.value],
     () => {
       if (isFiltered.value && lastFilterFn.value) {
         runFilters(lastFilterFn.value)

@@ -54,7 +54,10 @@ function initZoom() {
   // touch we keep touchAction 'pan-y' when not zoomed so the page can still scroll
   // over the image, and switch to 'none' once zoomed in.
   pz = Panzoom(layer.value, { maxScale: 12, minScale: 0.5, touchAction: 'pan-y', disablePan: false, cursor: 'grab' })
-  register(pz)
+  register(pz, () => {
+    if (framed.value && frameBox()) applyWingFrame()
+    else pz.reset({ animate: true })
+  })
   const wheelHandler = (e) => { if (e.ctrlKey) { e.preventDefault(); pz.zoomWithWheel(e) } }
   layer.value.parentElement.addEventListener('wheel', wheelHandler)
   pz._wheelHandler = wheelHandler

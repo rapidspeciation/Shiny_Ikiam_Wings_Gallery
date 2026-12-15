@@ -6,10 +6,8 @@ import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.
 import { getBoxes, getBoxReason, outlinesFor, driveFileId } from '../composables/useCurationData.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
-import { usePhotoLifeStage } from '../composables/usePhotoLifeStage.js'
 import { useNearViewport } from '../composables/useNearViewport.js'
 import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeicName } from '../utils/imageProxy.js'
-import { filterPhotosByStage, resolvePhotoStage } from '../utils/lifeStage.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import { unionBox, unionBoxScale } from '../utils/wingBoxes.js'
 import PredictionPanel from './PredictionPanel.vue'
@@ -17,16 +15,12 @@ import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 
 const props = defineProps({
   item: Object,
-  side: String,
-  stage: { type: String, default: 'All' }
+  side: String
 })
 
 const { register, unregister } = usePanzoomRegistry()
 const { showBoxes, zoomWings, showOutlines, calibrateColors } = useGlobalGalleryOptions()
-const { lifeStageMap } = usePhotoLifeStage()
 const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
-
-const isAdultPhoto = (photo) => resolvePhotoStage(photo, props.item, lifeStageMap.value) === 'adult'
 
 // Wing outlines: one small SVG per photo, only while the card is near the viewport.
 const cardRef = ref(null)
@@ -35,7 +29,7 @@ const { outlinePhotos } = useWingOutlines()
 const photoOutlines = computed(() => {
   const map = outlinePhotos.value
   if (!showOutlines.value || !nearViewport.value || !map) return []
-  return displayPhotos().map(photo => (isAdultPhoto(photo) ? outlinesFor(map, photo.Name, driveFileId(photo.URL_to_view)) : []))
+  return shownPhotos.value.map(photo => outlinesFor(map, photo.Name, driveFileId(photo.URL_to_view)))
 })
 const outlinesOf = (index) => photoOutlines.value[index] || []
 
@@ -49,7 +43,7 @@ const releaseRetainedFilters = () => {
 const syncColorFilters = () => {
   releaseRetainedFilters()
   if (!calibrateColors.value || !nearViewport.value || !lutMap.value) return
-  colorFilterIds.value = displayPhotos().map(photo => retainColorFilter(photo.Name))
+  colorFilterIds.value = shownPhotos.value.map(photo => retainColorFilter(photo.Name))
 }
 const filterStyleFor = (index) => {
   const id = colorFilterIds.value[index]
@@ -98,7 +92,7 @@ const handleImgError = (e, originalUrl, name = '') => {
 // the initial frame via panzoom (see applyWingFrame) instead of replacing it.
 const pzInstances = []   // parallels layerRefs by index
 
-const initZoom = (el) => {
+const initZoom = (el, index) => {
   if (!el) return null
 
   const pz = Panzoom(el, {
@@ -109,7 +103,13 @@ const initZoom = (el) => {
     cursor: 'zoom-in'   // a click opens the photo large (see enlarge)
   })
 
-  register(pz)
+  register(pz, () => {
+    if (zoomWings.value && photoState[index]?.loaded) {
+      applyWingFrame(index)
+    } else {
+      pz.reset({ animate: true })
+    }
+  })
 
   const ac = new AbortController()
   const { signal } = ac
@@ -155,7 +155,7 @@ const destroyPz = (pz) => {
 const attachPanzoomAll = () => {
   layerRefs.value.forEach((el, i) => {
     if (el && !pzInstances[i]) {
-      pzInstances[i] = initZoom(el)
+      pzInstances[i] = initZoom(el, i)
     }
   })
 }
@@ -169,10 +169,6 @@ const detachPanzoomAll = () => {
 let boxGen = 0
 const ensureBoxes = async (index, photo) => {
   const gen = boxGen
-  if (!isAdultPhoto(photo)) {
-    photoState[index] = { boxes: [], boxReason: null, loaded: true }
-    return
-  }
   if (photoState[index] && photoState[index].loaded) return
   if (!photoState[index]) photoState[index] = { boxes: [], loaded: false }
   const name = photo.Name
@@ -185,7 +181,7 @@ const ensureBoxes = async (index, photo) => {
 // photoState, so callers can `await` it before framing (avoids a race where
 // framing runs before the boxes have loaded).
 const loadVisibleBoxes = () => {
-  const photos = displayPhotos()
+  const photos = shownPhotos.value
   return Promise.all(photos.map((photo, index) => ensureBoxes(index, photo)))
 }
 
@@ -197,9 +193,7 @@ const applyWingFrame = (index) => {
   const el = layerRefs.value[index]
   const pz = pzInstances[index]
   const st = photoState[index]
-  const photo = displayPhotos()[index]
   if (!el || !pz || !st || !st.loaded) return
-  if (photo && !isAdultPhoto(photo)) { pz.reset({ animate: false }); return }
   // The box is already padded (1.5 % of the photo's shorter side for the
   // Database Manager's boxes): frame it as is, filling the photo's frame.
   const u = unionBox(st.boxes, { padding: 0, aspect: null })
@@ -216,7 +210,7 @@ const applyWingFrame = (index) => {
   pz.setOptions({ disablePan: false, touchAction: 'none', cursor: 'move' })
 }
 
-const applyWingFramesAll = () => displayPhotos().forEach((_, i) => applyWingFrame(i))
+const applyWingFramesAll = () => shownPhotos.value.forEach((_, i) => applyWingFrame(i))
 
 // Photos that have arrived (by file name): until then the frame is a tinted 3:2 slot.
 const loadedPhotos = reactive({})
@@ -243,18 +237,31 @@ const fmtConf = (conf) => {
   return `${Math.round(conf * 100)}%`
 }
 
-// --- Enlarge: a click or tap on a photo (not zoomed in, not dragged) or Enter/Space
-// on it opens the lightbox with the image the card already shows.
+// --- Enlarge: a click or tap on a photo (without dragging) or Enter/Space
+// on it opens the lightbox with the image the card already shows — works whether
+// "Zoom to wings" is ON or OFF while dragging a zoomed photo still pans smoothly.
 const { openLightbox } = usePhotoLightbox()
 let downAt = null
-const onPointerDown = (e) => { downAt = { x: e.clientX, y: e.clientY } }
+let dragged = false
+const DRAG_THRESHOLD_PX = 6
+const onPointerDown = (e) => {
+  if (e.button !== 0 && e.pointerType === 'mouse') return
+  downAt = { x: e.clientX, y: e.clientY }
+  dragged = false
+}
+const onPointerMove = (e) => {
+  if (!downAt || dragged) return
+  if (Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > DRAG_THRESHOLD_PX) {
+    dragged = true
+  }
+}
 const viewName = (photo) => /d\d*\./i.test(photo.Name) ? 'dorsal' : /v\d*\./i.test(photo.Name) ? 'ventral' : ''
 const photoCaption = (photo) => [props.item.CAM_ID, viewName(photo)].filter(Boolean).join(' ')
-// The lightbox gets all of the card's stage-filtered photos (dorsal and ventral,
+// The lightbox gets all of the card's photos (dorsal and ventral,
 // whatever the Side option shows), so the arrow keys flip between them.
 const enlarge = (index, photo) => {
-  const shown = displayPhotos()
-  const all = displayPhotos('Dorsal and Ventral', props.stage)
+  const shown = shownPhotos.value
+  const all = photosForSide('Dorsal and Ventral')
   const photos = all.map(p => {
     const i = shown.findIndex(q => q.Name === p.Name)
     const img = i >= 0 ? imgRefs.value[i] : null
@@ -270,9 +277,11 @@ const enlarge = (index, photo) => {
 }
 const onPhotoClick = (e, index, photo) => {
   const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0
+  const wasDragged = dragged || moved > DRAG_THRESHOLD_PX
   downAt = null
-  const scale = pzInstances[index]?.getScale?.() ?? 1
-  if (moved > 6 || scale > 1.05) return   // a drag or a zoomed-in photo keeps panning
+  dragged = false
+  if (wasDragged) return   // dragging pans the photo without opening the lightbox
+  if (e.target?.closest?.('a')) return   // let HEIC placeholder link work directly
   // panzoom's pointerdown keeps the photo from taking focus; give it focus so closing returns here
   e.currentTarget?.focus?.({ preventScroll: true })
   enlarge(index, photo)
@@ -312,7 +321,7 @@ onBeforeUnmount(() => {
   detachPanzoomAll()
 })
 
-function displayPhotos(side = props.side, stage = props.stage) {
+function photosForSide(side = props.side) {
   let raw = []
   if (props.item.all_photos && props.item.all_photos.length > 0) {
     raw = props.item.all_photos
@@ -321,9 +330,14 @@ function displayPhotos(side = props.side, stage = props.stage) {
     if (props.item.URLv) raw.push({ URL_to_view: props.item.URLv, Name: `${props.item.CAM_ID}v.JPG` })
   }
 
-  const list = filterPhotosByStage(raw, props.item, stage, lifeStageMap.value, { side })
+  let list = raw
+  if (side === 'Dorsal') {
+    list = raw.filter(p => /[d]\d*\./i.test(String(p?.Name || '')))
+  } else if (side === 'Ventral') {
+    list = raw.filter(p => /[v]\d*\./i.test(String(p?.Name || '')))
+  }
 
-  return list.sort((a, b) => {
+  return [...list].sort((a, b) => {
     const nameA = a.Name.toLowerCase()
     const nameB = b.Name.toLowerCase()
     const isDorsalA = nameA.includes('d.jpg')
@@ -339,11 +353,13 @@ function displayPhotos(side = props.side, stage = props.stage) {
   })
 }
 
-watch([calibrateColors, nearViewport, lutMap, () => props.side, () => props.stage, lifeStageMap], () => {
+const shownPhotos = computed(() => photosForSide(props.side))
+
+watch([calibrateColors, nearViewport, lutMap, shownPhotos], () => {
   syncColorFilters()
 }, { immediate: true })
 
-watch([() => props.item, () => props.side, () => props.stage, lifeStageMap], async () => {
+watch([() => props.item, () => props.side], async () => {
   boxGen += 1
   for (const key of Object.keys(photoState)) delete photoState[key]
   await nextTick()
@@ -362,9 +378,9 @@ watch([() => props.item, () => props.side, () => props.stage, lifeStageMap], asy
     <h5 class="fw-bold text-center mt-2">{{ item.CAM_ID }}</h5>
 
     <div class="photo-grid-container p-2">
-       <div v-for="(photo, index) in displayPhotos()" :key="index" class="img-wrapper" :class="{ 'is-loading': !loadedPhotos[photo.Name] }"
+       <div v-for="(photo, index) in shownPhotos" :key="index" class="img-wrapper" :class="{ 'is-loading': !loadedPhotos[photo.Name] }"
          role="button" tabindex="0" :aria-label="`Enlarge photo: ${photoCaption(photo)}`"
-         @pointerdown.capture="onPointerDown" @click="onPhotoClick($event, index, photo)"
+         @pointerdown.capture="onPointerDown" @pointermove.capture="onPointerMove" @click="onPhotoClick($event, index, photo)"
          @keydown.enter.self.prevent="enlarge(index, photo)" @keydown.space.self.prevent="enlarge(index, photo)">
          <!-- zoom-layer holds img + overlay together so the SVG zooms WITH the image -->
          <!-- a HEIC photo that could not be converted: placeholder with a link to the file -->
@@ -455,7 +471,7 @@ watch([() => props.item, () => props.side, () => props.stage, lifeStageMap], asy
       </div>
 
       <!-- Curation aid: model predictions + source cross-links -->
-      <PredictionPanel :item="item" />
+      <PredictionPanel :item="item" :near-viewport="nearViewport" />
     </div>
   </div>
 </template>

@@ -49,7 +49,7 @@ export function mergeCurrentPredictionMaps({ oof = {}, expanded = {}, coverage =
       if (typeof pred === 'object') provenance.set(pred, { file, fit })
     }
   }
-  return out
+  return Object.freeze(out)
 }
 
 export async function loadCurrentPredictionMaps(loadFile, isMissingAsset = error => error?.status === 404) {
