@@ -32,10 +32,14 @@ watch(showOutlines, on => { if (on) ensureOutlines() }, { immediate: true })
 
 // ColorChecker LUTs are fetched lazily ONLY when "Calibrate colors" is turned on.
 const { lutStatus, ensureColorLuts } = useColorCalibration()
-watch(calibrateColors, on => { if (on) ensureColorLuts() }, { immediate: true })
-watch(lutStatus, status => {
-  if ((status === 'empty' || status === 'error') && calibrateColors.value) calibrateColors.value = false
-})
+watch([calibrateColors, lutStatus], ([on, status]) => {
+  if (!on) return
+  if (status === 'empty' || status === 'error') {
+    calibrateColors.value = false
+  } else {
+    ensureColorLuts()
+  }
+}, { immediate: true })
 
 const tabs = {
   'Collection': CollectionTab,

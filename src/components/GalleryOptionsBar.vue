@@ -20,10 +20,7 @@ const {
 } = useGlobalGalleryOptions()
 
 const { lutStatus } = useColorCalibration()
-const calibrateDisabled = computed(() => lutStatus.value === 'empty')
-watch(lutStatus, (status) => {
-  if ((status === 'empty' || status === 'error') && calibrateColors.value) calibrateColors.value = false
-})
+const calibrateUnavailable = computed(() => lutStatus.value === 'empty' || lutStatus.value === 'error')
 
 // Only the Collection tab carries model predictions, so "Model confidence" sort is
 // offered there alone. Leaving it (or any tab without predictions) reverts the sort
@@ -130,11 +127,11 @@ const summary = computed(() => {
           <label class="form-check-label small" for="chkShowBoxes">Wing boxes</label>
         </div>
         <span id="chkShowBoxesHelp" class="visually-hidden">Draw detected wing bounding boxes over each photo</span>
-        <div class="form-check form-switch mb-0" :title="calibrateDisabled ? 'Calibration data not available yet' : undefined">
+        <div class="form-check form-switch mb-0" :title="calibrateUnavailable ? 'Calibration data not available yet' : undefined">
           <input class="form-check-input" type="checkbox" role="switch" id="chkCalibrateColors"
-                 v-model="calibrateColors" :disabled="calibrateDisabled" aria-describedby="chkCalibrateColorsHelp">
+                 v-model="calibrateColors" :disabled="calibrateUnavailable" aria-describedby="chkCalibrateColorsHelp">
           <label class="form-check-label small" for="chkCalibrateColors">
-            Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-body-secondary"> (loading&hellip;)</span><span v-else-if="lutStatus === 'empty'" class="text-body-secondary"> (unavailable)</span>
+            Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-body-secondary"> (loading&hellip;)</span><span v-else-if="calibrateUnavailable" class="text-body-secondary"> (unavailable)</span>
           </label>
         </div>
         <span id="chkCalibrateColorsHelp" class="visually-hidden">

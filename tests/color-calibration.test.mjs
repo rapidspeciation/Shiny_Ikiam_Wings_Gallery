@@ -200,15 +200,60 @@ test('SVG filter host, PhotoCard, PhotoLightbox, and GalleryOptionsBar enforce c
   assert.match(lb.template.content, />\s*Calibrated\s*</)
   assert.match(lb.template.content, /@load="onImgLoad"/)
   assert.match(lb.template.content, /@error="onImgError"/)
+  assert.match(lb.template.content, /<a v-if="!heicFailed" class="lb-link"/)
+  assert.match(lb.scriptSetup.content, /heicFailed\.value = true[\s\S]*full\.value = false/)
 
   const optsSrc = readFileSync('src/components/GalleryOptionsBar.vue', 'utf8')
   const opts = parse(optsSrc, { filename: 'GalleryOptionsBar.vue' }).descriptor
   compileScript(opts, { id: 'gallery-opts' })
   assert.match(opts.template.content, /Calibrate colors/)
-  assert.match(opts.template.content, /:disabled="calibrateDisabled"/)
+  assert.match(opts.template.content, /:disabled="calibrateUnavailable"/)
   assert.doesNotMatch(opts.template.content, /\bLUT\b|CIE Y/)
+  assert.match(opts.scriptSetup.content, /const calibrateUnavailable = computed\(\(\) => lutStatus\.value === 'empty' \|\| lutStatus\.value === 'error'\)/)
   assert.match(opts.scriptSetup.content, /if \(calibrateColors\.value && lutStatus\.value === 'ready'\) parts\.push\('Calibrated'\)/)
-  assert.match(opts.scriptSetup.content, /if \(\(status === 'empty' \|\| status === 'error'\) && calibrateColors\.value\) calibrateColors\.value = false/)
+  assert.doesNotMatch(opts.scriptSetup.content, /watch\(lutStatus/)
+
+  const appSrc = readFileSync('src/App.vue', 'utf8')
+  const app = parse(appSrc, { filename: 'App.vue' }).descriptor
+  compileScript(app, { id: 'app-root' })
+  assert.match(app.scriptSetup.content, /watch\(\[calibrateColors, lutStatus\]/)
+})
+
+test('restoring calibrateColors=true after an empty or error LUT load resets back to false', async () => {
+  const { ref, watch, nextTick } = await import('vue')
+  const { lutStatus } = useColorCalibration()
+  resetColorCalibrationForTest(null)
+  ensureColorLuts(async () => ({}))
+  await new Promise(r => setTimeout(r, 10))
+  assert.equal(lutStatus.value, 'empty')
+
+  const calibrateColors = ref(false)
+  let fetchCalls = 0
+  const stop = watch([calibrateColors, lutStatus], ([on, status]) => {
+    if (!on) return
+    if (status === 'empty' || status === 'error') {
+      calibrateColors.value = false
+    } else {
+      fetchCalls += 1
+    }
+  }, { immediate: true })
+
+  // Simulate history/URL restoration setting calibrateColors=true after status is already 'empty'
+  calibrateColors.value = true
+  await nextTick()
+  assert.equal(calibrateColors.value, false)
+  assert.equal(fetchCalls, 0)
+
+  // Same for 'error'
+  lutStatus.value = 'error'
+  await nextTick()
+  calibrateColors.value = true
+  await nextTick()
+  assert.equal(calibrateColors.value, false)
+  assert.equal(fetchCalls, 0)
+
+  stop()
+  resetColorCalibrationForTest(null)
 })
 
 test('loadColorLuts parses the canonical { p: { ... } } JSON envelope cleanly', async () => {

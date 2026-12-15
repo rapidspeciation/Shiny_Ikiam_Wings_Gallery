@@ -54,7 +54,10 @@ function onImgError(e) {
     p.src = next.url
     return
   }
-  if (isHeicName(p.name)) heicFailed.value = true
+  if (isHeicName(p.name)) {
+    heicFailed.value = true
+    full.value = false
+  }
 }
 
 // keys are read on the document: a click on the photo leaves focus on the page body
@@ -167,7 +170,7 @@ function onKey(e) {
           >
             Calibrated
           </button>
-          <a class="lb-link" :href="openOriginalHref" target="_blank" rel="noopener noreferrer">Open original</a>
+          <a v-if="!heicFailed" class="lb-link" :href="openOriginalHref" target="_blank" rel="noopener noreferrer">Open original</a>
         </figcaption>
       </figure>
       <template v-if="multi">
