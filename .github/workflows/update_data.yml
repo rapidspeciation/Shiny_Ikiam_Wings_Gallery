@@ -10,7 +10,7 @@ concurrency:
 jobs:
   update-data:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: write
       actions: write  # to start the site's publishing once the data is committed
@@ -46,6 +46,8 @@ jobs:
 
       # Incrementally encode newly added photos (Dual-Q WebP + 400 px thumb) to R2,
       # extract ColorChecker LUTs, and refresh Insectary life-stage metadata tags.
+      # Backlog order: tab-visible photos first, deterministic by Drive ID, capped per run
+      # with a 9-min soft time budget so LUT checkpoints always flush cleanly.
       # Skips R2 gracefully if secrets are unset; never blocks the data update.
       - name: Sync new gallery media, color LUTs, and life-stage tags
         continue-on-error: true
@@ -55,7 +57,7 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET || 'wings-gallery-media' }}
-        run: python scripts/sync_gallery_media.py --max-photos 200 --workers 4
+        run: python scripts/sync_gallery_media.py --max-photos 200 --workers 4 --time-budget-sec 540
 
       - name: Commit and Push Changes
         id: commit
