@@ -1,3 +1,9 @@
 pandas
 requests
 openpyxl
+Pillow
+opencv-python-headless
+numpy
+boto3
+pillow-heif
+
