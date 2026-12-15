@@ -1,1 +1,34 @@
-{"schema":"wings-gallery-photo-lifestage/1","model":"lifestage-cs6t-20261014","head_sha256":"ec5b19fd8723d4cded4406f6a732c6e970ede618913c71fa876a2c23c50d07c8","lp_threshold":0.8,"codes":{"l":"larva","p":"pupa"},"summary":{"gallery_unique_drive_ids":13624,"tabs":{"collection":11155,"insectary":1981,"crispr":499},"scored_drive_ids":13603,"unscored_real_drive_ids":0,"skipped_todelete_drive_ids":21,"tagged_larva":0,"tagged_pupa":1,"tagged_other":0},"tags":{"1uYSROFd8BWgcvD7xMFKIkWZPgOUrscYX":["p",0.985,"model"]}}
+{
+  "schema": "wings-gallery-photo-lifestage/1",
+  "model": "lifestage-cs6t-20261014",
+  "head_sha256": "ec5b19fd8723d4cded4406f6a732c6e970ede618913c71fa876a2c23c50d07c8",
+  "lp_threshold": 0.8,
+  "codes": {
+    "l": "larva",
+    "p": "pupa"
+  },
+  "summary": {
+    "gallery_unique_drive_ids": 14025,
+    "tabs": {
+      "collection": 11155,
+      "insectary": 1981,
+      "crispr": 499
+    },
+    "scored_drive_ids": 13603,
+    "unscored_real_drive_ids": 0,
+    "skipped_todelete_drive_ids": 21,
+    "tagged_larva": 0,
+    "tagged_pupa": 1,
+    "tagged_other": 0,
+    "tagged_metadata": 0,
+    "tagged_model": 1,
+    "metadata_overrides_applied": 0
+  },
+  "tags": {
+    "1uYSROFd8BWgcvD7xMFKIkWZPgOUrscYX": [
+      "p",
+      0.985,
+      "model"
+    ]
+  }
+}
