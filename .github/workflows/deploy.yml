@@ -47,6 +47,8 @@ jobs:
           VITE_CF_BEACON_TOKEN: ${{ github.event_name != 'pull_request' && vars.VITE_CF_BEACON_TOKEN || '' }}
           # Optional R2 custom domain base URL (e.g. https://wings-media.<domain>).
           VITE_R2_MEDIA_BASE: ${{ vars.VITE_R2_MEDIA_BASE || '' }}
+          # Use pre-encoded /v1/thumb/<id>.webp for <=400 px cards whenever R2 is enabled.
+          VITE_R2_HAS_THUMBS: ${{ vars.VITE_R2_HAS_THUMBS || '1' }}
 
       - name: Setup Pages
         if: github.event_name != 'pull_request'
