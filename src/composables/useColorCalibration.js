@@ -14,8 +14,8 @@ const activeDefs = reactive({}) // filterId -> { id, r, g, b }
 const refCounts = new Map()
 const tableCache = new Map()
 
-export function ensureColorLuts(loader = loadColorLuts) {
-  if (['loading', 'ready', 'empty'].includes(lutStatus.value)) return
+export function ensureColorLuts(loader = loadColorLuts, { force = false } = {}) {
+  if (!force && ['loading', 'ready', 'empty'].includes(lutStatus.value)) return
   lutStatus.value = 'loading'
   Promise.resolve()
     .then(() => loader())

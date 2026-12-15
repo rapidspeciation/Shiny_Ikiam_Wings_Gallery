@@ -10,6 +10,7 @@ import { useNearViewport } from '../composables/useNearViewport.js'
 import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeicName } from '../utils/imageProxy.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import { unionBox, unionBoxScale } from '../utils/wingBoxes.js'
+import { panzoomInteractionMode, shouldPanzoomCapturePointer } from '../utils/photoInteraction.js'
 import PredictionPanel from './PredictionPanel.vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 
@@ -92,27 +93,74 @@ const handleImgError = (e, originalUrl, name = '') => {
 // the initial frame via panzoom (see applyWingFrame) instead of replacing it.
 const pzInstances = []   // parallels layerRefs by index
 
+const syncInteractionMode = (pz, scale = pz?.getScale?.() ?? 1) => {
+  if (!pz) return
+  const { disablePan, touchAction, cursor } = panzoomInteractionMode(scale, pz._baseScale || 1)
+  pz.setOptions({ disablePan, touchAction, cursor })
+}
+
 const initZoom = (el, index) => {
   if (!el) return null
 
+  // noBind: true lets us forward pointer events via AbortController while leaving
+  // single-finger touch gestures to the browser at neutral / automatic wing framing
+  // so vertical page scrolling works natively on phones.
   const pz = Panzoom(el, {
     maxScale: 8,
     minScale: 0.5,
     touchAction: 'pan-y',
     disablePan: true,
-    cursor: 'zoom-in'   // a click opens the photo large (see enlarge)
+    cursor: 'zoom-in',   // a click opens the photo large (see enlarge)
+    noBind: true
   })
+  pz._baseScale = 1
 
   register(pz, () => {
     if (zoomWings.value && photoState[index]?.loaded) {
       applyWingFrame(index)
     } else {
+      pz._baseScale = 1
       pz.reset({ animate: true })
+      syncInteractionMode(pz, 1)
     }
   })
 
   const ac = new AbortController()
   const { signal } = ac
+
+  const activeTouchIds = new Set()
+  let pendingFirstTouch = null
+  const onPzDown = (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIds.add(e.pointerId)
+      if (!shouldPanzoomCapturePointer({
+        pointerType: e.pointerType,
+        scale: pz.getScale(),
+        baseScale: pz._baseScale || 1,
+        activeTouchCount: activeTouchIds.size
+      })) {
+        pendingFirstTouch = e
+        return
+      }
+      if (pendingFirstTouch) {
+        pz.handleDown(pendingFirstTouch)
+        pendingFirstTouch = null
+      }
+    }
+    pz.handleDown(e)
+  }
+  const onPzMove = (e) => { pz.handleMove(e) }
+  const onPzUp = (e) => {
+    if (e.pointerType === 'touch') {
+      activeTouchIds.delete(e.pointerId)
+      if (activeTouchIds.size === 0) pendingFirstTouch = null
+    }
+    pz.handleUp(e)
+  }
+  el.addEventListener('pointerdown', onPzDown, { signal })
+  document.addEventListener('pointermove', onPzMove, { passive: true, signal })
+  document.addEventListener('pointerup', onPzUp, { passive: true, signal })
+  document.addEventListener('pointercancel', onPzUp, { passive: true, signal })
 
   const wheelHandler = (e) => {
     if (e.ctrlKey) {
@@ -123,12 +171,17 @@ const initZoom = (el, index) => {
   el.parentElement.addEventListener('wheel', wheelHandler, { signal })
 
   el.addEventListener('panzoomzoom', (e) => {
-    const currentScale = e.detail.scale
-    if (currentScale > 1.05) {
-      pz.setOptions({ disablePan: false, touchAction: 'none', cursor: 'move' })
-    } else {
-      pz.setOptions({ disablePan: true, touchAction: 'pan-y', cursor: 'zoom-in' })
+    syncInteractionMode(pz, e.detail.scale)
+  }, { signal })
+
+  el.addEventListener('panzoomstart', (e) => {
+    if (e.detail?.originalEvent?.pointerType === 'mouse' && !pz.getOptions().disablePan) {
+      el.style.cursor = 'grabbing'
     }
+  }, { signal })
+
+  el.addEventListener('panzoomend', () => {
+    syncInteractionMode(pz, pz.getScale())
   }, { signal })
 
   // non-scaling-stroke ignores the layer's CSS transform: thin the overlay
@@ -138,8 +191,19 @@ const initZoom = (el, index) => {
   }, { signal })
 
   el.addEventListener('panzoomreset', () => {
-    pz.setOptions({ disablePan: true, touchAction: 'pan-y', cursor: 'zoom-in' })
+    pz._baseScale = 1
+    syncInteractionMode(pz, 1)
   }, { signal })
+
+  // @panzoom/panzoom schedules its own `setTimeout(() => pan(startX, startY, { force: true }))`
+  // during construction, which can overwrite an immediate cached-data wing crop.
+  // Re-apply after that timer fires so cached Side switches always stay centered.
+  pz._initTimer = setTimeout(() => {
+    pz._initTimer = null
+    if (pzInstances[index] === pz && zoomWings.value && photoState[index]?.loaded) {
+      applyWingFrame(index)
+    }
+  }, 0)
 
   pz._ac = ac
   return pz
@@ -147,6 +211,7 @@ const initZoom = (el, index) => {
 
 const destroyPz = (pz) => {
   if (!pz) return
+  if (pz._initTimer) { clearTimeout(pz._initTimer); pz._initTimer = null }
   pz._ac?.abort()
   pz.destroy()
   unregister(pz)
@@ -197,17 +262,22 @@ const applyWingFrame = (index) => {
   // The box is already padded (1.5 % of the photo's shorter side for the
   // Database Manager's boxes): frame it as is, filling the photo's frame.
   const u = unionBox(st.boxes, { padding: 0, aspect: null })
-  if (!u) { pz.reset({ animate: false }); return }
+  if (!u) {
+    pz._baseScale = 1
+    pz.reset({ animate: false })
+    syncInteractionMode(pz, 1)
+    return
+  }
   const W = el.offsetWidth, H = el.offsetHeight
   if (!W || !H) return
   const cx = (u.x1 + u.x2) / 2, cy = (u.y1 + u.y2) / 2
   const scale = unionBoxScale(u, 8, 1)
+  pz._baseScale = scale
   pz.zoom(scale, { animate: false })
   // force: true — pan() is a no-op while disablePan is set (the panel's default),
   // which would frame off-centre wings on the image middle instead of the bbox.
   pz.pan(W * (0.5 - cx), H * (0.5 - cy), { animate: false, force: true })
-  // we're zoomed in now, so allow dragging straight away (don't wait on the event)
-  pz.setOptions({ disablePan: false, touchAction: 'none', cursor: 'move' })
+  syncInteractionMode(pz, scale)
 }
 
 const applyWingFramesAll = () => shownPhotos.value.forEach((_, i) => applyWingFrame(i))
@@ -243,11 +313,33 @@ const fmtConf = (conf) => {
 const { openLightbox } = usePhotoLightbox()
 let downAt = null
 let dragged = false
+let clearDragTimer = null
 const DRAG_THRESHOLD_PX = 6
+const clearGestureState = () => {
+  if (clearDragTimer) { clearTimeout(clearDragTimer); clearDragTimer = null }
+  downAt = null
+  dragged = false
+}
+const removeGestureWindowListeners = () => {
+  window.removeEventListener('pointerup', onPointerEnd, true)
+  window.removeEventListener('pointercancel', onPointerCancel, true)
+}
+const onPointerEnd = () => {
+  removeGestureWindowListeners()
+  // Keep `dragged` through the synchronous click right after pointerup, then clear
+  // so a drag ending outside the photo never swallows a later synthetic/keyboard click.
+  clearDragTimer = setTimeout(clearGestureState, 0)
+}
+const onPointerCancel = () => {
+  removeGestureWindowListeners()
+  clearGestureState()
+}
 const onPointerDown = (e) => {
   if (e.button !== 0 && e.pointerType === 'mouse') return
+  clearGestureState()
   downAt = { x: e.clientX, y: e.clientY }
-  dragged = false
+  window.addEventListener('pointerup', onPointerEnd, { capture: true, once: true })
+  window.addEventListener('pointercancel', onPointerCancel, { capture: true, once: true })
 }
 const onPointerMove = (e) => {
   if (!downAt || dragged) return
@@ -278,8 +370,7 @@ const enlarge = (index, photo) => {
 const onPhotoClick = (e, index, photo) => {
   const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0
   const wasDragged = dragged || moved > DRAG_THRESHOLD_PX
-  downAt = null
-  dragged = false
+  clearGestureState()
   if (wasDragged) return   // dragging pans the photo without opening the lightbox
   if (e.target?.closest?.('a')) return   // let HEIC placeholder link work directly
   // panzoom's pointerdown keeps the photo from taking focus; give it focus so closing returns here
@@ -295,9 +386,14 @@ watch(zoomWings, async (on) => {
   if (on) {
     await loadVisibleBoxes()
     await nextTick()
-    applyWingFramesAll()
+    if (zoomWings.value) applyWingFramesAll()
   } else {
-    pzInstances.forEach(pz => pz && pz.reset({ animate: false }))
+    pzInstances.forEach(pz => {
+      if (!pz) return
+      pz._baseScale = 1
+      pz.reset({ animate: false })
+      syncInteractionMode(pz, 1)
+    })
   }
 })
 
@@ -317,6 +413,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  removeGestureWindowListeners()
+  clearGestureState()
   releaseRetainedFilters()
   detachPanzoomAll()
 })

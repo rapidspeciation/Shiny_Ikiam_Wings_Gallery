@@ -214,54 +214,58 @@ test('SVG filter host, PhotoCard, PhotoLightbox, App navbar, and GalleryOptionsB
   const app = parse(appSrc, { filename: 'App.vue' }).descriptor
   compileScript(app, { id: 'app-root' })
   assert.match(app.template.content, /Calibrate colors/)
-  assert.match(app.template.content, /:disabled="calibrateUnavailable"/)
+  assert.doesNotMatch(app.template.content, /\(loading|\(unavailable\)/)
   assert.doesNotMatch(app.template.content, /\bLUT\b|CIE Y/)
   assert.match(app.scriptSetup.content, /const calibrateUnavailable = computed\(\(\) => lutStatus\.value === 'empty' \|\| lutStatus\.value === 'error'\)/)
-  assert.match(app.scriptSetup.content, /watch\(\[calibrateColors, lutStatus\]/)
+  assert.doesNotMatch(app.scriptSetup.content, /calibrateColors\.value = false/)
+  assert.match(app.scriptSetup.content, /watch\(calibrateColors,/)
 })
 
-test('restoring calibrateColors=true after an empty or error LUT load resets back to false', async () => {
+test('failed color_luts load leaves calibrateColors untouched and allows retrying to ready', async () => {
   const { ref, watch, nextTick } = await import('vue')
-  const { lutStatus } = useColorCalibration()
+  const { lutStatus, lutMap } = useColorCalibration()
   resetColorCalibrationForTest(null)
-  ensureColorLuts(async () => ({}))
-  await new Promise(r => setTimeout(r, 10))
-  assert.equal(lutStatus.value, 'empty')
 
-  const calibrateColors = ref(false)
-  let fetchCalls = 0
-  const stop = watch([calibrateColors, lutStatus], ([on, status]) => {
-    if (!on) return
-    if (status === 'empty' || status === 'error') {
-      calibrateColors.value = false
-    } else {
-      fetchCalls += 1
-    }
+  const calibrateColors = ref(true)
+  let attempt = 0
+  const flakyLoader = async () => {
+    attempt += 1
+    if (attempt === 1) throw new Error('HTTP 404')
+    return { SPEC001d: DARK_UNDEREXPOSED }
+  }
+  const stop = watch(calibrateColors, (on) => {
+    if (on) ensureColorLuts(flakyLoader)
   }, { immediate: true })
 
-  // Simulate history/URL restoration setting calibrateColors=true after status is already 'empty'
-  calibrateColors.value = true
-  await nextTick()
-  assert.equal(calibrateColors.value, false)
-  assert.equal(fetchCalls, 0)
+  await new Promise(r => setTimeout(r, 15))
+  assert.equal(lutStatus.value, 'error')
+  // User preference must stay ON so share URLs are never polluted with calibrateColors=0
+  assert.equal(calibrateColors.value, true)
+  assert.equal(attempt, 1)
 
-  // Same for 'error'
-  lutStatus.value = 'error'
+  // Toggling OFF -> ON retries cleanly and recovers to ready
+  calibrateColors.value = false
   await nextTick()
   calibrateColors.value = true
-  await nextTick()
-  assert.equal(calibrateColors.value, false)
-  assert.equal(fetchCalls, 0)
+  await new Promise(r => setTimeout(r, 15))
+  assert.equal(attempt, 2)
+  assert.equal(lutStatus.value, 'ready')
+  assert.equal(lutMap.value.SPEC001d, DARK_UNDEREXPOSED)
 
   stop()
   resetColorCalibrationForTest(null)
 })
 
-test('loadColorLuts parses the canonical { p: { ... } } JSON envelope cleanly', async () => {
+test('loadColorLuts retries after HTTP failure and parses the canonical { p: { ... } } JSON envelope cleanly', async () => {
   const prevFetch = globalThis.fetch
   const requested = []
+  let failOnce = true
   globalThis.fetch = async (url) => {
     requested.push(String(url))
+    if (failOnce) {
+      failOnce = false
+      return { ok: false, status: 404, json: async () => ({}) }
+    }
     return {
       ok: true,
       status: 200,
@@ -276,9 +280,10 @@ test('loadColorLuts parses the canonical { p: { ... } } JSON envelope cleanly', 
     }
   }
   try {
+    await assert.rejects(loadColorLuts(), /Failed to load color_luts\.json/)
     const map = await loadColorLuts()
-    assert.equal(requested.length, 1)
-    assert.match(requested[0], /data\/color_luts\.json$/)
+    assert.equal(requested.length, 2)
+    assert.match(requested[1], /data\/color_luts\.json$/)
     assert.equal(map.SPEC010d, DARK_UNDEREXPOSED)
     assert.deepEqual(map.SPEC011v, CLIPPED_OVEREXPOSED)
     assert.ok(Object.isFrozen(map))

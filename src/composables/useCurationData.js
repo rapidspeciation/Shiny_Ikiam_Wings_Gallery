@@ -166,17 +166,22 @@ export function outlinesFor(photos, name, fileId = null) {
 }
 
 // Per-photo ColorChecker LUT map (`public/data/color_luts.json`), loaded when
-// "Calibrate colors" is active. Resolves to a frozen map (or {} if absent/not published yet).
+// "Calibrate colors" is active. Resolves to a frozen map (or {} if the JSON
+// exists with no entries). Rejects on HTTP/network failure and clears the cached
+// promise so a later retry re-fetches cleanly.
 let colorLutsPromise = null
 export function loadColorLuts() {
   if (!colorLutsPromise) {
-    colorLutsPromise = loadOptionalFile('color_luts')
+    colorLutsPromise = loadFile('color_luts')
       .then(data => Object.freeze(
         data && typeof data === 'object' && !Array.isArray(data) && data.p && typeof data.p === 'object' && !Array.isArray(data.p)
           ? data.p
           : {}
       ))
-      .catch(() => Object.freeze({}))
+      .catch(error => {
+        colorLutsPromise = null
+        throw error
+      })
   }
   return colorLutsPromise
 }

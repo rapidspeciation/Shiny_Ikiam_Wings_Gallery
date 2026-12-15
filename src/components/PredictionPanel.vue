@@ -157,7 +157,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
       type="button"
       class="pred-head btn btn-sm w-100 d-flex align-items-center justify-content-between text-start px-2 py-1"
       :aria-expanded="open"
-      :aria-controls="'pred-body-' + camid"
+      :aria-controls="(open && bodyMounted) ? 'pred-body-' + camid : undefined"
       @click="toggleOpen"
     >
       <span class="d-flex align-items-center gap-2 flex-wrap">

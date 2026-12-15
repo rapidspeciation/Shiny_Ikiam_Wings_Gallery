@@ -30,17 +30,19 @@ const { zoomWings, showOutlines, expandPredictions, calibrateColors } = useGloba
 const { outlineStatus, ensureOutlines } = useWingOutlines()
 watch(showOutlines, on => { if (on) ensureOutlines() }, { immediate: true })
 
-// ColorChecker LUTs load cleanly in the background whenever "Calibrate colors" is on,
-// and degrade gracefully (turning the switch off & disabled) if unavailable.
+// ColorChecker LUTs load in the background whenever "Calibrate colors" is on.
+// Never overwrite calibrateColors on empty/error (preserves user preference & URL)
+// and allow retrying when lutStatus === 'error'.
 const { lutStatus, ensureColorLuts } = useColorCalibration()
 const calibrateUnavailable = computed(() => lutStatus.value === 'empty' || lutStatus.value === 'error')
-watch([calibrateColors, lutStatus], ([on, status]) => {
-  if (!on) return
-  if (status === 'empty' || status === 'error') {
-    calibrateColors.value = false
-  } else {
-    ensureColorLuts()
-  }
+const calibrateTitle = computed(() => {
+  if (lutStatus.value === 'loading') return 'Loading color calibration data…'
+  if (lutStatus.value === 'error') return 'Color calibration failed to load — toggle off and on to retry'
+  if (lutStatus.value === 'empty') return 'Calibration data not available yet'
+  return 'Normalize exposure and white balance using each photo\'s in-frame ColorChecker card'
+})
+watch(calibrateColors, (on) => {
+  if (on) ensureColorLuts()
 }, { immediate: true })
 
 const tabs = {
@@ -181,14 +183,26 @@ onMounted(async () => {
               <input class="form-check-input" type="checkbox" role="switch" id="navZoomWings" v-model="zoomWings">
               <label class="form-check-label small text-light text-nowrap" for="navZoomWings">Zoom to wings</label>
             </div>
-            <div class="form-check form-switch mb-0" :title="calibrateUnavailable ? 'Calibration data not available yet' : 'Normalize exposure and white balance using each photo\'s in-frame ColorChecker card'">
-              <input class="form-check-input" type="checkbox" role="switch" id="navCalibrateColors" v-model="calibrateColors" :disabled="calibrateUnavailable" aria-describedby="navCalibrateColorsHelp">
-              <label class="form-check-label small text-light text-nowrap" for="navCalibrateColors">
-                Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-white-50"> (loading&hellip;)</span><span v-else-if="calibrateUnavailable" class="text-white-50"> (unavailable)</span>
-              </label>
+            <div
+              class="form-check form-switch mb-0 nav-cal-switch"
+              :class="{ 'is-loading': calibrateColors && lutStatus === 'loading', 'is-unavailable': calibrateUnavailable }"
+              :title="calibrateTitle"
+            >
+              <input
+                class="form-check-input"
+                type="checkbox"
+                role="switch"
+                id="navCalibrateColors"
+                v-model="calibrateColors"
+                :disabled="lutStatus === 'empty'"
+                :aria-busy="calibrateColors && lutStatus === 'loading' ? 'true' : undefined"
+                :aria-label="calibrateUnavailable ? `Calibrate colors (${lutStatus === 'error' ? 'unavailable, toggle to retry' : 'not available'})` : 'Calibrate colors'"
+                aria-describedby="navCalibrateColorsHelp"
+              >
+              <label class="form-check-label small text-light text-nowrap" for="navCalibrateColors">Calibrate colors</label>
             </div>
             <span id="navCalibrateColorsHelp" class="visually-hidden">
-              Normalize exposure and white balance using each photo's in-frame ColorChecker card
+              {{ calibrateTitle }}
             </span>
             <div class="form-check form-switch mb-0">
               <input class="form-check-input" type="checkbox" role="switch" id="navShowPred" v-model="expandPredictions">
@@ -264,22 +278,42 @@ onMounted(async () => {
 .nav-link {
   cursor: pointer;
 }
-/* 1200 to 1399 px: tabs, switches and the theme and settings buttons share one row (never wrap to 74+ px) */
+/* Fixed-width visual cue for Calibrate colors loading/unavailable (zero navbar width shift) */
+.nav-cal-switch.is-loading .form-check-label,
+.nav-cal-switch.is-loading .form-check-input {
+  opacity: 0.72;
+}
+.nav-cal-switch.is-unavailable .form-check-label {
+  opacity: 0.65;
+  text-decoration: underline dotted rgba(255, 255, 255, 0.55);
+  text-underline-offset: 2px;
+}
+.nav-cal-switch.is-unavailable .form-check-input {
+  opacity: 0.6;
+}
+/* 1200 to 1499 px: tabs, switches and end buttons fit strictly inside viewport on one row */
+@media (min-width: 1400px) and (max-width: 1499.98px) {
+  .navbar-nav .nav-link.px-2 { padding-left: 0.35rem !important; padding-right: 0.35rem !important; }
+  .nav-tools { column-gap: 0.65rem !important; }
+  .navbar-brand { margin-right: 0.5rem; }
+}
 @media (min-width: 1200px) and (max-width: 1399.98px) {
-  .navbar-nav .nav-link.px-2 { padding-left: 0.3rem !important; padding-right: 0.3rem !important; }
-  .navbar-nav .small-text { font-size: 0.875rem; }
-  .nav-tools { column-gap: 0.75rem !important; }
+  .navbar-nav .nav-link.px-2 { padding-left: 0.28rem !important; padding-right: 0.28rem !important; }
+  .navbar-nav .small-text { font-size: 0.85rem; }
+  .nav-tools { column-gap: 0.6rem !important; }
   .nav-tools .form-switch { padding-left: 2.5em; }
-  .nav-tools .form-check-label { font-size: 0.825rem; }
-  .navbar-brand { margin-right: 0.45rem; font-size: 1.125rem; }
+  .nav-tools .form-check-label { font-size: 0.8125rem; }
+  .navbar-brand { margin-right: 0.4rem; font-size: 1.08rem; }
   .nav-end { gap: 0.35rem !important; }
 }
 @media (min-width: 1200px) and (max-width: 1279.98px) {
-  .navbar-brand { font-size: 1.02rem; margin-right: 0.3rem; }
-  .navbar-nav .nav-link.px-2 { padding-left: 0.22rem !important; padding-right: 0.22rem !important; }
-  .navbar-nav .small-text { font-size: 0.82rem; }
-  .nav-tools { column-gap: 0.55rem !important; }
-  .nav-tools .form-check-label { font-size: 0.78rem; }
+  .navbar-brand { font-size: 0.98rem; margin-right: 0.25rem; }
+  .navbar-nav .nav-link.px-2 { padding-left: 0.2rem !important; padding-right: 0.2rem !important; }
+  .navbar-nav .small-text { font-size: 0.8rem; }
+  .nav-tools { column-gap: 0.45rem !important; }
+  .nav-tools .form-check-label { font-size: 0.76rem; }
+  .nav-end { gap: 0.25rem !important; }
+  .nav-square { width: 2.2rem; height: 2.2rem; }
 }
 /* narrow phones: brand, theme, settings and menu buttons on one row */
 @media (max-width: 399.98px) {
