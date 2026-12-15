@@ -159,7 +159,7 @@ def _read_json_artifact(path: Path, *, expected_map_key: str | None = None) -> d
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise MalformedArtifactError(f"Cannot read existing artifact {path}: {exc}") from exc
     try:
         doc = json.loads(text)
@@ -801,7 +801,12 @@ def build_r2_s3_config(config_cls: Any = None) -> Any:
     if config_cls is None:
         from botocore.config import Config as config_cls  # type: ignore
 
-    base = {"signature_version": "s3v4", "retries": {"max_attempts": 3, "mode": "standard"}}
+    base = {
+        "signature_version": "s3v4",
+        "connect_timeout": 10,
+        "read_timeout": 25,
+        "retries": {"max_attempts": 2, "mode": "standard"},
+    }
     try:
         return config_cls(
             **base,
@@ -918,16 +923,22 @@ def run_sync(
     existing_ls = _read_json_artifact(lifestage_path, expected_map_key="tags")
     existing_luts = _read_json_artifact(color_luts_path, expected_map_key="p")
 
-    # 1. Refresh photo_lifestage.json from Insectary metadata while preserving model/string tags
+    # 1. Refresh photo_lifestage.json from Insectary metadata ONLY when insectary.json loaded cleanly.
+    # If insectary.json is missing or unreadable, preserve existing metadata & model tags untouched.
     insectary_rows = _read_json_optional(data_dir / "insectary.json")
-    updated_ls = sync_lifestage_metadata(
-        insectary_rows if isinstance(insectary_rows, list) else [],
-        existing_doc=existing_ls,
-        gallery_unique_drive_ids=n_total,
-    )
     lifestage_written = False
-    if (bool(updated_ls.get("tags")) or lifestage_path.is_file()) and not dry_run:
-        lifestage_written = _write_json_atomic(lifestage_path, updated_ls, compact=False)
+    if isinstance(insectary_rows, list):
+        updated_ls = sync_lifestage_metadata(
+            insectary_rows,
+            existing_doc=existing_ls,
+            gallery_unique_drive_ids=n_total,
+        )
+        if (bool(updated_ls.get("tags")) or lifestage_path.is_file()) and not dry_run:
+            lifestage_written = _write_json_atomic(lifestage_path, updated_ls, compact=False)
+        lifestage_tag_count = len(updated_ls.get("tags", {}))
+    else:
+        existing_tags = existing_ls.get("tags", {}) if isinstance(existing_ls, dict) else {}
+        lifestage_tag_count = len(existing_tags) if isinstance(existing_tags, dict) else 0
 
     # 2. Choose media storage backend
     backend = "custom" if store is not None else "none"
@@ -954,7 +965,7 @@ def run_sync(
         "health_probe_created": False,
         "color_luts_written": False,
         "lifestage_written": lifestage_written,
-        "lifestage_tags": len(updated_ls.get("tags", {})),
+        "lifestage_tags": lifestage_tag_count,
     }
 
     if store is None:
@@ -978,7 +989,10 @@ def run_sync(
         key=lambda did: (1 if photos_by_id[did]["tabs"] == ["photo_lookup"] else 0, did),
     )
     summary["pending_total"] = len(pending_ids)
-    batch_ids = pending_ids[: max(0, int(max_photos))] if max_photos > 0 else pending_ids
+    target_successes = max(0, int(max_photos)) if max_photos > 0 else len(pending_ids)
+    # Allow up to 2x target_successes attempts so permanently broken Drive files never starve new photos
+    max_attempts = min(len(pending_ids), target_successes * 2) if max_photos > 0 else len(pending_ids)
+    batch_ids = pending_ids[:max_attempts]
 
     if not dry_run:
         summary["health_probe_created"] = store.ensure_health_probe()
@@ -993,24 +1007,38 @@ def run_sync(
         )
         return summary
 
-    # 4. Load outlines and color_luts.json once; detect LUT BEFORE uploading to R2
+    # 4. Load outlines and color_luts.json once; persist detected LUT BEFORE final v1/roi upload
     cv2, _, _, _ = _require_imaging_deps()
     cv2.setNumThreads(1)
+    import threading
 
     outlines_doc = _read_json_optional(data_dir / "wing_outlines.json")
     outlines_photos = outlines_doc.get("photos", {}) if isinstance(outlines_doc, dict) else {}
     color_luts_doc = normalize_color_luts_doc(existing_luts)
     luts_map = color_luts_doc["p"]
+    luts_lock = threading.Lock()
     luts_dirty = False
+
+    def _persist_lut_now(stem: str, lut_entry: Any) -> bool:
+        nonlocal luts_dirty
+        with luts_lock:
+            is_new = stem not in luts_map
+            luts_map[stem] = lut_entry
+            color_luts_doc["p"] = dict(sorted(luts_map.items()))
+            if _write_json_atomic(color_luts_path, color_luts_doc, compact=True):
+                summary["color_luts_written"] = True
+            luts_dirty = False
+            return is_new
 
     def _flush_luts() -> None:
         nonlocal luts_dirty
-        if not luts_dirty:
-            return
-        color_luts_doc["p"] = dict(sorted(luts_map.items()))
-        if _write_json_atomic(color_luts_path, color_luts_doc, compact=True):
-            summary["color_luts_written"] = True
-        luts_dirty = False
+        with luts_lock:
+            if not luts_dirty:
+                return
+            color_luts_doc["p"] = dict(sorted(luts_map.items()))
+            if _write_json_atomic(color_luts_path, color_luts_doc, compact=True):
+                summary["color_luts_written"] = True
+            luts_dirty = False
 
     def _budget_exceeded() -> bool:
         return time_budget_sec > 0 and (time.monotonic() - t0) >= time_budget_sec
@@ -1020,10 +1048,11 @@ def run_sync(
         need_roi = did not in existing_roi
         need_thumb = did not in existing_thumb
         stem = rec.get("stem")
-        need_lut = bool(stem and stem not in luts_map)
+        with luts_lock:
+            need_lut = bool(stem and stem not in luts_map)
         try:
             rgb = fetch_photo_rgb(did, is_heic=bool(rec.get("is_heic")), source_dir=source_dir, stem=stem)
-            # Detect ColorChecker BEFORE uploading so a failure leaves the photo pending
+            # Detect ColorChecker BEFORE any upload
             lut_entry = pack_color_lut_entry(detect_colorchecker_6grey_rgb(rgb)) if need_lut else None
             roi_bytes = (
                 build_dual_q_webp(
@@ -1035,17 +1064,22 @@ def run_sync(
             )
             thumb_bytes = make_thumb_webp(rgb, max_edge=thumb_edge, q=thumb_q) if need_thumb else None
 
-            if roi_bytes is not None:
-                store.put_webp(f"v1/roi/{did}.webp", roi_bytes, cache_control=IMMUTABLE_CACHE_CONTROL)
+            # Upload thumb first (if needed), then durably persist LUT BEFORE publishing final v1/roi object.
+            # Even if the final PUT loses its ack after storing, color_luts.json already holds the LUT.
             if thumb_bytes is not None:
                 store.put_webp(f"v1/thumb/{did}.webp", thumb_bytes, cache_control=IMMUTABLE_CACHE_CONTROL)
+            lut_saved = False
+            if lut_entry is not None and stem:
+                lut_saved = _persist_lut_now(stem, lut_entry)
+            if roi_bytes is not None:
+                store.put_webp(f"v1/roi/{did}.webp", roi_bytes, cache_control=IMMUTABLE_CACHE_CONTROL)
             return {
                 "ok": True,
                 "did": did,
                 "stem": stem,
                 "roi_written": roi_bytes is not None,
                 "thumb_written": thumb_bytes is not None,
-                "lut_entry": lut_entry,
+                "lut_saved": lut_saved,
             }
         except Exception as exc:
             return {"ok": False, "did": did, "error": str(exc)}
@@ -1053,11 +1087,16 @@ def run_sync(
     n_workers = max(1, min(int(workers), len(batch_ids)))
     pending_iter = iter(batch_ids)
     in_flight: set[concurrent.futures.Future] = set()
-    completed = 0
+    succeeded = 0
+    hard_deadline = (t0 + time_budget_sec + 90.0) if time_budget_sec > 0 else None
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=n_workers)
+    timed_out_hard = False
+    try:
         def _refill() -> None:
             while len(in_flight) < n_workers:
+                if max_photos > 0 and (succeeded + len(in_flight)) >= target_successes:
+                    return
                 if _budget_exceeded():
                     summary["stopped_by_time_budget"] = True
                     return
@@ -1068,27 +1107,32 @@ def run_sync(
 
         _refill()
         while in_flight:
-            done, in_flight = concurrent.futures.wait(in_flight, return_when=concurrent.futures.FIRST_COMPLETED)
+            wait_timeout = max(0.1, hard_deadline - time.monotonic()) if hard_deadline is not None else None
+            done, in_flight = concurrent.futures.wait(
+                in_flight, timeout=wait_timeout, return_when=concurrent.futures.FIRST_COMPLETED
+            )
+            if not done:
+                summary["stopped_by_time_budget"] = True
+                timed_out_hard = True
+                break
             for fut in done:
                 res = fut.result()
-                completed += 1
                 summary["attempted"] += 1
                 if not res["ok"]:
                     summary["failed"] += 1
                     print(f"[sync_gallery_media] warn: {res['did']}: {res['error']}", file=sys.stderr, flush=True)
                 else:
+                    succeeded += 1
                     if res["roi_written"]:
                         summary["uploaded_roi"] += 1
                     if res["thumb_written"]:
                         summary["uploaded_thumb"] += 1
-                    if res["lut_entry"] is not None and res["stem"]:
-                        luts_map[res["stem"]] = res["lut_entry"]
+                    if res["lut_saved"]:
                         summary["lut_detected"] += 1
-                        luts_dirty = True
-                if completed % LUT_CHECKPOINT_EVERY == 0:
-                    _flush_luts()
             if not summary["stopped_by_time_budget"]:
                 _refill()
+    finally:
+        pool.shutdown(wait=not timed_out_hard, cancel_futures=timed_out_hard)
 
     _flush_luts()
     summary["elapsed_sec"] = round(time.monotonic() - t0, 2)

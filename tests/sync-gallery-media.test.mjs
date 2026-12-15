@@ -236,8 +236,13 @@ class ModernCfg:
         self.kw = kw
 
 class LegacyCfg:
-    def __init__(self, *, signature_version=None, retries=None):
-        self.kw = {"signature_version": signature_version, "retries": retries}
+    def __init__(self, *, signature_version=None, retries=None, connect_timeout=None, read_timeout=None):
+        self.kw = {
+            "signature_version": signature_version,
+            "retries": retries,
+            "connect_timeout": connect_timeout,
+            "read_timeout": read_timeout,
+        }
 
 modern = sgm.build_r2_s3_config(ModernCfg).kw
 legacy = sgm.build_r2_s3_config(LegacyCfg).kw
@@ -257,7 +262,11 @@ print(json.dumps({
     assert.equal(pyCheck.modern.request_checksum_calculation, 'when_required')
     assert.equal(pyCheck.modern.response_checksum_validation, 'when_required')
     assert.equal(pyCheck.modern.signature_version, 's3v4')
+    assert.equal(pyCheck.modern.connect_timeout, 10)
+    assert.equal(pyCheck.modern.read_timeout, 25)
     assert.equal(pyCheck.legacy.signature_version, 's3v4')
+    assert.equal(pyCheck.legacy.connect_timeout, 10)
+    assert.equal(pyCheck.legacy.read_timeout, 25)
     assert.equal(pyCheck.generic_id_rejected, true)
     assert.equal(pyCheck.drive_id_ok, true)
     assert.equal(pyCheck.box_key_preserves_leading_space, true)
@@ -413,6 +422,35 @@ finally:
     sgm.fetch_photo_rgb = orig_fetch
 budget_luts = json.loads((budget_dir / "color_luts.json").read_text()) if (budget_dir / "color_luts.json").is_file() else None
 
+# Verify lost-acknowledgment PUT on v1/roi STILL has LUT persisted on disk before v1/roi was sent,
+# and missing insectary.json preserves existing metadata + model tags untouched!
+lost_ack_dir = work / "lost_ack_data"
+lost_ack_dir.mkdir(parents=True, exist_ok=True)
+(lost_ack_dir / "collection.json").write_text(json.dumps([
+    {"CAM_ID": "SPEC001", "all_photos": [{"Name": "SPEC001d.JPG", "URL_to_view": "https://drive.google.com/uc?id=drv_cool_01"}]},
+]))
+(lost_ack_dir / "photo_lifestage.json").write_text(json.dumps({
+    "schema": "wings-gallery-photo-lifestage/1",
+    "tags": {
+        "drv_meta_keep": ["l", 1.0, "metadata"],
+        "drv_model_keep": ["p", 0.98, "model"],
+    },
+}))
+# Deliberately omit insectary.json in lost_ack_dir!
+stored_keys = set()
+class LostAckStore:
+    def list_webp_ids(self, prefix):
+        return {k[len(prefix):-5] for k in stored_keys if k.startswith(prefix) and k.endswith(".webp")}
+    def ensure_health_probe(self): return True
+    def put_webp(self, key, data, *, cache_control=""):
+        stored_keys.add(key)
+        if key.startswith("v1/roi/"):
+            raise TimeoutError("simulated lost ack after server stored object")
+
+lost_ack_sum = sgm.run_sync(data_dir=lost_ack_dir, source_dir=src_dir, workers=1, store=LostAckStore())
+lost_ack_luts = json.loads((lost_ack_dir / "color_luts.json").read_text()) if (lost_ack_dir / "color_luts.json").is_file() else {}
+lost_ack_ls = json.loads((lost_ack_dir / "photo_lifestage.json").read_text())
+
 print(json.dumps({
     "enc_calls": enc_calls,
     "dual_bytes": len(dual_bytes),
@@ -428,6 +466,9 @@ print(json.dumps({
     "order_sum": order_sum,
     "budget_sum": budget_sum,
     "budget_luts_keys": sorted(budget_luts["p"].keys()) if budget_luts else [],
+    "lost_ack_failed": lost_ack_sum["failed"],
+    "lost_ack_lut_keys": sorted(lost_ack_luts.get("p", {}).keys()),
+    "lost_ack_ls_tags": lost_ack_ls.get("tags", {}),
 }))
 `.trim()).trim().split(/\r?\n/).pop())
 
@@ -439,15 +480,23 @@ print(json.dumps({
     assert.deepEqual(report.exif_size, [2000, 1333])
     assert.ok(report.dual_bytes < report.std_bytes)
 
-    // LUT detection ran BEFORE put_webp, and simulated detector failure prevented uploading photo 2 (drv_cool_01)
+    // LUT detection ran BEFORE put_webp (thumb uploaded -> LUT persisted -> roi uploaded), and simulated failure prevented uploading photo 2
     assert.deepEqual(report.events, [
       ['detect', 1],
-      ['put', 'v1/roi/drv_clip_02.webp'],
       ['put', 'v1/thumb/drv_clip_02.webp'],
+      ['put', 'v1/roi/drv_clip_02.webp'],
       ['detect', 2]
     ])
     assert.equal(report.order_sum.uploaded_roi, 1)
     assert.equal(report.order_sum.failed, 1)
+
+    // Lost-acknowledgment PUT on v1/roi still has LUT persisted on disk; missing insectary.json preserves metadata & model tags
+    assert.equal(report.lost_ack_failed, 1)
+    assert.deepEqual(report.lost_ack_lut_keys, ['SPEC001d'])
+    assert.deepEqual(report.lost_ack_ls_tags, {
+      drv_meta_keep: ['l', 1.0, 'metadata'],
+      drv_model_keep: ['p', 0.98, 'model']
+    })
 
     // Time budget stopped cleanly after photo 1 (drv_clip_02) and flushed its LUT
     assert.equal(report.budget_sum.stopped_by_time_budget, true)
