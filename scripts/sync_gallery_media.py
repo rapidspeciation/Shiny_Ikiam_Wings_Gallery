@@ -46,7 +46,6 @@ FLAG_TOP_PATCH_OOB = 4
 
 LIFESTAGE_SCHEMA = "wings-gallery-photo-lifestage/1"
 DEFAULT_R2_BUCKET = "wings-gallery-media"
-LUT_CHECKPOINT_EVERY = 25
 
 IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
 HEALTH_CACHE_CONTROL = "public, max-age=86400"
@@ -1017,28 +1016,17 @@ def run_sync(
     color_luts_doc = normalize_color_luts_doc(existing_luts)
     luts_map = color_luts_doc["p"]
     luts_lock = threading.Lock()
-    luts_dirty = False
 
     def _persist_lut_now(stem: str, lut_entry: Any) -> bool:
-        nonlocal luts_dirty
         with luts_lock:
             is_new = stem not in luts_map
             luts_map[stem] = lut_entry
             color_luts_doc["p"] = dict(sorted(luts_map.items()))
             if _write_json_atomic(color_luts_path, color_luts_doc, compact=True):
                 summary["color_luts_written"] = True
-            luts_dirty = False
+            if is_new:
+                summary["lut_detected"] += 1
             return is_new
-
-    def _flush_luts() -> None:
-        nonlocal luts_dirty
-        with luts_lock:
-            if not luts_dirty:
-                return
-            color_luts_doc["p"] = dict(sorted(luts_map.items()))
-            if _write_json_atomic(color_luts_path, color_luts_doc, compact=True):
-                summary["color_luts_written"] = True
-            luts_dirty = False
 
     def _budget_exceeded() -> bool:
         return time_budget_sec > 0 and (time.monotonic() - t0) >= time_budget_sec
@@ -1052,7 +1040,7 @@ def run_sync(
             need_lut = bool(stem and stem not in luts_map)
         try:
             rgb = fetch_photo_rgb(did, is_heic=bool(rec.get("is_heic")), source_dir=source_dir, stem=stem)
-            # Detect ColorChecker BEFORE any upload
+            # Detect ColorChecker and encode BEFORE any upload
             lut_entry = pack_color_lut_entry(detect_colorchecker_6grey_rgb(rgb)) if need_lut else None
             roi_bytes = (
                 build_dual_q_webp(
@@ -1064,13 +1052,12 @@ def run_sync(
             )
             thumb_bytes = make_thumb_webp(rgb, max_edge=thumb_edge, q=thumb_q) if need_thumb else None
 
-            # Upload thumb first (if needed), then durably persist LUT BEFORE publishing final v1/roi object.
-            # Even if the final PUT loses its ack after storing, color_luts.json already holds the LUT.
+            # Durably persist detected LUT BEFORE EITHER put_webp so neither an ROI nor a
+            # thumbnail-only lost-ack PUT can ever orphan a detected ColorChecker LUT.
+            if lut_entry is not None and stem:
+                _persist_lut_now(stem, lut_entry)
             if thumb_bytes is not None:
                 store.put_webp(f"v1/thumb/{did}.webp", thumb_bytes, cache_control=IMMUTABLE_CACHE_CONTROL)
-            lut_saved = False
-            if lut_entry is not None and stem:
-                lut_saved = _persist_lut_now(stem, lut_entry)
             if roi_bytes is not None:
                 store.put_webp(f"v1/roi/{did}.webp", roi_bytes, cache_control=IMMUTABLE_CACHE_CONTROL)
             return {
@@ -1079,7 +1066,6 @@ def run_sync(
                 "stem": stem,
                 "roi_written": roi_bytes is not None,
                 "thumb_written": thumb_bytes is not None,
-                "lut_saved": lut_saved,
             }
         except Exception as exc:
             return {"ok": False, "did": did, "error": str(exc)}
@@ -1127,14 +1113,11 @@ def run_sync(
                         summary["uploaded_roi"] += 1
                     if res["thumb_written"]:
                         summary["uploaded_thumb"] += 1
-                    if res["lut_saved"]:
-                        summary["lut_detected"] += 1
             if not summary["stopped_by_time_budget"]:
                 _refill()
     finally:
         pool.shutdown(wait=not timed_out_hard, cancel_futures=timed_out_hard)
 
-    _flush_luts()
     summary["elapsed_sec"] = round(time.monotonic() - t0, 2)
     print(
         f"[sync_gallery_media] backend={backend} gallery={n_total} already_synced={summary['already_synced']} "

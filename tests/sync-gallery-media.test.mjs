@@ -69,7 +69,8 @@ test('update_data.yml and requirements.txt wire incremental sync with 30m job ti
 
   assert.match(yml, /timeout-minutes:\s*30/)
   assert.match(yml, /pip install -r scripts\/requirements\.txt/)
-  assert.match(yml, /python scripts\/sync_gallery_media\.py --max-photos 200 --workers 4 --time-budget-sec 540/)
+  assert.match(yml, /timeout -k 15 660 python scripts\/sync_gallery_media\.py --max-photos 200 --workers 4 --time-budget-sec 540/)
+  assert.match(yml, /git diff --cached --quiet/)
   assert.match(yml, /R2_ACCESS_KEY_ID:\s*\$\{\{\s*secrets\.R2_ACCESS_KEY_ID\s*\}\}/)
   assert.match(yml, /R2_SECRET_ACCESS_KEY:\s*\$\{\{\s*secrets\.R2_SECRET_ACCESS_KEY\s*\}\}/)
   assert.match(yml, /R2_ENDPOINT:\s*\$\{\{\s*secrets\.R2_ENDPOINT\s*\}\}/)
@@ -422,12 +423,13 @@ finally:
     sgm.fetch_photo_rgb = orig_fetch
 budget_luts = json.loads((budget_dir / "color_luts.json").read_text()) if (budget_dir / "color_luts.json").is_file() else None
 
-# Verify lost-acknowledgment PUT on v1/roi STILL has LUT persisted on disk before v1/roi was sent,
+# Verify lost-acknowledgment PUT on BOTH v1/roi AND thumbnail-only repair STILL has LUT persisted on disk,
 # and missing insectary.json preserves existing metadata + model tags untouched!
 lost_ack_dir = work / "lost_ack_data"
 lost_ack_dir.mkdir(parents=True, exist_ok=True)
 (lost_ack_dir / "collection.json").write_text(json.dumps([
     {"CAM_ID": "SPEC001", "all_photos": [{"Name": "SPEC001d.JPG", "URL_to_view": "https://drive.google.com/uc?id=drv_cool_01"}]},
+    {"CAM_ID": "SPEC002", "all_photos": [{"Name": "SPEC002v.JPG", "URL_to_view": "https://drive.google.com/uc?id=drv_clip_02"}]},
 ]))
 (lost_ack_dir / "photo_lifestage.json").write_text(json.dumps({
     "schema": "wings-gallery-photo-lifestage/1",
@@ -436,15 +438,15 @@ lost_ack_dir.mkdir(parents=True, exist_ok=True)
         "drv_model_keep": ["p", 0.98, "model"],
     },
 }))
-# Deliberately omit insectary.json in lost_ack_dir!
-stored_keys = set()
+# Pre-populate v1/roi/drv_clip_02.webp so SPEC002v is a thumbnail-only repair!
+stored_keys = {"v1/roi/drv_clip_02.webp"}
 class LostAckStore:
     def list_webp_ids(self, prefix):
         return {k[len(prefix):-5] for k in stored_keys if k.startswith(prefix) and k.endswith(".webp")}
     def ensure_health_probe(self): return True
     def put_webp(self, key, data, *, cache_control=""):
         stored_keys.add(key)
-        if key.startswith("v1/roi/"):
+        if key == "v1/roi/drv_cool_01.webp" or key == "v1/thumb/drv_clip_02.webp":
             raise TimeoutError("simulated lost ack after server stored object")
 
 lost_ack_sum = sgm.run_sync(data_dir=lost_ack_dir, source_dir=src_dir, workers=1, store=LostAckStore())
@@ -490,9 +492,9 @@ print(json.dumps({
     assert.equal(report.order_sum.uploaded_roi, 1)
     assert.equal(report.order_sum.failed, 1)
 
-    // Lost-acknowledgment PUT on v1/roi still has LUT persisted on disk; missing insectary.json preserves metadata & model tags
-    assert.equal(report.lost_ack_failed, 1)
-    assert.deepEqual(report.lost_ack_lut_keys, ['SPEC001d'])
+    // Lost-acknowledgment PUT on both v1/roi and thumbnail-only repair still persists LUTs on disk; missing insectary.json preserves metadata & model tags
+    assert.equal(report.lost_ack_failed, 2)
+    assert.deepEqual(report.lost_ack_lut_keys, ['SPEC001d', 'SPEC002v'])
     assert.deepEqual(report.lost_ack_ls_tags, {
       drv_meta_keep: ['l', 1.0, 'metadata'],
       drv_model_keep: ['p', 0.98, 'model']
