@@ -10,8 +10,10 @@ export function ensurePhotoLifeStage() {
   if (started) return
   started = true
   getPhotoLifeStage()
-    .then(tags => { lifeStageMap.value = tags || {} })
-    .catch(() => { lifeStageMap.value = {} })
+    .then(tags => {
+      if (tags && Object.keys(tags).length > 0) lifeStageMap.value = tags
+    })
+    .catch(() => {})
 }
 
 export function usePhotoLifeStage() {

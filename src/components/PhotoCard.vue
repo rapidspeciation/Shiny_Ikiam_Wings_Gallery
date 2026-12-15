@@ -8,7 +8,7 @@ import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
 import { usePhotoLifeStage } from '../composables/usePhotoLifeStage.js'
 import { useNearViewport } from '../composables/useNearViewport.js'
-import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeicName, driveViewUrl } from '../utils/imageProxy.js'
+import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeicName } from '../utils/imageProxy.js'
 import { filterPhotosByStage, resolvePhotoStage } from '../utils/lifeStage.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import { unionBox, unionBoxScale } from '../utils/wingBoxes.js'
@@ -111,14 +111,16 @@ const initZoom = (el) => {
 
   register(pz)
 
+  const ac = new AbortController()
+  const { signal } = ac
+
   const wheelHandler = (e) => {
     if (e.ctrlKey) {
       e.preventDefault()
       pz.zoomWithWheel(e)
     }
   }
-  el.parentElement.addEventListener('wheel', wheelHandler)
-  pz._wheelHandler = wheelHandler   // stash for cleanup
+  el.parentElement.addEventListener('wheel', wheelHandler, { signal })
 
   el.addEventListener('panzoomzoom', (e) => {
     const currentScale = e.detail.scale
@@ -127,26 +129,25 @@ const initZoom = (el) => {
     } else {
       pz.setOptions({ disablePan: true, touchAction: 'pan-y', cursor: 'zoom-in' })
     }
-  })
+  }, { signal })
 
   // non-scaling-stroke ignores the layer's CSS transform: thin the overlay
   // strokes by the zoom so they stay ~1.5 px on screen.
   el.addEventListener('panzoomchange', (e) => {
     el.style.setProperty('--pz-scale', String(e.detail.scale || 1))
-  })
+  }, { signal })
 
   el.addEventListener('panzoomreset', () => {
     pz.setOptions({ disablePan: true, touchAction: 'pan-y', cursor: 'zoom-in' })
-  })
+  }, { signal })
 
+  pz._ac = ac
   return pz
 }
 
-const destroyPz = (pz, el) => {
+const destroyPz = (pz) => {
   if (!pz) return
-  if (el && pz._wheelHandler && el.parentElement) {
-    el.parentElement.removeEventListener('wheel', pz._wheelHandler)
-  }
+  pz._ac?.abort()
   pz.destroy()
   unregister(pz)
 }
@@ -160,12 +161,14 @@ const attachPanzoomAll = () => {
 }
 
 const detachPanzoomAll = () => {
-  pzInstances.forEach((pz, i) => destroyPz(pz, layerRefs.value[i]))
+  pzInstances.forEach((pz) => destroyPz(pz))
   pzInstances.length = 0
 }
 
 // --- Wing-box loading (lazy, on first need per photo) ---
+let boxGen = 0
 const ensureBoxes = async (index, photo) => {
+  const gen = boxGen
   if (!isAdultPhoto(photo)) {
     photoState[index] = { boxes: [], boxReason: null, loaded: true }
     return
@@ -174,6 +177,7 @@ const ensureBoxes = async (index, photo) => {
   if (!photoState[index]) photoState[index] = { boxes: [], loaded: false }
   const name = photo.Name
   const [boxes, boxReason] = await Promise.all([getBoxes(name, 'current', driveFileId(photo.URL_to_view)), getBoxReason(name)])
+  if (gen !== boxGen) return
   photoState[index] = { boxes, boxReason, loaded: true }
 }
 
@@ -256,7 +260,7 @@ const enlarge = (index, photo) => {
     const img = i >= 0 ? imgRefs.value[i] : null
     return {
       src: img?.currentSrc || img?.src || resolvePhotoUrl(p.URL_to_view, p.Name),
-      originalUrl: driveViewUrl(p.URL_to_view),
+      originalUrl: p.URL_to_view,
       name: p.Name,
       alt: `${photoCaption(p)}, large`,
       caption: photoCaption(p),
@@ -310,26 +314,14 @@ onBeforeUnmount(() => {
 
 function displayPhotos(side = props.side, stage = props.stage) {
   let raw = []
-  const isAllPhotos = Boolean(props.item.all_photos && props.item.all_photos.length > 0)
-  if (isAllPhotos) {
+  if (props.item.all_photos && props.item.all_photos.length > 0) {
     raw = props.item.all_photos
   } else {
     if (props.item.URLd) raw.push({ URL_to_view: props.item.URLd, Name: `${props.item.CAM_ID}d.JPG` })
     if (props.item.URLv) raw.push({ URL_to_view: props.item.URLv, Name: `${props.item.CAM_ID}v.JPG` })
   }
 
-  let list = filterPhotosByStage(raw, props.item, stage, lifeStageMap.value)
-
-  // Immature photos (Larvae / Pupae) are not dorsal/ventral wing pairs: bypass the d/v filter.
-  const bypassSide = stage === 'Larvae' || stage === 'Pupae'
-  if (!bypassSide && side && side !== 'Dorsal and Ventral') {
-    list = list.filter(p => {
-      const viewName = String(p.Name || '').toLowerCase()
-      if (side === 'Dorsal' && !/[d]\d*\./.test(viewName)) return false
-      if (side === 'Ventral' && !/[v]\d*\./.test(viewName)) return false
-      return true
-    })
-  }
+  const list = filterPhotosByStage(raw, props.item, stage, lifeStageMap.value, { side })
 
   return list.sort((a, b) => {
     const nameA = a.Name.toLowerCase()
@@ -351,7 +343,8 @@ watch([calibrateColors, nearViewport, lutMap, () => props.side, () => props.stag
   syncColorFilters()
 }, { immediate: true })
 
-watch([() => props.side, () => props.stage, lifeStageMap], async () => {
+watch([() => props.item, () => props.side, () => props.stage, lifeStageMap], async () => {
+  boxGen += 1
   for (const key of Object.keys(photoState)) delete photoState[key]
   await nextTick()
   detachPanzoomAll()

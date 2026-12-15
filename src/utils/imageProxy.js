@@ -4,7 +4,14 @@ import { ref } from 'vue'
 const STORAGE_KEY = 'imageProxyMode'
 
 function normalizeR2Base(raw) {
-  return String(raw || '').trim().replace(/\/+$/, '')
+  const trimmed = String(raw || '').trim()
+  if (!trimmed) return ''
+  try {
+    const u = new URL(trimmed)
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return trimmed.replace(/\/+$/, '')
+  }
 }
 
 let r2Base = normalizeR2Base(import.meta.env?.VITE_R2_MEDIA_BASE)
@@ -121,7 +128,7 @@ function thumbnailUrl(fileId, width) {
 
 function detectTier(url) {
   if (!url) return null
-  if ((r2Base && url.startsWith(`${r2Base}/v1/`)) || /\/v1\/(?:roi|thumb|health)\.webp(?:$|\?)/.test(url)) return 'r2'
+  if ((r2Base && url.toLowerCase().startsWith(`${r2Base.toLowerCase()}/v1/`)) || /\/v1\/(?:(?:roi|thumb)\/[a-zA-Z0-9_-]+|health)\.webp(?:$|\?)/.test(url)) return 'r2'
   if (url.includes('wsrv.nl')) return 'wsrv'
   if (url.includes('lh3.google')) return 'lh3'
   if (url.includes('drive.google.com/thumbnail')) return 'thumbnail'
@@ -150,12 +157,15 @@ function activeTierOrder() {
   return isR2Enabled() ? ['r2', 'wsrv', 'lh3', 'thumbnail'] : ['wsrv', 'lh3', 'thumbnail']
 }
 
+export function effectiveProxyMode() {
+  return proxyMode.value === 'r2' && !isR2Enabled() ? 'auto' : proxyMode.value
+}
+
 function resolveUrl(originalUrl, width) {
   const fileId = extractGoogleDriveFileId(originalUrl)
   if (!fileId) return originalUrl // not a Drive URL
 
-  const rawMode = proxyMode.value
-  const mode = rawMode === 'r2' && !isR2Enabled() ? 'auto' : rawMode
+  const mode = effectiveProxyMode()
 
   if (mode !== 'auto' && TIER_BUILDERS[mode]) {
     if (mode === 'r2' && hasPhotoFailed(fileId, 'r2')) {
@@ -282,7 +292,7 @@ export function getProxiedUrl(url, { width = 2000, name = '' } = {}) {
     if (!fileId) return url
     if (
       isR2Enabled()
-      && ['auto', 'r2'].includes(proxyMode.value)
+      && ['auto', 'r2'].includes(effectiveProxyMode())
       && tierStatus.value.r2 !== 'blocked'
       && !hasPhotoFailed(fileId, 'r2')
     ) {
@@ -334,7 +344,7 @@ export function nextFallbackUrl(originalUrl, failedUrl, { width = 2000, name = '
   if (failedTier && ['wsrv', 'lh3', 'thumbnail'].includes(failedTier)) {
     markPhotoTierFailed(fileId, failedTier)
     notifyTierFailed(failedUrl)
-    if (proxyMode.value === 'auto') {
+    if (effectiveProxyMode() === 'auto') {
       const remaining = failedTier === 'wsrv'
         ? ['lh3', 'thumbnail']
         : failedTier === 'lh3'
@@ -376,7 +386,7 @@ export function getThumbnailUrl(url) {
 // wsrv has been probed as blocked.
 export function webImageUrl(url, width) {
   if (!url || !/^https?:\/\//.test(url) || url.includes('wsrv.nl')) return url
-  if (!['auto', 'wsrv'].includes(proxyMode.value) || tierStatus.value.wsrv === 'blocked') return url
+  if (!['auto', 'wsrv'].includes(effectiveProxyMode()) || tierStatus.value.wsrv === 'blocked') return url
   return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=${width}&q=85&output=webp`
 }
 

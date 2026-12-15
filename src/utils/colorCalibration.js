@@ -17,19 +17,10 @@ export function filterIdForKey(key) {
 function decodeBase6418(b64) {
   if (typeof b64 !== 'string' || !b64.trim()) return null
   try {
-    let bytes
-    if (typeof atob === 'function') {
-      const bin = atob(b64)
-      if (bin.length !== 18) return null
-      bytes = new Uint8Array(18)
-      for (let i = 0; i < 18; i++) bytes[i] = bin.charCodeAt(i)
-    } else if (typeof Buffer !== 'undefined') {
-      const buf = Buffer.from(b64, 'base64')
-      if (buf.length !== 18) return null
-      bytes = new Uint8Array(buf.buffer, buf.byteOffset, 18)
-    } else {
-      return null
-    }
+    const bin = atob(b64)
+    if (bin.length !== 18) return null
+    const bytes = new Uint8Array(18)
+    for (let i = 0; i < 18; i++) bytes[i] = bin.charCodeAt(i)
     return bytes
   } catch {
     return null
@@ -41,14 +32,6 @@ export function parseWireEntry(raw) {
   if (typeof raw === 'string') return { p: raw, flags: 0 }
   if (Array.isArray(raw) && typeof raw[0] === 'string') {
     return { p: raw[0], flags: Number.isFinite(raw[1]) ? (raw[1] | 0) : 0 }
-  }
-  if (typeof raw === 'object' && typeof raw.p === 'string') {
-    const baseFlags = Number.isFinite(raw.flags) ? (raw.flags | 0) : 0
-    const flags = baseFlags
-      | (raw.c ? FLAG_CLIPPED_252 : 0)
-      | (raw.tc ? FLAG_TOP_CROPPED : 0)
-      | (raw.oob ? FLAG_TOP_PATCH_OOB : 0)
-    return { p: raw.p, flags }
   }
   return null
 }

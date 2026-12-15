@@ -12,6 +12,7 @@ import {
   LIFE_STAGE_NOTES
 } from '../src/utils/lifeStage.js'
 import { applyGlobalPipeline } from '../src/utils/galleryPipeline.js'
+import { getPhotoLifeStage } from '../src/composables/useCurationData.js'
 import { VIEW_DEFAULTS, readView, writeView } from '../src/utils/shareView.js'
 
 const driveUrl = (id) => `https://drive.google.com/uc?id=${id}`
@@ -62,11 +63,26 @@ test('mixed-stage specimen filters cleanly at both specimen level and photo leve
   )
   assert.deepEqual(filterPhotosByStage(mixed.all_photos, mixed, 'Pupae', TAG_MAP), [])
   assert.equal(filterPhotosByStage(mixed.all_photos, mixed, 'All', TAG_MAP).length, 3)
+
+  // Under All (and SearchTab), immature photos without d/v in filename stay visible even when Side is Dorsal or Ventral
+  assert.deepEqual(
+    filterPhotosByStage(mixed.all_photos, mixed, 'All', TAG_MAP, { side: 'Dorsal' }).map(p => p.Name),
+    ['SPEC_MIXEDd.JPG', 'SPEC_MIXED_larva.JPG']
+  )
+  assert.deepEqual(
+    filterPhotosByStage(mixed.all_photos, mixed, 'All', TAG_MAP, { side: 'Ventral' }).map(p => p.Name),
+    ['SPEC_MIXEDv.JPG', 'SPEC_MIXED_larva.JPG']
+  )
+  assert.deepEqual(
+    filterPhotosByStage(mixed.all_photos, mixed, 'Larvae', TAG_MAP, { side: 'Dorsal' }).map(p => p.Name),
+    ['SPEC_MIXED_larva.JPG']
+  )
 })
 
-test('Insectary metadata LIFESTAGE fallback works when onlyPhotos=false and for untagged photos', () => {
+test('Insectary metadata LIFESTAGE fallback handles larvae, pupae, adults, and isolates Egg rows to All only', () => {
   const larvaNoPhoto = { CAM_ID: 'INS_L1', LIFESTAGE: '3rd instar larva', all_photos: [] }
   const prePupaNoPhoto = { CAM_ID: 'INS_P1', LIFESTAGE: 'Pre-pupa', all_photos: [] }
+  const eggNoPhoto = { CAM_ID: 'INS_E1', LIFESTAGE: 'Egg', all_photos: [] }
   const adultNoPhoto = { CAM_ID: 'INS_A1', LIFESTAGE: 'Adult', all_photos: [] }
   const blankNoPhoto = { CAM_ID: 'INS_B1', LIFESTAGE: null, all_photos: [] }
 
@@ -81,6 +97,12 @@ test('Insectary metadata LIFESTAGE fallback works when onlyPhotos=false and for 
   assert.equal(matchesStage(prePupaNoPhoto, 'Adults', TAG_MAP, { onlyPhotos: false }), false)
   assert.equal(matchesStage(adultNoPhoto, 'Adults', TAG_MAP, { onlyPhotos: false }), true)
   assert.equal(matchesStage(blankNoPhoto, 'Adults', TAG_MAP, { onlyPhotos: false }), true)
+
+  // Recorded Egg rows appear under All only (never under Adults, Larvae, or Pupae)
+  assert.equal(matchesStage(eggNoPhoto, 'All', TAG_MAP, { onlyPhotos: false }), true)
+  assert.equal(matchesStage(eggNoPhoto, 'Adults', TAG_MAP, { onlyPhotos: false }), false)
+  assert.equal(matchesStage(eggNoPhoto, 'Larvae', TAG_MAP, { onlyPhotos: false }), false)
+  assert.equal(matchesStage(eggNoPhoto, 'Pupae', TAG_MAP, { onlyPhotos: false }), false)
 
   // Untagged photo on a larva-labelled Insectary specimen inherits LIFESTAGE fallback
   const larvaWithUntaggedPhoto = {
@@ -169,9 +191,13 @@ test('UI components wire Stage select, dorsal/ventral bypass, empty states, and 
 
   const card = parse(readFileSync('src/components/PhotoCard.vue', 'utf8')).descriptor
   compileScript(card, { id: 'card-stage' })
-  assert.match(card.scriptSetup.content, /const bypassSide = stage === 'Larvae' \|\| stage === 'Pupae'/)
+  assert.match(card.scriptSetup.content, /filterPhotosByStage\(raw, props\.item, stage, lifeStageMap\.value, \{ side \}\)/)
   assert.match(card.scriptSetup.content, /displayPhotos\('Dorsal and Ventral', props\.stage\)/)
   assert.match(card.scriptSetup.content, /if \(!isAdultPhoto\(photo\)\)/)
+  assert.match(card.scriptSetup.content, /new AbortController\(\)/)
+  assert.match(card.scriptSetup.content, /pz\._ac\?\.abort\(\)/)
+  assert.match(card.scriptSetup.content, /if \(gen !== boxGen\) return/)
+  assert.match(card.scriptSetup.content, /originalUrl:\s*p\.URL_to_view/)
 
   const search = parse(readFileSync('src/components/SearchTab.vue', 'utf8')).descriptor
   compileScript(search, { id: 'search-stage' })
@@ -197,4 +223,33 @@ test('shareView omits default stage=Adults and round-trips Larvae, Pupae, and Al
 
   // Invalid stage restores default Adults
   assert.equal(readView('?stage=Egg', VIEW_DEFAULTS).stage, 'Adults')
+})
+
+test('getPhotoLifeStage parses the canonical { tags: { ... } } JSON envelope cleanly', async () => {
+  const prevFetch = globalThis.fetch
+  const requested = []
+  globalThis.fetch = async (url) => {
+    requested.push(String(url))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        schema: 'wings-gallery-photo-lifestage/1',
+        tags: {
+          drive_pupa_1: ['p', 0.985, 'model'],
+          drive_larva_1: ['l', 0.95, 'model']
+        }
+      })
+    }
+  }
+  try {
+    const tags = await getPhotoLifeStage()
+    assert.equal(requested.length, 1)
+    assert.match(requested[0], /data\/photo_lifestage\.json$/)
+    assert.deepEqual(tags.drive_pupa_1, ['p', 0.985, 'model'])
+    assert.deepEqual(tags.drive_larva_1, ['l', 0.95, 'model'])
+    assert.ok(Object.isFrozen(tags))
+  } finally {
+    globalThis.fetch = prevFetch
+  }
 })

@@ -19,6 +19,7 @@ import {
   releaseColorFilter,
   resetColorCalibrationForTest
 } from '../src/composables/useColorCalibration.js'
+import { loadColorLuts } from '../src/composables/useCurationData.js'
 import { VIEW_DEFAULTS, readView, writeView } from '../src/utils/shareView.js'
 
 function packPatches(rows) {
@@ -26,8 +27,8 @@ function packPatches(rows) {
   return Buffer.from(bytes).toString('base64')
 }
 
-// Representative real pilot wire payloads (anonymized, 0 specimen IDs)
-const CLIPPED_OVEREXPOSED = { p: '////9ff24ePivsC/jI2PT05R', c: 1, tc: 0, oob: 0 }
+// Representative real pilot wire payloads (anonymized, 0 specimen IDs; canonical string / [b64, flags])
+const CLIPPED_OVEREXPOSED = ['////9ff24ePivsC/jI2PT05R', FLAG_CLIPPED_252]
 const DARK_UNDEREXPOSED = 'w8PIo6WpfX6CUVBVKisvEhIU'
 const COOL_WB_CAST = '2eDowszUo6y1dXyESExVHyMm'
 const TOP_CROPPED_CC = ['2N3hvcTMmaCoaW10ODtCFhcb', 2]
@@ -112,6 +113,7 @@ test('clipped white patch on ANY channel or top_patch_oob enforces shared neutra
 test('invalid, missing, or degenerate wire entries fail safely to null', () => {
   assert.equal(parseWireEntry(null), null)
   assert.equal(parseWireEntry(42), null)
+  assert.equal(parseWireEntry({ p: DARK_UNDEREXPOSED }), null)
   assert.equal(decodeWireEntryToSvgTables(null), null)
   assert.equal(decodeWireEntryToSvgTables(''), null)
   assert.equal(decodeWireEntryToSvgTables('not-valid-b64!!!'), null)
@@ -193,15 +195,50 @@ test('SVG filter host, PhotoCard, PhotoLightbox, and GalleryOptionsBar enforce c
   const lb = parse(lbSrc, { filename: 'PhotoLightbox.vue' }).descriptor
   compileScript(lb, { id: 'photo-lightbox' })
   assert.match(lb.template.content, /:style="lbFilterStyle"/)
-  assert.match(lb.template.content, /v-if="calibrateColors && activeFilterId"/)
-  assert.match(lb.template.content, />\s*Original\s*</)
+  assert.match(lb.template.content, /v-if="calibrateColors && activeFilterId && !heicFailed"/)
+  assert.match(lb.template.content, /:aria-pressed="!peekOriginal"/)
+  assert.match(lb.template.content, />\s*Calibrated\s*</)
+  assert.match(lb.template.content, /@load="onImgLoad"/)
+  assert.match(lb.template.content, /@error="onImgError"/)
 
   const optsSrc = readFileSync('src/components/GalleryOptionsBar.vue', 'utf8')
   const opts = parse(optsSrc, { filename: 'GalleryOptionsBar.vue' }).descriptor
   compileScript(opts, { id: 'gallery-opts' })
   assert.match(opts.template.content, /Calibrate colors/)
+  assert.match(opts.template.content, /:disabled="calibrateDisabled"/)
   assert.doesNotMatch(opts.template.content, /\bLUT\b|CIE Y/)
-  assert.match(opts.scriptSetup.content, /Calibrated/)
+  assert.match(opts.scriptSetup.content, /if \(calibrateColors\.value && lutStatus\.value === 'ready'\) parts\.push\('Calibrated'\)/)
+  assert.match(opts.scriptSetup.content, /if \(\(status === 'empty' \|\| status === 'error'\) && calibrateColors\.value\) calibrateColors\.value = false/)
+})
+
+test('loadColorLuts parses the canonical { p: { ... } } JSON envelope cleanly', async () => {
+  const prevFetch = globalThis.fetch
+  const requested = []
+  globalThis.fetch = async (url) => {
+    requested.push(String(url))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        v: 1,
+        enc: 'patch6x3_u8_b64',
+        p: {
+          SPEC010d: DARK_UNDEREXPOSED,
+          SPEC011v: CLIPPED_OVEREXPOSED
+        }
+      })
+    }
+  }
+  try {
+    const map = await loadColorLuts()
+    assert.equal(requested.length, 1)
+    assert.match(requested[0], /data\/color_luts\.json$/)
+    assert.equal(map.SPEC010d, DARK_UNDEREXPOSED)
+    assert.deepEqual(map.SPEC011v, CLIPPED_OVEREXPOSED)
+    assert.ok(Object.isFrozen(map))
+  } finally {
+    globalThis.fetch = prevFetch
+  }
 })
 
 test('shareView omits default calibrateColors=false and round-trips calibrateColors=true', () => {

@@ -5,6 +5,7 @@ import {
   getProxiedUrl,
   setProxyMode,
   getProxyState,
+  effectiveProxyMode,
   isHeicName,
   driveViewUrl,
   retryUrl,
@@ -208,8 +209,58 @@ test('R2 /v1/health.webp startup probe and mid-session 8-failure circuit breaker
   }
 })
 
-test('ImageCacheSettings shows Cloudflare R2 option only when isR2Enabled()', () => {
+test('ImageCacheSettings shows Cloudflare R2 option only when isR2Enabled() and normalizes stale r2 mode', () => {
   const src = readFileSync('src/components/ImageCacheSettings.vue', 'utf8')
   assert.match(src, /isR2Enabled\(\)/)
+  assert.match(src, /effectiveProxyMode\(\)/)
   assert.match(src, /Cloudflare R2/)
+})
+
+test('saved proxyMode=r2 with R2 disabled falls back cleanly to auto across getProxiedUrl and nextFallbackUrl', () => {
+  setR2ConfigForTest({ base: '' })
+  resetProxyStateForTest()
+  setProxyMode('r2')
+
+  assert.equal(isR2Enabled(), false)
+  assert.equal(effectiveProxyMode(), 'auto')
+
+  const first = getProxiedUrl(DRIVE, { width: 2000, name: 'SPEC001d.JPG' })
+  assert.match(first, /^https:\/\/wsrv\.nl\//)
+
+  const fb1 = nextFallbackUrl(DRIVE, first, { width: 2000, name: 'SPEC001d.JPG' })
+  assert.equal(fb1.isFinal, false)
+  assert.match(fb1.url, /^https:\/\/lh3\.googleusercontent\.com\//)
+
+  const fb2 = nextFallbackUrl(DRIVE, fb1.url, { width: 2000, name: 'SPEC001d.JPG' })
+  assert.equal(fb2.isFinal, false)
+  assert.match(fb2.url, /^https:\/\/drive\.google\.com\/thumbnail/)
+
+  const fb3 = nextFallbackUrl(DRIVE, fb2.url, { width: 2000, name: 'SPEC001d.JPG' })
+  assert.deepEqual(fb3, { url: null, isFinal: true })
+
+  resetProxyStateForTest()
+})
+
+test('mixed-case R2 base origin normalizes lowercase and detects browser-lowercased R2 URLs on fallback', () => {
+  setR2ConfigForTest({ base: 'https://Wings-Media.Example.COM///' })
+  resetProxyStateForTest()
+
+  const built = getProxiedUrl(DRIVE, { width: 2000, name: 'SPEC001d.JPG' })
+  assert.equal(built, 'https://wings-media.example.com/v1/roi/1f0SbuWOGBGYrZPVc6HXk4s4ApbveyV-0.webp')
+
+  // Simulate browser-lowercased currentSrc failing -> must detect r2 and fall back to wsrv
+  const fb = nextFallbackUrl(DRIVE, 'https://wings-media.example.com/v1/roi/1f0SbuWOGBGYrZPVc6HXk4s4ApbveyV-0.webp', { width: 2000, name: 'SPEC001d.JPG' })
+  assert.equal(fb.isFinal, false)
+  assert.match(fb.url, /^https:\/\/wsrv\.nl\//)
+
+  setR2ConfigForTest({ base: '' })
+  resetProxyStateForTest()
+})
+
+test('PhotoLightbox wires R2/proxy error fallback and Drive Open original link', () => {
+  const src = readFileSync('src/components/PhotoLightbox.vue', 'utf8')
+  assert.match(src, /nextFallbackUrl\(p\.originalUrl, failedSrc, \{ name: p\.name \|\| '' \}\)/)
+  assert.match(src, /notifyTierLoaded\(e\?\.target\?\.currentSrc \|\| e\?\.target\?\.src\)/)
+  assert.match(src, /driveViewUrl\(current\.value\.originalUrl\)/)
+  assert.match(src, /<HeicPlaceholder :url="current\.originalUrl" \/>/)
 })

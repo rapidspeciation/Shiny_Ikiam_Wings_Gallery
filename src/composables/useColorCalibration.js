@@ -33,7 +33,7 @@ export function ensureColorLuts(loader = loadColorLuts) {
 function lookupEntry(map, name) {
   const key = boxKeyFromName(name)
   if (!map || !key) return null
-  const raw = map[key] || map[key.toUpperCase()] || map[key.toLowerCase()]
+  const raw = map[key]
   if (!raw) return null
   return { raw, key }
 }

@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { usePanzoomRegistry } from './composables/usePanzoomRegistry.js'
 import { useGlobalGalleryOptions } from './composables/useGlobalGalleryOptions.js'
 import { useDataset } from './composables/useDataset.js'
-import { preloadBoxes, getPhotoLifeStage } from './composables/useCurationData.js'
+import { preloadBoxes } from './composables/useCurationData.js'
 import { useWingOutlines } from './composables/useWingOutlines.js'
 import { useColorCalibration } from './composables/useColorCalibration.js'
 import { extractGoogleDriveFileId, checkAllTiers } from './utils/imageProxy.js'
@@ -31,8 +31,11 @@ const { outlineStatus, ensureOutlines } = useWingOutlines()
 watch(showOutlines, on => { if (on) ensureOutlines() }, { immediate: true })
 
 // ColorChecker LUTs are fetched lazily ONLY when "Calibrate colors" is turned on.
-const { ensureColorLuts } = useColorCalibration()
+const { lutStatus, ensureColorLuts } = useColorCalibration()
 watch(calibrateColors, on => { if (on) ensureColorLuts() }, { immediate: true })
+watch(lutStatus, status => {
+  if ((status === 'empty' || status === 'error') && calibrateColors.value) calibrateColors.value = false
+})
 
 const tabs = {
   'Collection': CollectionTab,
@@ -117,12 +120,9 @@ onMounted(async () => {
     }
   } catch { /* dataset load handled elsewhere */ }
 
-  // Warm the wing-boxes and photo life-stage caches during idle so the first
-  // toggle is instant instead of waiting on a cold fetch.
-  const warm = () => {
-    preloadBoxes()
-    getPhotoLifeStage()
-  }
+  // Warm the wing-boxes cache during idle so the first "Zoom to wings" / "Wing
+  // boxes" toggle is instant instead of waiting on a ~2 MB cold fetch.
+  const warm = () => preloadBoxes()
   if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 4000 })
   else setTimeout(warm, 2000)
 })

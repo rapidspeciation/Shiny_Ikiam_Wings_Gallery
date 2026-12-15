@@ -1,8 +1,13 @@
 <script setup>
 // Which image proxy serves the photos (troubleshooting). Lives in the navbar's settings menu.
-import { getProxyState, setProxyMode, isR2Enabled } from '../utils/imageProxy.js'
+import { computed } from 'vue'
+import { getProxyState, setProxyMode, isR2Enabled, effectiveProxyMode } from '../utils/imageProxy.js'
 
 const { mode: proxyMode, tierStatus } = getProxyState()
+const selectedMode = computed(() => {
+  void proxyMode.value
+  return effectiveProxyMode()
+})
 
 const proxyOptions = [
   { value: 'auto', label: 'Auto' },
@@ -30,7 +35,7 @@ function statusClass(tier) {
         name="proxyMode"
         :id="'proxy-' + opt.value"
         :value="opt.value"
-        :checked="proxyMode === opt.value"
+        :checked="selectedMode === opt.value"
         @change="setProxyMode(opt.value)"
       >
       <label class="form-check-label" :for="'proxy-' + opt.value">

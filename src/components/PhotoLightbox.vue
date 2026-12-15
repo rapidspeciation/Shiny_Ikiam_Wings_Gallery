@@ -8,6 +8,8 @@ import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
+import { nextFallbackUrl, notifyTierLoaded, driveViewUrl, isHeicName } from '../utils/imageProxy.js'
+import HeicPlaceholder from './HeicPlaceholder.vue'
 
 const { state, current, step, closeLightbox } = usePhotoLightbox()
 const { calibrateColors } = useGlobalGalleryOptions()
@@ -16,11 +18,15 @@ const root = ref(null)
 const closeBtn = ref(null)
 const stage = ref(null)
 const full = ref(false)
-const showOriginal = ref(false)
+const peekOriginal = ref(false)
+const heicFailed = ref(false)
 const activeFilterId = ref(null)
 const multi = computed(() => state.photos.length > 1)
 const lbFilterStyle = computed(() => (
-  activeFilterId.value && !showOriginal.value ? { filter: `url(#${activeFilterId.value})` } : null
+  activeFilterId.value && !peekOriginal.value ? { filter: `url(#${activeFilterId.value})` } : null
+))
+const openOriginalHref = computed(() => (
+  current.value?.originalUrl ? driveViewUrl(current.value.originalUrl) : (current.value?.src || '')
 ))
 
 function syncLightboxFilter() {
@@ -33,12 +39,30 @@ function syncLightboxFilter() {
 }
 
 watch([() => state.open, () => current.value?.name, calibrateColors, lutMap], syncLightboxFilter, { immediate: true })
+watch([() => state.open, () => state.index], () => { heicFailed.value = false })
+
+function onImgLoad(e) {
+  notifyTierLoaded(e?.target?.currentSrc || e?.target?.src)
+}
+
+function onImgError(e) {
+  const p = current.value
+  if (!p?.originalUrl) return
+  const failedSrc = e?.target?.currentSrc || e?.target?.src || p.src
+  const next = nextFallbackUrl(p.originalUrl, failedSrc, { name: p.name || '' })
+  if (next.url && next.url !== failedSrc) {
+    p.src = next.url
+    return
+  }
+  if (isHeicName(p.name)) heicFailed.value = true
+}
 
 // keys are read on the document: a click on the photo leaves focus on the page body
 watch(() => state.open, (on) => {
   document.body.style.overflow = on ? 'hidden' : ''
   full.value = false
-  showOriginal.value = false
+  peekOriginal.value = false
+  heicFailed.value = false
   if (on) {
     document.addEventListener('keydown', onKey)
     nextTick(() => closeBtn.value?.focus())
@@ -113,24 +137,37 @@ function onKey(e) {
       <figure class="lb-figure" @click.self="closeLightbox">
         <div ref="stage" class="lb-stage" :class="{ full }" @click.self="closeLightbox"
           @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="onPointerUp">
-          <img :src="current.src" :alt="current.alt" :style="lbFilterStyle" referrerpolicy="no-referrer" draggable="false" @click="onImgClick" />
+          <div v-if="heicFailed && current.originalUrl" class="lb-heic">
+            <HeicPlaceholder :url="current.originalUrl" />
+          </div>
+          <img
+            v-else
+            :src="current.src"
+            :alt="current.alt"
+            :style="lbFilterStyle"
+            referrerpolicy="no-referrer"
+            draggable="false"
+            @click="onImgClick"
+            @load="onImgLoad"
+            @error="onImgError"
+          />
         </div>
         <figcaption class="lb-bar">
           <span>{{ current.caption }}</span>
-          <button type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="full" @click="setFull(!full)">
+          <button v-if="!heicFailed" type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="full" @click="setFull(!full)">
             {{ full ? 'Fit to screen' : 'Full size' }}
           </button>
           <button
-            v-if="calibrateColors && activeFilterId"
+            v-if="calibrateColors && activeFilterId && !heicFailed"
             type="button"
             class="btn btn-sm lb-btn"
-            :class="showOriginal ? 'btn-light' : 'btn-outline-light'"
-            :aria-pressed="showOriginal"
-            @click="showOriginal = !showOriginal"
+            :class="peekOriginal ? 'btn-outline-light' : 'btn-light'"
+            :aria-pressed="!peekOriginal"
+            @click="peekOriginal = !peekOriginal"
           >
-            Original
+            Calibrated
           </button>
-          <a class="lb-link" :href="current.originalUrl || current.src" target="_blank" rel="noopener noreferrer">Open original</a>
+          <a class="lb-link" :href="openOriginalHref" target="_blank" rel="noopener noreferrer">Open original</a>
         </figcaption>
       </figure>
       <template v-if="multi">
@@ -148,6 +185,7 @@ function onKey(e) {
 .lb-stage { --lb-h: calc(100vh - 7rem); display: flex; max-width: 96vw; max-height: var(--lb-h); }
 @supports (height: 100dvh) { .lb-stage { --lb-h: calc(100dvh - 7rem); } }
 .lb-stage img { max-width: 96vw; max-height: var(--lb-h); object-fit: contain; border-radius: 4px; background: #111; cursor: zoom-in; user-select: none; }
+.lb-heic { width: min(420px, 88vw); }
 /* natural size: the photo scrolls (and drags) inside the stage; margin auto centres a small one safely */
 .lb-stage.full { width: 96vw; height: var(--lb-h); overflow: auto; overscroll-behavior: contain; cursor: grab; }
 .lb-stage.full:active { cursor: grabbing; }

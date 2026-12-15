@@ -20,6 +20,10 @@ const {
 } = useGlobalGalleryOptions()
 
 const { lutStatus } = useColorCalibration()
+const calibrateDisabled = computed(() => lutStatus.value === 'empty')
+watch(lutStatus, (status) => {
+  if ((status === 'empty' || status === 'error') && calibrateColors.value) calibrateColors.value = false
+})
 
 // Only the Collection tab carries model predictions, so "Model confidence" sort is
 // offered there alone. Leaving it (or any tab without predictions) reverts the sort
@@ -50,7 +54,7 @@ const summary = computed(() => {
   if (onlyPhotos.value) parts.push('Has Photos')
   if (onePerSubspecies.value) parts.push('Unique Subsp')
   if (showBoxes.value) parts.push('Wing boxes')
-  if (calibrateColors.value) parts.push('Calibrated')
+  if (calibrateColors.value && lutStatus.value === 'ready') parts.push('Calibrated')
   return parts.join(' · ')
 })
 </script>
@@ -100,7 +104,7 @@ const summary = computed(() => {
         <option>Dorsal and Ventral</option>
       </select>
     </div>
-    <div v-if="supportsStage" class="col-6 col-md-2 col-xl-2">
+    <div v-if="supportsStage" class="col-6 col-md-2 col-xl-auto">
       <label class="form-label small fw-bold" for="opt-stage">Stage</label>
       <select id="opt-stage" class="form-select form-select-sm" v-model="stage">
         <option value="Adults">Adults</option>
@@ -109,32 +113,34 @@ const summary = computed(() => {
         <option value="All">All stages</option>
       </select>
     </div>
-    <div :class="supportsStage ? 'col-12 col-xl-4' : 'col-12 col-xl-6'">
-      <div class="form-check form-check-inline">
-        <input class="form-check-input" type="checkbox" v-model="onlyPhotos" id="chkPhotosGlobal">
-        <label class="form-check-label small" for="chkPhotosGlobal">Has Photos</label>
+    <div :class="supportsStage ? 'col-12 col-xl' : 'col-12 col-xl-6'">
+      <div class="opt-checks d-flex flex-wrap align-items-center column-gap-3 row-gap-1">
+        <div class="form-check mb-0">
+          <input class="form-check-input" type="checkbox" v-model="onlyPhotos" id="chkPhotosGlobal">
+          <label class="form-check-label small" for="chkPhotosGlobal">Has Photos</label>
+        </div>
+        <div class="form-check mb-0">
+          <input class="form-check-input" type="checkbox" v-model="onePerSubspecies" id="chkOneGlobal">
+          <label class="form-check-label small" for="chkOneGlobal">Unique Subsp</label>
+        </div>
+        <!-- the image cache choice moved to the page footer (troubleshooting) -->
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" role="switch" id="chkShowBoxes"
+                 v-model="showBoxes" aria-describedby="chkShowBoxesHelp">
+          <label class="form-check-label small" for="chkShowBoxes">Wing boxes</label>
+        </div>
+        <span id="chkShowBoxesHelp" class="visually-hidden">Draw detected wing bounding boxes over each photo</span>
+        <div class="form-check form-switch mb-0" :title="calibrateDisabled ? 'Calibration data not available yet' : undefined">
+          <input class="form-check-input" type="checkbox" role="switch" id="chkCalibrateColors"
+                 v-model="calibrateColors" :disabled="calibrateDisabled" aria-describedby="chkCalibrateColorsHelp">
+          <label class="form-check-label small" for="chkCalibrateColors">
+            Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-body-secondary"> (loading&hellip;)</span><span v-else-if="lutStatus === 'empty'" class="text-body-secondary"> (unavailable)</span>
+          </label>
+        </div>
+        <span id="chkCalibrateColorsHelp" class="visually-hidden">
+          Normalize exposure and white balance using each photo's in-frame ColorChecker card
+        </span>
       </div>
-      <div class="form-check form-check-inline">
-        <input class="form-check-input" type="checkbox" v-model="onePerSubspecies" id="chkOneGlobal">
-        <label class="form-check-label small" for="chkOneGlobal">Unique Subsp</label>
-      </div>
-      <!-- the image cache choice moved to the page footer (troubleshooting) -->
-      <div class="form-check form-switch form-check-inline">
-        <input class="form-check-input" type="checkbox" role="switch" id="chkShowBoxes"
-               v-model="showBoxes" aria-describedby="chkShowBoxesHelp">
-        <label class="form-check-label small" for="chkShowBoxes">Wing boxes</label>
-      </div>
-      <span id="chkShowBoxesHelp" class="visually-hidden">Draw detected wing bounding boxes over each photo</span>
-      <div class="form-check form-switch form-check-inline">
-        <input class="form-check-input" type="checkbox" role="switch" id="chkCalibrateColors"
-               v-model="calibrateColors" aria-describedby="chkCalibrateColorsHelp">
-        <label class="form-check-label small" for="chkCalibrateColors">
-          Calibrate colors<span v-if="calibrateColors && lutStatus === 'loading'" class="text-body-secondary"> (loading&hellip;)</span>
-        </label>
-      </div>
-      <span id="chkCalibrateColorsHelp" class="visually-hidden">
-        Normalize exposure and white balance using each photo's in-frame ColorChecker card
-      </span>
     </div>
     </div>
   </component>

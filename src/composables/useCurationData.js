@@ -171,15 +171,11 @@ let colorLutsPromise = null
 export function loadColorLuts() {
   if (!colorLutsPromise) {
     colorLutsPromise = loadOptionalFile('color_luts')
-      .then(data => {
-        if (!data || typeof data !== 'object' || Array.isArray(data)) return Object.freeze({})
-        const map = (data.p && typeof data.p === 'object' && !Array.isArray(data.p))
+      .then(data => Object.freeze(
+        data && typeof data === 'object' && !Array.isArray(data) && data.p && typeof data.p === 'object' && !Array.isArray(data.p)
           ? data.p
-          : (data.photos && typeof data.photos === 'object' && !Array.isArray(data.photos))
-            ? data.photos
-            : {}
-        return Object.freeze(map)
-      })
+          : {}
+      ))
       .catch(() => Object.freeze({}))
   }
   return colorLutsPromise

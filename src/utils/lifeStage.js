@@ -41,6 +41,7 @@ function metadataStage(item) {
   if (!raw) return null
   if (/larv|instar/.test(raw)) return 'larva'
   if (/pupa/.test(raw)) return 'pupa'
+  if (/\beggs?\b/.test(raw)) return 'egg'
   if (/adult/.test(raw)) return 'adult'
   return null
 }
@@ -50,7 +51,6 @@ function tagEntryToStage(entry) {
   const s = String(code || '').trim().toLowerCase()
   if (s === 'l' || s === 'larva') return 'larva'
   if (s === 'p' || s === 'pupa') return 'pupa'
-  if (s === 'a' || s === 'adult') return 'adult'
   return null
 }
 
@@ -62,29 +62,37 @@ function rawItemPhotos(item) {
   return out
 }
 
-// Resolve a single photo's canonical life stage ('adult' | 'larva' | 'pupa').
+// Resolve a single photo's canonical life stage ('adult' | 'larva' | 'pupa' | 'egg').
 // Priority:
 //   1. Per-photo tag in photo_lifestage.json (keyed by Google Drive file ID).
 //   2. Explicit specimen LIFESTAGE metadata fallback when the photo is untagged.
 //   3. Default 'adult' (untagged photos remain visible in the default Adults view).
 export function resolvePhotoStage(photo, item = null, tagMap = null) {
-  const tags = tagMap && typeof tagMap.tags === 'object' && tagMap.tags ? tagMap.tags : tagMap
-  if (tags && typeof tags === 'object' && photo?.URL_to_view) {
+  if (tagMap && typeof tagMap === 'object' && photo?.URL_to_view) {
     const fileId = extractGoogleDriveFileId(photo.URL_to_view)
-    if (fileId && Object.prototype.hasOwnProperty.call(tags, fileId)) {
-      const tagged = tagEntryToStage(tags[fileId])
+    if (fileId && Object.prototype.hasOwnProperty.call(tagMap, fileId)) {
+      const tagged = tagEntryToStage(tagMap[fileId])
       if (tagged) return tagged
     }
   }
   return metadataStage(item) || 'adult'
 }
 
-export function filterPhotosByStage(photos, item = null, stage = 'Adults', tagMap = null) {
+export function filterPhotosByStage(photos, item = null, stage = 'Adults', tagMap = null, { side = 'Dorsal and Ventral' } = {}) {
   if (!Array.isArray(photos)) return []
-  if (!stage || stage === 'All') return photos.slice()
-  const target = STAGE_TO_CANONICAL[stage]
-  if (!target) return photos.slice()
-  return photos.filter(photo => resolvePhotoStage(photo, item, tagMap) === target)
+  const target = stage && stage !== 'All' ? STAGE_TO_CANONICAL[stage] : null
+  const applySide = stage !== 'Larvae' && stage !== 'Pupae' && side && side !== 'Dorsal and Ventral'
+  return photos.filter(photo => {
+    const resolved = resolvePhotoStage(photo, item, tagMap)
+    if (target && resolved !== target) return false
+    // Immature photos are not dorsal/ventral wing pairs: never hide them by d/v filename under All/Search.
+    if (applySide && resolved === 'adult') {
+      const viewName = String(photo?.Name || '').toLowerCase()
+      if (side === 'Dorsal' && !/[d]\d*\./.test(viewName)) return false
+      if (side === 'Ventral' && !/[v]\d*\./.test(viewName)) return false
+    }
+    return true
+  })
 }
 
 export function matchesStage(item, stage = 'Adults', tagMap = null, { onlyPhotos = true } = {}) {
