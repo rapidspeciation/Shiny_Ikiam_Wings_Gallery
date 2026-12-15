@@ -223,5 +223,3 @@ test('PredictionPanel only binds aria-controls when the controlled body exists',
   compileScript(panel, { id: 'panel-aria-controls' })
   assert.match(panel.template.content, /:aria-controls="\(open && bodyMounted\) \? 'pred-body-' \+ camid : undefined"/)
 })
-
-
