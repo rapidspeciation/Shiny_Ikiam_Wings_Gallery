@@ -42,6 +42,11 @@ jobs:
           # Public URLs (no secrets); if both are unset the tab falls back to demo predictions.
           VITE_AIID_API: https://ithomiini-ikiam.com/api/public/ai-id
           VITE_AIID_FALLBACK_API: https://fr4nzzch-butterfly-id.hf.space
+          # Public cookie-free Cloudflare Web Analytics token (repo Variable, not a secret).
+          # Omitted on pull_request builds so CI/preview artifacts emit zero analytics calls.
+          VITE_CF_BEACON_TOKEN: ${{ github.event_name != 'pull_request' && vars.VITE_CF_BEACON_TOKEN || '' }}
+          # Optional R2 custom domain base URL (e.g. https://wings-media.<domain>).
+          VITE_R2_MEDIA_BASE: ${{ vars.VITE_R2_MEDIA_BASE || '' }}
 
       - name: Setup Pages
         if: github.event_name != 'pull_request'

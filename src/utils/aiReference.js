@@ -89,6 +89,7 @@ async function sangerPhotos(taxon, max = 6, preferredSubspecies = '') {
           photos.push({
             url: getProxiedUrl(ph.url, { width: 800 }),
             thumb: getProxiedUrl(ph.url, { width: 400 }),
+            originalUrl: ph.url,
             caption: `${sp.camid} · ${ph.view}`,
             credit: 'Sanger / Ikiam collection',
             source: 'sanger',

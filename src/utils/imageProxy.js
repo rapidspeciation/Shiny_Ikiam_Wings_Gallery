@@ -1,21 +1,59 @@
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 
 // --- Persisted state (module-level, no store dependency) ---
 const STORAGE_KEY = 'imageProxyMode'
 
+function normalizeR2Base(raw) {
+  return String(raw || '').trim().replace(/\/+$/, '')
+}
+
+let r2Base = normalizeR2Base(import.meta.env?.VITE_R2_MEDIA_BASE)
+let r2HasThumbs = String(import.meta.env?.VITE_R2_HAS_THUMBS || '').trim() === '1'
+
 const proxyMode = ref((typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY)) || 'auto')
 const tierStatus = ref({
+  r2: 'unknown',
   wsrv: 'unknown',
   lh3: 'unknown',
   thumbnail: 'unknown'
 })
 
+// Per-photo failed-tier set (non-reactive): an unsynced 404 on R2 falls back for
+// THIS fileId alone without blocking R2 for sibling cards on the page.
+const failedTiersByFileId = new Map()
+
+// Mid-session R2 circuit breaker: distinguishes unsynced 404 batches from a real R2 outage.
+const R2_CIRCUIT_THRESHOLD = 8
+const R2_PROBE_DEBOUNCE_MS = 30_000
+let r2ConsecutiveFailures = 0
+let r2LastProbeAt = 0
+let r2ProbeInFlight = false
+
+export function isR2Enabled() {
+  return Boolean(r2Base)
+}
+
+export function setR2ConfigForTest({ base = '', hasThumbs = false } = {}) {
+  r2Base = normalizeR2Base(base)
+  r2HasThumbs = Boolean(hasThumbs)
+}
+
+export function resetProxyStateForTest() {
+  proxyMode.value = 'auto'
+  tierStatus.value = { r2: 'unknown', wsrv: 'unknown', lh3: 'unknown', thumbnail: 'unknown' }
+  failedTiersByFileId.clear()
+  r2ConsecutiveFailures = 0
+  r2LastProbeAt = 0
+  r2ProbeInFlight = false
+}
+
 // --- Helpers ---
 
 /**
  * Extract Google Drive file ID from various URL formats.
- * Handles: drive.google.com/uc?id=X, drive.google.com/file/d/X,
- * drive.usercontent.google.com, and unwraps wsrv.nl proxy URLs.
+ * Handles: R2 /v1/(roi|thumb)/<id>.webp, drive.google.com/uc?id=X, drive.google.com/file/d/X,
+ * drive.usercontent.google.com, lh3.googleusercontent.com/d/X, drive.google.com/thumbnail,
+ * and unwraps wsrv.nl proxy URLs.
  */
 export function extractGoogleDriveFileId(url) {
   if (!url) return null
@@ -30,6 +68,10 @@ export function extractGoogleDriveFileId(url) {
       if (inner) target = inner
     } catch { /* not a valid URL, continue */ }
   }
+
+  // R2 display/thumb WebP: /v1/roi/FILE_ID.webp or /v1/thumb/FILE_ID.webp
+  const r2Match = target.match(/\/v1\/(?:roi|thumb)\/([a-zA-Z0-9_-]+)\.webp(?:$|\?)/)
+  if (r2Match) return r2Match[1]
 
   // drive.google.com/uc?id=FILE_ID
   const ucMatch = target.match(/drive\.google\.com\/uc\?.*id=([a-zA-Z0-9_-]+)/)
@@ -56,6 +98,15 @@ export function extractGoogleDriveFileId(url) {
 
 // --- Tier URL builders ---
 
+function r2Url(fileId, width) {
+  const variant = r2HasThumbs && width <= 400 ? 'thumb' : 'roi'
+  return `${r2Base}/v1/${variant}/${fileId}.webp`
+}
+
+function r2HealthUrl() {
+  return `${r2Base}/v1/health.webp`
+}
+
 function wsrvUrl(fileId, width) {
   return `https://wsrv.nl/?url=${encodeURIComponent('https://drive.google.com/uc?id=' + fileId)}&w=${width}&q=85&output=webp`
 }
@@ -68,24 +119,54 @@ function thumbnailUrl(fileId, width) {
   return `https://drive.google.com/thumbnail?id=${fileId}&sz=w${width}`
 }
 
+function detectTier(url) {
+  if (!url) return null
+  if ((r2Base && url.startsWith(`${r2Base}/v1/`)) || /\/v1\/(?:roi|thumb|health)\.webp(?:$|\?)/.test(url)) return 'r2'
+  if (url.includes('wsrv.nl')) return 'wsrv'
+  if (url.includes('lh3.google')) return 'lh3'
+  if (url.includes('drive.google.com/thumbnail')) return 'thumbnail'
+  return null
+}
+
+function markPhotoTierFailed(fileId, tier) {
+  if (!fileId || !tier) return
+  let set = failedTiersByFileId.get(fileId)
+  if (!set) {
+    set = new Set()
+    failedTiersByFileId.set(fileId, set)
+  }
+  set.add(tier)
+}
+
+function hasPhotoFailed(fileId, tier) {
+  return Boolean(fileId && failedTiersByFileId.get(fileId)?.has(tier))
+}
+
 // --- Core logic ---
 
-const TIER_ORDER = ['wsrv', 'lh3', 'thumbnail']
-const TIER_BUILDERS = { wsrv: wsrvUrl, lh3: lh3Url, thumbnail: thumbnailUrl }
+const TIER_BUILDERS = { r2: r2Url, wsrv: wsrvUrl, lh3: lh3Url, thumbnail: thumbnailUrl }
+
+function activeTierOrder() {
+  return isR2Enabled() ? ['r2', 'wsrv', 'lh3', 'thumbnail'] : ['wsrv', 'lh3', 'thumbnail']
+}
 
 function resolveUrl(originalUrl, width) {
   const fileId = extractGoogleDriveFileId(originalUrl)
   if (!fileId) return originalUrl // not a Drive URL
 
-  const mode = proxyMode.value
+  const rawMode = proxyMode.value
+  const mode = rawMode === 'r2' && !isR2Enabled() ? 'auto' : rawMode
 
-  if (mode !== 'auto') {
+  if (mode !== 'auto' && TIER_BUILDERS[mode]) {
+    if (mode === 'r2' && hasPhotoFailed(fileId, 'r2')) {
+      return wsrvUrl(fileId, width)
+    }
     return TIER_BUILDERS[mode](fileId, width)
   }
 
-  // Auto mode: cascade through tiers, skip blocked ones
-  for (const tier of TIER_ORDER) {
-    if (tierStatus.value[tier] !== 'blocked') {
+  // Auto mode: cascade through tiers, skipping globally blocked and per-photo failed tiers
+  for (const tier of activeTierOrder()) {
+    if (tierStatus.value[tier] !== 'blocked' && !hasPhotoFailed(fileId, tier)) {
       return TIER_BUILDERS[tier](fileId, width)
     }
   }
@@ -94,12 +175,34 @@ function resolveUrl(originalUrl, width) {
   return thumbnailUrl(fileId, width)
 }
 
+function probeR2Health(bustCache = false) {
+  if (!isR2Enabled() || typeof Image === 'undefined') return
+  r2ProbeInFlight = true
+  r2LastProbeAt = Date.now()
+  const img = new Image()
+  img.referrerPolicy = 'no-referrer'
+  img.onload = () => {
+    r2ProbeInFlight = false
+    r2ConsecutiveFailures = 0
+    tierStatus.value.r2 = 'ok'
+  }
+  img.onerror = () => {
+    r2ProbeInFlight = false
+    tierStatus.value.r2 = 'blocked'
+  }
+  const base = r2HealthUrl()
+  img.src = bustCache ? `${base}?t=${Date.now()}` : base
+}
+
 /**
- * Probe all 3 tiers in parallel using a real file ID.
+ * Probe all active tiers in parallel using a real file ID (and /v1/health.webp for R2).
  * Uses Image objects with no-referrer to test reachability.
  */
 export function checkAllTiers(fileId) {
-  if (!fileId) return
+  if (isR2Enabled()) {
+    probeR2Health(false)
+  }
+  if (!fileId || typeof Image === 'undefined') return
 
   const probes = [
     { tier: 'wsrv', url: wsrvUrl(fileId, 1) },
@@ -117,17 +220,44 @@ export function checkAllTiers(fileId) {
 }
 
 /**
- * Detect which tier a URL belongs to and mark it blocked.
+ * Record a successful image load: resets the R2 consecutive-failure circuit breaker.
+ */
+export function notifyTierLoaded(url) {
+  const tier = detectTier(url)
+  if (!tier) return
+  if (tier === 'r2') {
+    r2ConsecutiveFailures = 0
+    tierStatus.value.r2 = 'ok'
+  } else if (tierStatus.value[tier] === 'unknown') {
+    tierStatus.value[tier] = 'ok'
+  }
+}
+
+/**
+ * Detect which tier a URL belongs to and record the failure.
+ * For R2: marks failed for THIS fileId only (never immediately blocks R2 globally)
+ * and re-probes /v1/health.webp after >= 8 consecutive R2 failures (+30s debounce).
  */
 export function notifyTierFailed(url) {
-  if (!url) return
-  if (url.includes('wsrv.nl')) {
-    tierStatus.value.wsrv = 'blocked'
-  } else if (url.includes('lh3.google')) {
-    tierStatus.value.lh3 = 'blocked'
-  } else if (url.includes('drive.google.com/thumbnail')) {
-    tierStatus.value.thumbnail = 'blocked'
+  const tier = detectTier(url)
+  if (!tier) return
+
+  const fileId = extractGoogleDriveFileId(url)
+  if (tier === 'r2') {
+    markPhotoTierFailed(fileId, 'r2')
+    r2ConsecutiveFailures += 1
+    if (
+      isR2Enabled()
+      && r2ConsecutiveFailures >= R2_CIRCUIT_THRESHOLD
+      && !r2ProbeInFlight
+      && (Date.now() - r2LastProbeAt >= R2_PROBE_DEBOUNCE_MS)
+    ) {
+      probeR2Health(true)
+    }
+    return
   }
+
+  tierStatus.value[tier] = 'blocked'
 }
 
 // --- Public API ---
@@ -142,14 +272,84 @@ export function setProxyMode(mode) {
 }
 
 // HEIC/HEIF files (phone photos, some Insectary and CRISPR uploads): browsers cannot decode them and
-// Drive's thumbnail and lh3 tiers return 404 for many of them, so they always go through wsrv.nl,
-// which converts them to WebP, whatever the chosen mode.
+// Drive's thumbnail and lh3 tiers return 404 for many of them. When R2 is enabled, pre-encoded WebP
+// copies are served first; otherwise they go through wsrv.nl, which converts them to WebP.
 export const isHeicName = (name) => /\.hei[cf]$/i.test(String(name || '').trim())
 
 export function getProxiedUrl(url, { width = 2000, name = '' } = {}) {
-  const fileId = isHeicName(name) ? extractGoogleDriveFileId(url) : null
-  if (fileId) return wsrvUrl(fileId, width)
+  if (isHeicName(name)) {
+    const fileId = extractGoogleDriveFileId(url)
+    if (!fileId) return url
+    if (
+      isR2Enabled()
+      && ['auto', 'r2'].includes(proxyMode.value)
+      && tierStatus.value.r2 !== 'blocked'
+      && !hasPhotoFailed(fileId, 'r2')
+    ) {
+      return r2Url(fileId, width)
+    }
+    return wsrvUrl(fileId, width)
+  }
   return resolveUrl(url, width)
+}
+
+/**
+ * Unified error cascade for gallery images (PhotoCard, TaxonDrawer, AIReferencePanel).
+ * Returns `{ url, isFinal }`:
+ *   - HEIC: R2 -> wsrv -> 1x wsrv retry -> { url: null, isFinal: true } (HeicPlaceholder).
+ *   - Non-HEIC: R2 (per-photo 404 isolated) -> wsrv -> lh3 -> thumbnail -> { url: null, isFinal: true }.
+ */
+export function nextFallbackUrl(originalUrl, failedUrl, { width = 2000, name = '' } = {}) {
+  const fileId = extractGoogleDriveFileId(originalUrl) || extractGoogleDriveFileId(failedUrl)
+  const failedTier = detectTier(failedUrl)
+
+  if (isHeicName(name)) {
+    if (failedTier === 'r2') {
+      notifyTierFailed(failedUrl)
+      if (fileId) return { url: wsrvUrl(fileId, width), isFinal: false }
+      return { url: null, isFinal: true }
+    }
+    if (failedTier === 'wsrv') {
+      // Only wsrv decodes raw HEIC on the fly: a failure is not a sign wsrv is blocked globally.
+      if (failedUrl && !/[?&]retry=/.test(failedUrl)) {
+        return { url: retryUrl(failedUrl), isFinal: false }
+      }
+      return { url: null, isFinal: true }
+    }
+    return { url: null, isFinal: true }
+  }
+
+  if (!fileId) return { url: null, isFinal: true }
+
+  if (failedTier === 'r2') {
+    notifyTierFailed(failedUrl)
+    for (const tier of ['wsrv', 'lh3', 'thumbnail']) {
+      if (tierStatus.value[tier] !== 'blocked' && !hasPhotoFailed(fileId, tier)) {
+        return { url: TIER_BUILDERS[tier](fileId, width), isFinal: false }
+      }
+    }
+    return { url: null, isFinal: true }
+  }
+
+  if (failedTier && ['wsrv', 'lh3', 'thumbnail'].includes(failedTier)) {
+    markPhotoTierFailed(fileId, failedTier)
+    notifyTierFailed(failedUrl)
+    if (proxyMode.value === 'auto') {
+      const remaining = failedTier === 'wsrv'
+        ? ['lh3', 'thumbnail']
+        : failedTier === 'lh3'
+          ? ['thumbnail']
+          : []
+      for (const tier of remaining) {
+        if (tierStatus.value[tier] !== 'blocked' && !hasPhotoFailed(fileId, tier)) {
+          return { url: TIER_BUILDERS[tier](fileId, width), isFinal: false }
+        }
+      }
+    }
+    return { url: null, isFinal: true }
+  }
+
+  return { url: null, isFinal: true }
 }
 
 // The same image URL with a cache-busting parameter (one retry of a slow first HEIC conversion)

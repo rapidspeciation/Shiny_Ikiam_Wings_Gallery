@@ -9,7 +9,7 @@ import AIPhotoView from './AIPhotoView.vue'
 import AIReferencePanel from './AIReferencePanel.vue'
 import { useTaxonDrawer } from '../composables/useTaxonDrawer.js'
 import { getBoxes } from '../composables/useCurationData.js'
-import { getProxiedUrl, notifyTierFailed, isHeicName, retryUrl } from '../utils/imageProxy.js'
+import { getProxiedUrl, nextFallbackUrl, isHeicName } from '../utils/imageProxy.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import { taxonInfo } from '../utils/aiCandidates.js'
 import { genusMembers, rankOf } from '../utils/taxonTree.js'
@@ -49,16 +49,14 @@ watch(() => state.item, async (it) => {
     getBoxes(p.name).then((b) => { p.boxes = b || [] }).catch(() => {})
   }
 })
-// image tier failed (e.g. proxy blocked): mark it and retry through the next tier
+// image tier failed (e.g. unsynced R2 404 or blocked proxy): cascade via nextFallbackUrl
 function onPhotoError(p) {
-  // only wsrv.nl decodes HEIC (a failure there says nothing about the other photos): one retry, then the placeholder
-  if (isHeicName(p.name)) {
-    if (!p.retried) { p.retried = true; p.src = retryUrl(p.src) } else p.failed = true
+  const next = nextFallbackUrl(p.original, p.src, { name: p.name })
+  if (next.url && next.url !== p.src) {
+    p.src = next.url
     return
   }
-  notifyTierFailed(p.src)
-  const next = getProxiedUrl(p.original, { name: p.name })
-  if (next !== p.src) p.src = next
+  if (isHeicName(p.name)) p.failed = true
 }
 
 // ---- open / close ----

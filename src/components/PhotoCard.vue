@@ -5,8 +5,11 @@ import { usePanzoomRegistry } from '../composables/usePanzoomRegistry.js'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
 import { getBoxes, getBoxReason, outlinesFor, driveFileId } from '../composables/useCurationData.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
+import { useColorCalibration } from '../composables/useColorCalibration.js'
+import { usePhotoLifeStage } from '../composables/usePhotoLifeStage.js'
 import { useNearViewport } from '../composables/useNearViewport.js'
-import { getProxiedUrl, notifyTierFailed, getProxyState, isHeicName, retryUrl } from '../utils/imageProxy.js'
+import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeicName, driveViewUrl } from '../utils/imageProxy.js'
+import { filterPhotosByStage, resolvePhotoStage } from '../utils/lifeStage.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import { unionBox, unionBoxScale } from '../utils/wingBoxes.js'
 import PredictionPanel from './PredictionPanel.vue'
@@ -14,11 +17,16 @@ import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 
 const props = defineProps({
   item: Object,
-  side: String
+  side: String,
+  stage: { type: String, default: 'All' }
 })
 
 const { register, unregister } = usePanzoomRegistry()
-const { showBoxes, zoomWings, showOutlines } = useGlobalGalleryOptions()
+const { showBoxes, zoomWings, showOutlines, calibrateColors } = useGlobalGalleryOptions()
+const { lifeStageMap } = usePhotoLifeStage()
+const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
+
+const isAdultPhoto = (photo) => resolvePhotoStage(photo, props.item, lifeStageMap.value) === 'adult'
 
 // Wing outlines: one small SVG per photo, only while the card is near the viewport.
 const cardRef = ref(null)
@@ -27,9 +35,26 @@ const { outlinePhotos } = useWingOutlines()
 const photoOutlines = computed(() => {
   const map = outlinePhotos.value
   if (!showOutlines.value || !nearViewport.value || !map) return []
-  return displayPhotos().map(photo => outlinesFor(map, photo.Name, driveFileId(photo.URL_to_view)))
+  return displayPhotos().map(photo => (isAdultPhoto(photo) ? outlinesFor(map, photo.Name, driveFileId(photo.URL_to_view)) : []))
 })
 const outlinesOf = (index) => photoOutlines.value[index] || []
+
+// Color calibration: retain per-photo SVG filters only while calibrateColors is ON
+// and this card is near the viewport, releasing them when scrolled away or unmounted.
+const colorFilterIds = ref([])
+const releaseRetainedFilters = () => {
+  for (const id of colorFilterIds.value) releaseColorFilter(id)
+  colorFilterIds.value = []
+}
+const syncColorFilters = () => {
+  releaseRetainedFilters()
+  if (!calibrateColors.value || !nearViewport.value || !lutMap.value) return
+  colorFilterIds.value = displayPhotos().map(photo => retainColorFilter(photo.Name))
+}
+const filterStyleFor = (index) => {
+  const id = colorFilterIds.value[index]
+  return id ? { filter: `url(#${id})` } : null
+}
 
 const imgRefs = ref([])
 const layerRefs = ref([])
@@ -57,25 +82,13 @@ const resolvePhotoUrl = (url, name = '') => {
 const failedHeic = reactive({})
 
 const handleImgError = (e, originalUrl, name = '') => {
-  const currentSrc = e.target.src
-  if (isHeicName(name)) {   // only wsrv decodes HEIC: a failure is not a sign wsrv is blocked
-    if (!e.target.dataset.retried) { e.target.dataset.retried = '1'; e.target.src = retryUrl(currentSrc) }
-    else failedHeic[name] = true
+  const currentSrc = e.target.currentSrc || e.target.src
+  const next = nextFallbackUrl(originalUrl, currentSrc, { name })
+  if (next.url) {
+    e.target.src = next.url
     return
   }
-
-  if (proxyModeRef.value === 'auto') {
-    const canFallToLh3 = currentSrc.includes('wsrv.nl') && tierStatusRef.value.lh3 !== 'blocked'
-    const canFallToThumb = (currentSrc.includes('wsrv.nl') || currentSrc.includes('lh3.google')) && tierStatusRef.value.thumbnail !== 'blocked'
-
-    if (canFallToLh3 || canFallToThumb) {
-      notifyTierFailed(currentSrc)
-      e.target.src = resolvePhotoUrl(originalUrl)
-      return
-    }
-  }
-
-  notifyTierFailed(currentSrc)
+  if (isHeicName(name)) failedHeic[name] = true
 }
 // -------------------------
 
@@ -153,6 +166,10 @@ const detachPanzoomAll = () => {
 
 // --- Wing-box loading (lazy, on first need per photo) ---
 const ensureBoxes = async (index, photo) => {
+  if (!isAdultPhoto(photo)) {
+    photoState[index] = { boxes: [], boxReason: null, loaded: true }
+    return
+  }
   if (photoState[index] && photoState[index].loaded) return
   if (!photoState[index]) photoState[index] = { boxes: [], loaded: false }
   const name = photo.Name
@@ -176,7 +193,9 @@ const applyWingFrame = (index) => {
   const el = layerRefs.value[index]
   const pz = pzInstances[index]
   const st = photoState[index]
+  const photo = displayPhotos()[index]
   if (!el || !pz || !st || !st.loaded) return
+  if (photo && !isAdultPhoto(photo)) { pz.reset({ animate: false }); return }
   // The box is already padded (1.5 % of the photo's shorter side for the
   // Database Manager's boxes): frame it as is, filling the photo's frame.
   const u = unionBox(st.boxes, { padding: 0, aspect: null })
@@ -199,7 +218,8 @@ const applyWingFramesAll = () => displayPhotos().forEach((_, i) => applyWingFram
 const loadedPhotos = reactive({})
 
 // img onload: dimensions are now known, so (re)apply the wing frame if active.
-const onImgLoad = (index, photo) => {
+const onImgLoad = (e, index, photo) => {
+  notifyTierLoaded(e?.target?.currentSrc || e?.target?.src)
   if (photo) loadedPhotos[photo.Name] = true
   if (zoomWings.value) applyWingFrame(index)
 }
@@ -226,16 +246,18 @@ let downAt = null
 const onPointerDown = (e) => { downAt = { x: e.clientX, y: e.clientY } }
 const viewName = (photo) => /d\d*\./i.test(photo.Name) ? 'dorsal' : /v\d*\./i.test(photo.Name) ? 'ventral' : ''
 const photoCaption = (photo) => [props.item.CAM_ID, viewName(photo)].filter(Boolean).join(' ')
-// The lightbox gets all of the card's photos (dorsal and ventral, whatever the Side
-// option shows), so the arrow keys flip between them.
+// The lightbox gets all of the card's stage-filtered photos (dorsal and ventral,
+// whatever the Side option shows), so the arrow keys flip between them.
 const enlarge = (index, photo) => {
   const shown = displayPhotos()
-  const all = displayPhotos('Dorsal and Ventral')
+  const all = displayPhotos('Dorsal and Ventral', props.stage)
   const photos = all.map(p => {
     const i = shown.findIndex(q => q.Name === p.Name)
     const img = i >= 0 ? imgRefs.value[i] : null
     return {
       src: img?.currentSrc || img?.src || resolvePhotoUrl(p.URL_to_view, p.Name),
+      originalUrl: driveViewUrl(p.URL_to_view),
+      name: p.Name,
       alt: `${photoCaption(p)}, large`,
       caption: photoCaption(p),
     }
@@ -282,25 +304,31 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  releaseRetainedFilters()
   detachPanzoomAll()
 })
 
-const displayPhotos = (side = props.side) => {
-  let list = []
-  if (props.item.all_photos && props.item.all_photos.length > 0) {
-    list = props.item.all_photos.filter(p => {
+function displayPhotos(side = props.side, stage = props.stage) {
+  let raw = []
+  const isAllPhotos = Boolean(props.item.all_photos && props.item.all_photos.length > 0)
+  if (isAllPhotos) {
+    raw = props.item.all_photos
+  } else {
+    if (props.item.URLd) raw.push({ URL_to_view: props.item.URLd, Name: `${props.item.CAM_ID}d.JPG` })
+    if (props.item.URLv) raw.push({ URL_to_view: props.item.URLv, Name: `${props.item.CAM_ID}v.JPG` })
+  }
+
+  let list = filterPhotosByStage(raw, props.item, stage, lifeStageMap.value)
+
+  // Immature photos (Larvae / Pupae) are not dorsal/ventral wing pairs: bypass the d/v filter.
+  const bypassSide = stage === 'Larvae' || stage === 'Pupae'
+  if (!bypassSide && side && side !== 'Dorsal and Ventral') {
+    list = list.filter(p => {
       const viewName = String(p.Name || '').toLowerCase()
       if (side === 'Dorsal' && !/[d]\d*\./.test(viewName)) return false
       if (side === 'Ventral' && !/[v]\d*\./.test(viewName)) return false
       return true
     })
-  } else {
-    if ((side.includes('Dorsal') || side === 'Dorsal and Ventral') && props.item.URLd) {
-      list.push({ URL_to_view: props.item.URLd, Name: `${props.item.CAM_ID}d.JPG` })
-    }
-    if ((side.includes('Ventral') || side === 'Dorsal and Ventral') && props.item.URLv) {
-      list.push({ URL_to_view: props.item.URLv, Name: `${props.item.CAM_ID}v.JPG` })
-    }
   }
 
   return list.sort((a, b) => {
@@ -318,6 +346,22 @@ const displayPhotos = (side = props.side) => {
     return nameA.localeCompare(nameB)
   })
 }
+
+watch([calibrateColors, nearViewport, lutMap, () => props.side, () => props.stage, lifeStageMap], () => {
+  syncColorFilters()
+}, { immediate: true })
+
+watch([() => props.side, () => props.stage, lifeStageMap], async () => {
+  for (const key of Object.keys(photoState)) delete photoState[key]
+  await nextTick()
+  detachPanzoomAll()
+  attachPanzoomAll()
+  if (showBoxes.value || zoomWings.value) {
+    await loadVisibleBoxes()
+    await nextTick()
+    if (zoomWings.value) applyWingFramesAll()
+  }
+})
 </script>
 
 <template>
@@ -340,11 +384,12 @@ const displayPhotos = (side = props.side) => {
            <img
              :ref="el => imgRefs[index] = el"
              :src="resolvePhotoUrl(photo.URL_to_view, photo.Name)"
+             :style="filterStyleFor(index)"
              class="panzoom-img"
              loading="lazy"
              referrerpolicy="no-referrer"
              :alt="photo.Name"
-             @load="onImgLoad(index, photo)"
+             @load="(e) => onImgLoad(e, index, photo)"
              @error="(e) => handleImgError(e, photo.URL_to_view, photo.Name)"
            >
 

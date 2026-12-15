@@ -12,7 +12,7 @@
 //                          shown before any final-fit prediction (utils/predictionCoverage.js)
 //   taxon_links.json   -> { "<taxon>": { boa, sangay, noreste, cotacachi } }
 
-const BASE = import.meta.env.BASE_URL
+const BASE = import.meta.env?.BASE_URL ?? '/'
 import { resolveCamid } from '../utils/galleryPipeline.js'
 import { canonicalTaxon, predictionDiffers, rankComparison } from '../utils/taxonomy.js'
 import { loadCurrentPredictionMaps } from '../utils/predictionCoverage.js'
@@ -163,6 +163,42 @@ export function loadOutlines() {
 // Drawable outlines of one photo (by Name) from the loaded map: [{ kind, half, d }].
 export function outlinesFor(photos, name, fileId = null) {
   return photoOutlines(photos, boxKeyFromName(name), fileId)
+}
+
+// Per-photo ColorChecker LUT map (`public/data/color_luts.json`), loaded lazily on first
+// "Calibrate colors" toggle. Resolves to a frozen map (or {} if absent/not published yet).
+let colorLutsPromise = null
+export function loadColorLuts() {
+  if (!colorLutsPromise) {
+    colorLutsPromise = loadOptionalFile('color_luts')
+      .then(data => {
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return Object.freeze({})
+        const map = (data.p && typeof data.p === 'object' && !Array.isArray(data.p))
+          ? data.p
+          : (data.photos && typeof data.photos === 'object' && !Array.isArray(data.photos))
+            ? data.photos
+            : {}
+        return Object.freeze(map)
+      })
+      .catch(() => Object.freeze({}))
+  }
+  return colorLutsPromise
+}
+
+// Sparse per-photo non-adult life-stage tags (`public/data/photo_lifestage.json`).
+// Keyed by Google Drive file ID; missing/absent file resolves gracefully to {}.
+let photoLifeStagePromise = null
+export function getPhotoLifeStage() {
+  if (!photoLifeStagePromise) {
+    photoLifeStagePromise = loadOptionalFile('photo_lifestage')
+      .then(data => {
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return Object.freeze({})
+        const tags = data.tags && typeof data.tags === 'object' && !Array.isArray(data.tags) ? data.tags : {}
+        return Object.freeze(tags)
+      })
+      .catch(() => Object.freeze({}))
+  }
+  return photoLifeStagePromise
 }
 
 export async function getAllBoxes(source = 'v6') {
@@ -394,7 +430,8 @@ export function linksFor(data, taxon, { speciesFallback = true } = {}) {
 
 export function useCurationData() {
   return {
-    getBoxes, getAllBoxes, preloadBoxes, loadOutlines, outlinesFor, driveFileId, getPredictions, getAllPredictions,
+    getBoxes, getAllBoxes, preloadBoxes, loadOutlines, outlinesFor, loadColorLuts, getPhotoLifeStage,
+    driveFileId, getPredictions, getAllPredictions,
     getSexPrediction, getAllSexPredictions, getLinks, boxKeyFromName,
     getCurationSourceMeta, compareCurationVersions, topPredictionTaxon,
     getPredictionMissingReason, getAllPredictionMissingReasons, getBoxReason, getAllBoxReasons,

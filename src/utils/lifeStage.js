@@ -1,3 +1,5 @@
+import { extractGoogleDriveFileId } from './imageProxy.js'
+
 // Life-stage note of the AI Identifier (since 14 October 2026).
 //
 // The Space adds `life_stage` to each /predict_raw result: class probabilities from a small head on the same
@@ -22,4 +24,77 @@ export function normalizeLifeStage(value) {
 export function lifeStageNote(value) {
   const stage = normalizeLifeStage(value)
   return stage?.flag ? LIFE_STAGE_NOTES[stage.flag] : ''
+}
+
+// --- Gallery life-stage filter (Adults default / Larvae / Pupae / All) ---
+
+export const GALLERY_STAGES = Object.freeze(['Adults', 'Larvae', 'Pupae', 'All'])
+
+const STAGE_TO_CANONICAL = {
+  Adults: 'adult',
+  Larvae: 'larva',
+  Pupae: 'pupa',
+}
+
+function metadataStage(item) {
+  const raw = String(item?.LIFESTAGE || '').trim().toLowerCase()
+  if (!raw) return null
+  if (/larv|instar/.test(raw)) return 'larva'
+  if (/pupa/.test(raw)) return 'pupa'
+  if (/adult/.test(raw)) return 'adult'
+  return null
+}
+
+function tagEntryToStage(entry) {
+  const code = Array.isArray(entry) ? entry[0] : entry
+  const s = String(code || '').trim().toLowerCase()
+  if (s === 'l' || s === 'larva') return 'larva'
+  if (s === 'p' || s === 'pupa') return 'pupa'
+  if (s === 'a' || s === 'adult') return 'adult'
+  return null
+}
+
+function rawItemPhotos(item) {
+  if (Array.isArray(item?.all_photos) && item.all_photos.length > 0) return item.all_photos
+  const out = []
+  if (item?.URLd) out.push({ URL_to_view: item.URLd, Name: `${item.CAM_ID || ''}d.JPG` })
+  if (item?.URLv) out.push({ URL_to_view: item.URLv, Name: `${item.CAM_ID || ''}v.JPG` })
+  return out
+}
+
+// Resolve a single photo's canonical life stage ('adult' | 'larva' | 'pupa').
+// Priority:
+//   1. Per-photo tag in photo_lifestage.json (keyed by Google Drive file ID).
+//   2. Explicit specimen LIFESTAGE metadata fallback when the photo is untagged.
+//   3. Default 'adult' (untagged photos remain visible in the default Adults view).
+export function resolvePhotoStage(photo, item = null, tagMap = null) {
+  const tags = tagMap && typeof tagMap.tags === 'object' && tagMap.tags ? tagMap.tags : tagMap
+  if (tags && typeof tags === 'object' && photo?.URL_to_view) {
+    const fileId = extractGoogleDriveFileId(photo.URL_to_view)
+    if (fileId && Object.prototype.hasOwnProperty.call(tags, fileId)) {
+      const tagged = tagEntryToStage(tags[fileId])
+      if (tagged) return tagged
+    }
+  }
+  return metadataStage(item) || 'adult'
+}
+
+export function filterPhotosByStage(photos, item = null, stage = 'Adults', tagMap = null) {
+  if (!Array.isArray(photos)) return []
+  if (!stage || stage === 'All') return photos.slice()
+  const target = STAGE_TO_CANONICAL[stage]
+  if (!target) return photos.slice()
+  return photos.filter(photo => resolvePhotoStage(photo, item, tagMap) === target)
+}
+
+export function matchesStage(item, stage = 'Adults', tagMap = null, { onlyPhotos = true } = {}) {
+  if (!stage || stage === 'All') return true
+  const target = STAGE_TO_CANONICAL[stage]
+  if (!target) return true
+  const photos = rawItemPhotos(item)
+  if (photos.length > 0) {
+    return photos.some(photo => resolvePhotoStage(photo, item, tagMap) === target)
+  }
+  if (onlyPhotos) return false
+  return (metadataStage(item) || 'adult') === target
 }

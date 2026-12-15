@@ -6,24 +6,49 @@
 // the photo dismiss it; the page behind does not scroll while it is open.
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
+import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
+import { useColorCalibration } from '../composables/useColorCalibration.js'
 
 const { state, current, step, closeLightbox } = usePhotoLightbox()
+const { calibrateColors } = useGlobalGalleryOptions()
+const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
 const root = ref(null)
 const closeBtn = ref(null)
 const stage = ref(null)
 const full = ref(false)
+const showOriginal = ref(false)
+const activeFilterId = ref(null)
 const multi = computed(() => state.photos.length > 1)
+const lbFilterStyle = computed(() => (
+  activeFilterId.value && !showOriginal.value ? { filter: `url(#${activeFilterId.value})` } : null
+))
+
+function syncLightboxFilter() {
+  if (activeFilterId.value) {
+    releaseColorFilter(activeFilterId.value)
+    activeFilterId.value = null
+  }
+  if (!state.open || !calibrateColors.value || !lutMap.value || !current.value?.name) return
+  activeFilterId.value = retainColorFilter(current.value.name)
+}
+
+watch([() => state.open, () => current.value?.name, calibrateColors, lutMap], syncLightboxFilter, { immediate: true })
 
 // keys are read on the document: a click on the photo leaves focus on the page body
 watch(() => state.open, (on) => {
   document.body.style.overflow = on ? 'hidden' : ''
   full.value = false
+  showOriginal.value = false
   if (on) {
     document.addEventListener('keydown', onKey)
     nextTick(() => closeBtn.value?.focus())
   } else document.removeEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
+  if (activeFilterId.value) {
+    releaseColorFilter(activeFilterId.value)
+    activeFilterId.value = null
+  }
   document.body.style.overflow = ''
   document.removeEventListener('keydown', onKey)
 })
@@ -88,14 +113,24 @@ function onKey(e) {
       <figure class="lb-figure" @click.self="closeLightbox">
         <div ref="stage" class="lb-stage" :class="{ full }" @click.self="closeLightbox"
           @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="onPointerUp">
-          <img :src="current.src" :alt="current.alt" referrerpolicy="no-referrer" draggable="false" @click="onImgClick" />
+          <img :src="current.src" :alt="current.alt" :style="lbFilterStyle" referrerpolicy="no-referrer" draggable="false" @click="onImgClick" />
         </div>
         <figcaption class="lb-bar">
           <span>{{ current.caption }}</span>
           <button type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="full" @click="setFull(!full)">
             {{ full ? 'Fit to screen' : 'Full size' }}
           </button>
-          <a class="lb-link" :href="current.src" target="_blank" rel="noopener noreferrer">Open original</a>
+          <button
+            v-if="calibrateColors && activeFilterId"
+            type="button"
+            class="btn btn-sm lb-btn"
+            :class="showOriginal ? 'btn-light' : 'btn-outline-light'"
+            :aria-pressed="showOriginal"
+            @click="showOriginal = !showOriginal"
+          >
+            Original
+          </button>
+          <a class="lb-link" :href="current.originalUrl || current.src" target="_blank" rel="noopener noreferrer">Open original</a>
         </figcaption>
       </figure>
       <template v-if="multi">

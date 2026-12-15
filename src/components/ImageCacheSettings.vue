@@ -1,11 +1,12 @@
 <script setup>
 // Which image proxy serves the photos (troubleshooting). Lives in the navbar's settings menu.
-import { getProxyState, setProxyMode } from '../utils/imageProxy.js'
+import { getProxyState, setProxyMode, isR2Enabled } from '../utils/imageProxy.js'
 
 const { mode: proxyMode, tierStatus } = getProxyState()
 
 const proxyOptions = [
   { value: 'auto', label: 'Auto' },
+  ...(isR2Enabled() ? [{ value: 'r2', label: 'Cloudflare R2' }] : []),
   { value: 'wsrv', label: 'wsrv.nl' },
   { value: 'lh3', label: 'Google CDN' },
   { value: 'thumbnail', label: 'Thumbnail' }

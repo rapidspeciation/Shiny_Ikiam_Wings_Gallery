@@ -23,7 +23,7 @@ import { referencesFor } from '../utils/aiReference.js'
 import { fieldPhotos, inatSearchUrl, isSubspecies } from '../utils/inatPhotos.js'
 import { getBoxes, getLinks, SOURCE_KEYS, SOURCE_LABELS, SOURCE_FULL_NAMES } from '../composables/useCurationData.js'
 import { fmtPct, subspeciesEpithet } from '../utils/aiCandidates.js'
-import { fallbackToDirect, unproxiedUrl } from '../utils/imageProxy.js'
+import { fallbackToDirect, unproxiedUrl, nextFallbackUrl, notifyTierLoaded } from '../utils/imageProxy.js'
 import { photoKey, visiblePhotos, clampIndex, refTileState, sourceLabel } from '../utils/refPhotos.js'
 import { loadTaxonNames, taxonNamesVersion, formerlyText } from '../utils/taxonNames.js'
 
@@ -75,13 +75,34 @@ watch(() => photos.value.length, (n) => { index.value = clampIndex(index.value, 
 // compare mode: a captioned "Loading photo…" over the reference frame until its image arrives
 const heroLoaded = ref(false)
 watch(() => current.value?.url, () => { heroLoaded.value = false })
+watch(heroLoaded, (ok) => { if (ok) notifyTierLoaded(current.value?.url) })
 function onHeroError() {
   heroLoaded.value = false
   const p = current.value
   if (!p) return
+  if (p.source === 'sanger' && p.originalUrl) {
+    const next = nextFallbackUrl(p.originalUrl, p.url, { width: 800 })
+    if (next.url && next.url !== p.url) { p.url = next.url; return }
+    markBroken(p)
+    return
+  }
   const direct = unproxiedUrl(p.url)
   if (direct && direct !== p.url) p.url = direct
   else markBroken(p)
+}
+function onThumbError(e, p) {
+  if (p.source === 'sanger' && p.originalUrl) {
+    const failedSrc = e?.target?.currentSrc || e?.target?.getAttribute?.('src') || p.thumb || p.url
+    const next = nextFallbackUrl(p.originalUrl, failedSrc, { width: 400 })
+    if (next.url && next.url !== failedSrc) {
+      if (e?.target) e.target.src = next.url
+      p.thumb = next.url
+      return
+    }
+    markBroken(p)
+    return
+  }
+  if (!fallbackToDirect(e)) markBroken(p)
 }
 const count = (s) => (s.state === 'ready' || s.state === 'empty'
   ? String(visiblePhotos(s.photos, broken.value).length) : '…')
@@ -370,7 +391,7 @@ const altFor = (p, i) => (tab.value === 'field'
           :aria-label="`Show photo ${i + 1} of ${photos.length}${p.group ? `, ${p.group}` : ''}`" :aria-current="i === index ? 'true' : undefined"
           :title="p.group || undefined" :class="{ active: i === index, 'group-start': p.group && i > 0 && photos[i - 1].group !== p.group }"
           @click="index = i">
-          <img :src="p.thumb || p.url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackToDirect($event) || markBroken(p)" />
+          <img :src="p.thumb || p.url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="onThumbError($event, p)" />
         </button>
       </div>
     </div>
@@ -454,7 +475,7 @@ const altFor = (p, i) => (tab.value === 'field'
             :aria-label="`Show photo ${i + 1} of ${photos.length}${p.group ? `, ${p.group}` : ''}`" :aria-current="i === index ? 'true' : undefined"
             :title="p.group || undefined" :class="{ active: i === index, 'group-start': p.group && i > 0 && photos[i - 1].group !== p.group }"
             @click="index = i">
-            <img :src="p.thumb || p.url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="fallbackToDirect($event) || markBroken(p)" />
+            <img :src="p.thumb || p.url" alt="" loading="lazy" referrerpolicy="no-referrer" @error="onThumbError($event, p)" />
           </button>
         </div>
       </template>

@@ -2,6 +2,7 @@ import { computed, provide } from 'vue'
 import { useDataset } from './useDataset.js'
 import { useGallery } from './useGallery.js'
 import { useGlobalGalleryOptions } from './useGlobalGalleryOptions.js'
+import { usePhotoLifeStage } from './usePhotoLifeStage.js'
 
 /**
  * Shared state wiring for dataset-backed gallery tabs (Collection, Insectary, CRISPR):
@@ -17,9 +18,10 @@ export function useGalleryTab(slug, dataUrl) {
   provide('filterDataReady', computed(() => (rawData.value?.length ?? 0) > 0))
 
   const globalOptions = useGlobalGalleryOptions()
-  const { columns, sortBy, sortOrder, side, onlyPhotos, onePerSubspecies } = globalOptions
+  const { columns, sortBy, sortOrder, side, stage, onlyPhotos, onePerSubspecies } = globalOptions
+  const { lifeStageMap } = usePhotoLifeStage()
 
-  const gallery = useGallery(rawData, { sortBy, sortOrder, side, onlyPhotos, onePerSubspecies })
+  const gallery = useGallery(rawData, { sortBy, sortOrder, side, stage, lifeStageMap, onlyPhotos, onePerSubspecies })
 
   return {
     rawData,
@@ -30,6 +32,7 @@ export function useGalleryTab(slug, dataUrl) {
     sortBy,
     sortOrder,
     side,
+    stage,
     onlyPhotos,
     onePerSubspecies,
     ...gallery

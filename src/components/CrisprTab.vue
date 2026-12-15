@@ -9,7 +9,7 @@ import GalleryTabShell from './GalleryTabShell.vue'
 
 const {
   rawData, loading, error, ensureLoaded,
-  columns, side,
+  columns, side, stage,
   isFiltered, allMatches, paginatedData, hasMore, loadMore, applyFilters, queryCount
 } = useGalleryTab('crispr', './data/crispr.json')
 
@@ -49,6 +49,7 @@ const { shareUrl } = useShareView({ slug: 'crispr', filters, ensureLoaded, apply
     :total-count="allMatches.length"
     :has-more="hasMore"
     :side="side"
+    :stage="stage"
     :columns="columns"
     @show-photos="onShowPhotos"
     @load-more="loadMore"

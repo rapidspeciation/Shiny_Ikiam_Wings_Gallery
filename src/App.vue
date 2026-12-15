@@ -3,8 +3,9 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { usePanzoomRegistry } from './composables/usePanzoomRegistry.js'
 import { useGlobalGalleryOptions } from './composables/useGlobalGalleryOptions.js'
 import { useDataset } from './composables/useDataset.js'
-import { preloadBoxes } from './composables/useCurationData.js'
+import { preloadBoxes, getPhotoLifeStage } from './composables/useCurationData.js'
 import { useWingOutlines } from './composables/useWingOutlines.js'
+import { useColorCalibration } from './composables/useColorCalibration.js'
 import { extractGoogleDriveFileId, checkAllTiers } from './utils/imageProxy.js'
 
 import CollectionTab from './components/CollectionTab.vue'
@@ -16,17 +17,22 @@ import AIIdTab from './components/AIIdTab.vue'
 import GalleryOptionsBar from './components/GalleryOptionsBar.vue'
 import TaxonDrawer from './components/TaxonDrawer.vue'
 import PhotoLightbox from './components/PhotoLightbox.vue'
+import ColorCalibrationDefs from './components/ColorCalibrationDefs.vue'
 import SettingsMenu from './components/SettingsMenu.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import { useTaxonDrawer } from './composables/useTaxonDrawer.js'
 
 // Pinned in the top navbar so they stay reachable while scrolling through photos.
-const { zoomWings, showOutlines, expandPredictions } = useGlobalGalleryOptions()
+const { zoomWings, showOutlines, expandPredictions, calibrateColors } = useGlobalGalleryOptions()
 
 // The outlines file (several MB) is fetched the first time the switch is on,
 // also when a shared link turns it on.
 const { outlineStatus, ensureOutlines } = useWingOutlines()
 watch(showOutlines, on => { if (on) ensureOutlines() }, { immediate: true })
+
+// ColorChecker LUTs are fetched lazily ONLY when "Calibrate colors" is turned on.
+const { ensureColorLuts } = useColorCalibration()
+watch(calibrateColors, on => { if (on) ensureColorLuts() }, { immediate: true })
 
 const tabs = {
   'Collection': CollectionTab,
@@ -111,9 +117,12 @@ onMounted(async () => {
     }
   } catch { /* dataset load handled elsewhere */ }
 
-  // Warm the wing-boxes cache during idle so the first "Zoom to wings" / "Wing
-  // boxes" toggle is instant instead of waiting on a ~2 MB cold fetch.
-  const warm = () => preloadBoxes()
+  // Warm the wing-boxes and photo life-stage caches during idle so the first
+  // toggle is instant instead of waiting on a cold fetch.
+  const warm = () => {
+    preloadBoxes()
+    getPhotoLifeStage()
+  }
   if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 4000 })
   else setTimeout(warm, 2000)
 })
@@ -199,6 +208,7 @@ onMounted(async () => {
       </div>
       <TaxonDrawer />
       <PhotoLightbox />
+      <ColorCalibrationDefs />
     </div>
 
     <footer class="container-fluid small text-body-secondary py-3 mt-4 d-flex flex-wrap justify-content-center align-items-start column-gap-4 row-gap-2">
