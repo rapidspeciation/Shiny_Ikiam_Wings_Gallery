@@ -1,6 +1,9 @@
 name: Update Database
 
 on:
+  # Weekly scheduled refresh (Monday 06:00 UTC): syncs Google Sheets, Database Manager readings, and incremental R2/LUT/life-stage updates
+  schedule:
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 concurrency:
