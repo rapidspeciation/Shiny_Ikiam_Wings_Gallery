@@ -1,54 +1,102 @@
 <script setup>
 // One large view of a gallery photo (same proxied image the card shows), plus
-// seamless Split (D | V) composite inspection when both dorsal and ventral photos exist.
-// A click on a single photo (or "Full size") switches between fitting the screen and its
-// natural size, where it scrolls and drags to pan. Left/Right or the side buttons flip
-// between photos (dorsal, ventral). Esc, the close button or a click outside the photo
-// dismiss it; the page behind does not scroll while it is open.
+// seamless Split (D | V) composite inspection with locked Panzoom when both dorsal
+// and ventral photos qualify. A click on a single photo (or "Full size") switches
+// between fitting the screen and its natural size, where it scrolls and drags to pan.
+// Left/Right or the side buttons flip across all photos (dorsal, ventral, extras).
+// Esc, the close button or a click outside the photo dismiss it.
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
+import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { nextFallbackUrl, notifyTierLoaded, driveViewUrl, isHeicName } from '../utils/imageProxy.js'
+import { evaluateSplitEligibility } from '../utils/wingComposite.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import SplitWingCard from './SplitWingCard.vue'
 
-const { state, current, setViewMode, step, closeLightbox } = usePhotoLightbox()
+const { state, current, setViewMode, invalidateSplitPair, step, closeLightbox } = usePhotoLightbox()
 const { calibrateColors, showBoxes, showOutlines } = useGlobalGalleryOptions()
 const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
+const { outlinePhotos, outlineStatus, ensureOutlines } = useWingOutlines()
+
 const root = ref(null)
 const closeBtn = ref(null)
 const stage = ref(null)
+const splitCardRef = ref(null)
 const full = ref(false)
 const showTray = ref(false)
+const splitZoomScale = ref(1)
 const peekOriginal = ref(false)
 const heicFailed = ref(false)
-const activeFilterId = computed(() => (
-  isSplitView.value ? (splitDorsalFilterId.value || splitVentralFilterId.value) : singleFilterId.value
-))
 const singleFilterId = ref(null)
 const splitDorsalFilterId = ref(null)
 const splitVentralFilterId = ref(null)
 
-const hasSplitPair = computed(() => Boolean(state.splitPair?.dorsal && state.splitPair?.ventral))
-const isSplitView = computed(() => hasSplitPair.value && state.viewMode === 'split')
+// Live reactive eligibility check: never keep an unsplit ('u'), field, or failed-outline pair in Split.
+const splitEligibility = computed(() => {
+  if (!state.splitPair?.dorsal || !state.splitPair?.ventral) {
+    return { status: 'ineligible', reason: 'missing_pair', dorsalMeta: null, ventralMeta: null, needsMirror: false }
+  }
+  return evaluateSplitEligibility({
+    dorsal: state.splitPair.dorsal,
+    ventral: state.splitPair.ventral,
+    outlinePhotos: outlinePhotos.value,
+    outlineStatus: outlineStatus.value,
+    zoomWings: true
+  })
+})
+
+const splitPending = computed(() => Boolean(state.splitPair) && splitEligibility.value.status === 'pending')
+const hasSplitPair = computed(() => Boolean(state.splitPair) && splitEligibility.value.status === 'eligible')
+const isSplitView = computed(() => state.viewMode === 'split' && (hasSplitPair.value || splitPending.value))
+const canShowSplitTray = computed(() => hasSplitPair.value && !splitEligibility.value.needsMirror)
 const multi = computed(() => state.photos.length > 1)
+
+watch([() => state.open, () => state.splitPair], ([open, pair]) => {
+  if (open && pair) ensureOutlines()
+}, { immediate: true })
+
+watch(
+  [() => state.open, () => state.splitPair, () => splitEligibility.value.status],
+  ([open, pair, status]) => {
+    if (!open || !pair) return
+    if (status === 'ineligible') {
+      invalidateSplitPair()
+    }
+  },
+  { immediate: true }
+)
+
+watch(canShowSplitTray, (allowed) => {
+  if (!allowed && showTray.value) showTray.value = false
+})
+
+const activeFilterId = computed(() => (
+  isSplitView.value ? (splitDorsalFilterId.value || splitVentralFilterId.value) : singleFilterId.value
+))
 
 const activeSideTab = computed(() => {
   if (isSplitView.value) return 'split'
   const curName = current.value?.name
   if (curName && state.splitPair?.dorsal?.Name === curName) return 'dorsal'
   if (curName && state.splitPair?.ventral?.Name === curName) return 'ventral'
-  if (/d\d*\./i.test(String(curName || ''))) return 'dorsal'
-  if (/v\d*\./i.test(String(curName || ''))) return 'ventral'
+  if (/(?:^|[^a-z])d\d*\.[a-z0-9]+$/i.test(String(curName || ''))) return 'dorsal'
+  if (/(?:^|[^a-z])v\d*\.[a-z0-9]+$/i.test(String(curName || ''))) return 'ventral'
   return ''
 })
 
-const displayCaption = computed(() => {
+// Accessible dialog name stays complete; visible caption drops redundant "split (D | V)".
+const dialogAriaLabel = computed(() => {
   if (isSplitView.value) {
     const label = state.splitPair?.camId || ''
     return label ? `${label} split (D | V)` : 'Split (D | V)'
   }
+  return current.value.caption || 'Photo'
+})
+
+const visibleCaption = computed(() => {
+  if (isSplitView.value) return state.splitPair?.camId || ''
   return current.value.caption
 })
 
@@ -87,12 +135,13 @@ function syncLightboxFilter() {
 }
 
 watch(
-  [() => state.open, () => state.viewMode, () => state.splitPair, () => current.value?.name, calibrateColors, lutMap],
+  [() => state.open, () => state.viewMode, () => state.splitPair, () => current.value?.name, calibrateColors, lutMap, isSplitView],
   syncLightboxFilter,
   { immediate: true }
 )
 watch([() => state.open, () => state.index, () => state.viewMode], () => {
   heicFailed.value = false
+  splitZoomScale.value = 1
   if (isSplitView.value) full.value = false
 })
 
@@ -116,9 +165,16 @@ function onImgError(e) {
 }
 
 function switchView(mode) {
+  if (mode === 'split' && !hasSplitPair.value) return
   full.value = false
   heicFailed.value = false
+  splitZoomScale.value = 1
   setViewMode(mode)
+}
+
+function resetSplitZoom() {
+  splitCardRef.value?.resetZoom?.({ animate: true })
+  splitZoomScale.value = 1
 }
 
 // keys are read on the document: a click on the photo leaves focus on the page body
@@ -126,6 +182,7 @@ watch(() => state.open, (on) => {
   document.body.style.overflow = on ? 'hidden' : ''
   full.value = false
   showTray.value = false
+  splitZoomScale.value = 1
   peekOriginal.value = false
   heicFailed.value = false
   if (on) {
@@ -193,28 +250,34 @@ function onKey(e) {
 
 <template>
   <Teleport to="body">
-    <div v-if="state.open" ref="root" class="lb-backdrop" role="dialog" aria-modal="true" :aria-label="displayCaption || 'Photo'"
+    <div v-if="state.open" ref="root" class="lb-backdrop" role="dialog" aria-modal="true" :aria-label="dialogAriaLabel"
       @click.self="closeLightbox">
       <button ref="closeBtn" type="button" class="btn-close btn-close-white lb-close" aria-label="Close" @click="closeLightbox"></button>
       <figure class="lb-figure" @click.self="closeLightbox">
         <div ref="stage" class="lb-stage" :class="{ full: full && !isSplitView, 'lb-stage--split': isSplitView }" @click.self="closeLightbox"
           @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="onPointerUp">
-          <div v-if="isSplitView" class="lb-split-wrap">
+          <div v-if="isSplitView && splitPending" class="lb-split-pending" role="status" aria-label="Loading wing layout" data-testid="lb-split-pending">
+            <span class="lb-spinner" aria-hidden="true" />
+          </div>
+          <div v-else-if="isSplitView && hasSplitPair" class="lb-split-wrap">
             <SplitWingCard
+              ref="splitCardRef"
               :dorsal="state.splitPair.dorsal"
               :ventral="state.splitPair.ventral"
               :cam-id="state.splitPair.camId"
-              :zoom-wings="!showTray"
+              :zoom-wings="!(showTray && canShowSplitTray)"
               :show-boxes="showBoxes"
               :show-outlines="showOutlines"
               :calibrate-colors="calibrateColors && !peekOriginal"
-              :enable-panzoom="false"
+              :enable-panzoom="true"
               :interactive="false"
               :lightbox="true"
               :external-filters="true"
               :dorsal-filter-id="peekOriginal ? null : splitDorsalFilterId"
               :ventral-filter-id="peekOriginal ? null : splitVentralFilterId"
               loading="eager"
+              @zoom-change="splitZoomScale = $event"
+              @ineligible="invalidateSplitPair"
             />
           </div>
           <div v-else-if="heicFailed && current.originalUrl" class="lb-heic">
@@ -233,7 +296,10 @@ function onKey(e) {
           />
         </div>
         <figcaption class="lb-bar">
-          <span>{{ displayCaption }}</span>
+          <span v-if="visibleCaption" data-testid="lb-caption">{{ visibleCaption }}</span>
+          <span v-if="!isSplitView && state.photos.length > 2" class="lb-counter" data-testid="lb-counter">
+            {{ state.index + 1 }} / {{ state.photos.length }}
+          </span>
           <div v-if="hasSplitPair" class="btn-group btn-group-sm lb-view-group" role="group" aria-label="Lightbox view mode" data-testid="lightbox-view-toggle">
             <button type="button" class="btn btn-sm lb-btn" :class="activeSideTab === 'split' ? 'btn-light' : 'btn-outline-light'" :aria-pressed="activeSideTab === 'split'" @click="switchView('split')">
               Split
@@ -245,8 +311,25 @@ function onKey(e) {
               Ventral
             </button>
           </div>
-          <button v-if="isSplitView" type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="!showTray" @click="showTray = !showTray">
-            {{ showTray ? 'Zoom to wings' : 'Show full photo' }}
+          <button
+            v-if="isSplitView && canShowSplitTray"
+            type="button"
+            class="btn btn-sm lb-btn"
+            :class="showTray ? 'btn-light' : 'btn-outline-light'"
+            :aria-pressed="showTray"
+            data-testid="lb-split-tray-btn"
+            @click="showTray = !showTray"
+          >
+            Show split tray
+          </button>
+          <button
+            v-if="isSplitView && splitZoomScale > 1.05"
+            type="button"
+            class="btn btn-sm btn-outline-light lb-btn"
+            data-testid="lb-reset-zoom-btn"
+            @click="resetSplitZoom"
+          >
+            Reset zoom
           </button>
           <button v-if="!isSplitView && !heicFailed" type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="full" @click="setFull(!full)">
             {{ full ? 'Fit to screen' : 'Full size' }}
@@ -283,12 +366,16 @@ function onKey(e) {
 .lb-stage img { max-width: 96vw; max-height: var(--lb-h); object-fit: contain; border-radius: 4px; background: #111; cursor: zoom-in; user-select: none; }
 .lb-stage--split { width: min(94vw, 1280px); height: min(var(--lb-h), 780px); }
 .lb-split-wrap { width: 100%; height: 100%; }
+.lb-split-pending { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #14171d; border-radius: 4px; }
+.lb-spinner { width: 32px; height: 32px; border: 3px solid rgba(255, 255, 255, 0.18); border-top-color: #fff; border-radius: 50%; animation: lb-spin 0.85s linear infinite; }
+@keyframes lb-spin { to { transform: rotate(360deg); } }
 .lb-heic { width: min(420px, 88vw); }
 /* natural size: the photo scrolls (and drags) inside the stage; margin auto centres a small one safely */
 .lb-stage.full { width: 96vw; height: var(--lb-h); overflow: auto; overscroll-behavior: contain; cursor: grab; }
 .lb-stage.full:active { cursor: grabbing; }
 .lb-stage.full img { max-width: none; max-height: none; margin: auto; flex: 0 0 auto; border-radius: 0; cursor: zoom-out; }
 .lb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 0.9rem; row-gap: 0.3rem; color: #e9ecef; font-size: 0.85rem; }
+.lb-counter { opacity: 0.78; font-variant-numeric: tabular-nums; }
 .lb-view-group { display: inline-flex; }
 .lb-btn { padding: 0.1rem 0.55rem; font-size: 0.8rem; }
 .lb-link { color: #9ec5fe; }

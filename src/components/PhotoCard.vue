@@ -3,7 +3,7 @@ import Panzoom from '@panzoom/panzoom'
 import { onMounted, onBeforeUnmount, ref, reactive, computed, watch, nextTick } from 'vue'
 import { usePanzoomRegistry } from '../composables/usePanzoomRegistry.js'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
-import { getBoxes, getBoxReason, outlinesFor, driveFileId, boxKeyFromName } from '../composables/useCurationData.js'
+import { getBoxes, getBoxReason, outlinesFor, driveFileId } from '../composables/useCurationData.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
 import { useNearViewport } from '../composables/useNearViewport.js'
@@ -11,7 +11,7 @@ import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeic
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import SplitWingCard from './SplitWingCard.vue'
 import { unionBox, unionBoxScale } from '../utils/wingBoxes.js'
-import { canUseSplitComposite, selectSplitPair, splitMetaFromOutlines } from '../utils/wingComposite.js'
+import { evaluateSplitEligibility, selectSplitPair } from '../utils/wingComposite.js'
 import { panzoomInteractionMode, shouldPanzoomCapturePointer } from '../utils/photoInteraction.js'
 import PredictionPanel from './PredictionPanel.vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
@@ -28,7 +28,7 @@ const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
 // Wing outlines: one small SVG per photo, only while the card is near the viewport.
 const cardRef = ref(null)
 const nearViewport = useNearViewport(cardRef)
-const { outlinePhotos } = useWingOutlines()
+const { outlinePhotos, outlineStatus, ensureOutlines } = useWingOutlines()
 const photoOutlines = computed(() => {
   const map = outlinePhotos.value
   if (!showOutlines.value || !nearViewport.value || !map) return []
@@ -45,7 +45,7 @@ const releaseRetainedFilters = () => {
 }
 const syncColorFilters = () => {
   releaseRetainedFilters()
-  if (showSplitComposite.value || !calibrateColors.value || !nearViewport.value || !lutMap.value) return
+  if (showSplitComposite.value || showSplitPending.value || !calibrateColors.value || !nearViewport.value || !lutMap.value) return
   colorFilterIds.value = shownPhotos.value.map(photo => retainColorFilter(photo.Name))
 }
 const filterStyleFor = (index) => {
@@ -349,7 +349,14 @@ const onPointerMove = (e) => {
     dragged = true
   }
 }
-const viewName = (photo) => /d\d*\./i.test(photo.Name) ? 'dorsal' : /v\d*\./i.test(photo.Name) ? 'ventral' : ''
+const viewName = (photo) => {
+  const name = String(photo?.Name || '')
+  const dm = name.match(/(?:^|[^a-z])d(\d*)\.[a-z0-9]+$/i)
+  if (dm) return dm[1] ? `dorsal ${dm[1]}` : 'dorsal'
+  const vm = name.match(/(?:^|[^a-z])v(\d*)\.[a-z0-9]+$/i)
+  if (vm) return vm[1] ? `ventral ${vm[1]}` : 'ventral'
+  return ''
+}
 const photoCaption = (photo) => [props.item.CAM_ID, viewName(photo)].filter(Boolean).join(' ')
 const buildLightboxPhotos = (overrides = {}) => {
   const shown = shownPhotos.value
@@ -369,8 +376,13 @@ const buildLightboxPhotos = (overrides = {}) => {
 }
 const lightboxSplitPair = () => {
   const pair = candidateSplitPair.value
-  if (!pair || !splitAllowed.value) return null
-  return { dorsal: pair.dorsal, ventral: pair.ventral, camId: props.item.CAM_ID, canSplit: true }
+  if (!pair || splitDisqualified.value) return null
+  const hasDrive = Boolean(driveFileId(pair.dorsal.URL_to_view) || driveFileId(pair.ventral.URL_to_view))
+  if (!hasDrive && !outlinePhotos.value) return null
+  if (outlineStatus.value === 'ready' && splitDecision.value.status === 'ineligible' && splitDecision.value.reason !== 'mirrored_full_tray') {
+    return null
+  }
+  return { dorsal: pair.dorsal, ventral: pair.ventral, camId: props.item.CAM_ID }
 }
 // The lightbox gets all of the card's photos (dorsal and ventral,
 // whatever the Side option shows), so the arrow keys flip between them.
@@ -398,6 +410,17 @@ const enlargeFromSplit = ({ side: clickedSide, dorsalSrc, ventralSrc } = {}) => 
     initialView: 'split'
   })
 }
+const openExtraPhoto = () => {
+  const firstExtra = splitExtras.value[0]
+  if (!firstExtra) return
+  const { all, photos } = buildLightboxPhotos()
+  openLightbox({
+    photos,
+    index: Math.max(0, all.findIndex(p => p.Name === firstExtra.Name)),
+    splitPair: lightboxSplitPair(),
+    initialView: 'photo'
+  })
+}
 const onPhotoClick = (e, index, photo) => {
   const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0
   const wasDragged = dragged || moved > DRAG_THRESHOLD_PX
@@ -414,11 +437,11 @@ const onPhotoClick = (e, index, photo) => {
 // Zoom-to-wings keeps panzoom LIVE and just sets the initial frame. When it turns
 // on, load boxes then frame each photo; when off, reset every instance to neutral.
 watch(zoomWings, async (on) => {
-  if (showSplitComposite.value) return
+  if (showSplitComposite.value || showSplitPending.value) return
   if (on) {
     await loadVisibleBoxes()
     await nextTick()
-    if (zoomWings.value && !showSplitComposite.value) applyWingFramesAll()
+    if (zoomWings.value && !showSplitComposite.value && !showSplitPending.value) applyWingFramesAll()
   } else {
     pzInstances.forEach(pz => {
       if (!pz) return
@@ -431,17 +454,17 @@ watch(zoomWings, async (on) => {
 
 // Boxes are needed when overlays are on OR when zooming to wings.
 watch([showBoxes, zoomWings], ([sb, zw]) => {
-  if (!showSplitComposite.value && (sb || zw)) loadVisibleBoxes()
+  if (!showSplitComposite.value && !showSplitPending.value && (sb || zw)) loadVisibleBoxes()
 })
 
 onMounted(async () => {
   await nextTick()
-  if (showSplitComposite.value) return
+  if (showSplitComposite.value || showSplitPending.value) return
   attachPanzoomAll()
   if (showBoxes.value || zoomWings.value) {
     await loadVisibleBoxes()
     await nextTick()
-    if (zoomWings.value && !showSplitComposite.value) applyWingFramesAll()
+    if (zoomWings.value && !showSplitComposite.value && !showSplitPending.value) applyWingFramesAll()
   }
 })
 
@@ -487,41 +510,53 @@ function photosForSide(side = props.side) {
 const shownPhotos = computed(() => photosForSide(props.side))
 
 const candidateSplitPair = computed(() => selectSplitPair(photosForSide('Dorsal and Ventral')))
+const splitDisqualified = ref(false)
 
-const splitAllowed = computed(() => {
+watch(
+  [() => props.side, candidateSplitPair],
+  ([currentSide, pair]) => {
+    if (currentSide === 'Split (D | V)' && pair) ensureOutlines()
+  },
+  { immediate: true }
+)
+
+const splitDecision = computed(() => {
   const pair = candidateSplitPair.value
-  if (!pair) return false
-  const map = outlinePhotos.value
-  if (!map) return true
-  const dMeta = splitMetaFromOutlines(map, boxKeyFromName(pair.dorsal.Name), driveFileId(pair.dorsal.URL_to_view))
-  const vMeta = splitMetaFromOutlines(map, boxKeyFromName(pair.ventral.Name), driveFileId(pair.ventral.URL_to_view))
-  return canUseSplitComposite(
-    dMeta ? { ...dMeta, explicit: true } : null,
-    vMeta ? { ...vMeta, explicit: true } : null,
-    {
-      hasDriveFileD: Boolean(driveFileId(pair.dorsal.URL_to_view)),
-      hasDriveFileV: Boolean(driveFileId(pair.ventral.URL_to_view))
-    }
-  )
+  if (!pair || splitDisqualified.value) {
+    return { status: 'ineligible', reason: 'missing_or_disqualified', dorsalMeta: null, ventralMeta: null, needsMirror: false }
+  }
+  return evaluateSplitEligibility({
+    dorsal: pair.dorsal,
+    ventral: pair.ventral,
+    outlinePhotos: outlinePhotos.value,
+    outlineStatus: outlineStatus.value,
+    zoomWings: zoomWings.value
+  })
 })
 
-const showSplitComposite = computed(() => props.side === 'Split (D | V)' && Boolean(candidateSplitPair.value) && splitAllowed.value)
+const showSplitPending = computed(() => props.side === 'Split (D | V)' && splitDecision.value.status === 'pending')
+const showSplitComposite = computed(() => props.side === 'Split (D | V)' && splitDecision.value.status === 'eligible')
+const splitExtras = computed(() => candidateSplitPair.value?.extras || [])
 
-watch([calibrateColors, nearViewport, lutMap, shownPhotos, showSplitComposite], () => {
+watch([calibrateColors, nearViewport, lutMap, shownPhotos, showSplitComposite, showSplitPending], () => {
   syncColorFilters()
 }, { immediate: true })
 
-watch([() => props.item, () => props.side, showSplitComposite], async () => {
+watch([() => props.item, () => props.side], () => {
+  splitDisqualified.value = false
+})
+
+watch([() => props.item, () => props.side, showSplitComposite, showSplitPending], async () => {
   boxGen += 1
   for (const key of Object.keys(photoState)) delete photoState[key]
   await nextTick()
   detachPanzoomAll()
-  if (showSplitComposite.value) return
+  if (showSplitComposite.value || showSplitPending.value) return
   attachPanzoomAll()
   if (showBoxes.value || zoomWings.value) {
     await loadVisibleBoxes()
     await nextTick()
-    if (zoomWings.value && !showSplitComposite.value) applyWingFramesAll()
+    if (zoomWings.value && !showSplitComposite.value && !showSplitPending.value) applyWingFramesAll()
   }
 })
 </script>
@@ -530,14 +565,31 @@ watch([() => props.item, () => props.side, showSplitComposite], async () => {
   <div ref="cardRef" class="gallery-card h-100 d-flex flex-column">
     <h5 class="fw-bold text-center mt-2">{{ item.CAM_ID }}</h5>
 
-    <div v-if="showSplitComposite" class="photo-grid-container photo-grid-container--split p-2">
+    <div v-if="showSplitPending" class="photo-grid-container photo-grid-container--split p-2">
+      <div class="split-pending-placeholder" role="status" aria-label="Loading wing layout" data-testid="split-pending-placeholder">
+        <span class="split-pending-spinner" aria-hidden="true" />
+      </div>
+    </div>
+    <div v-else-if="showSplitComposite" class="photo-grid-container photo-grid-container--split p-2">
       <SplitWingCard
         :dorsal="candidateSplitPair.dorsal"
         :ventral="candidateSplitPair.ventral"
         :cam-id="item.CAM_ID"
         :near-viewport="nearViewport"
         @enlarge="enlargeFromSplit"
+        @ineligible="splitDisqualified = true"
       />
+      <div v-if="splitExtras.length" class="split-extras-row">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary split-extras-chip"
+          data-testid="split-extras-chip"
+          :aria-label="`View ${splitExtras.length} additional ${splitExtras.length === 1 ? 'photo' : 'photos'} of ${item.CAM_ID}`"
+          @click="openExtraPhoto"
+        >
+          +{{ splitExtras.length }} {{ splitExtras.length === 1 ? 'photo' : 'photos' }}
+        </button>
+      </div>
     </div>
     <div v-else class="photo-grid-container p-2">
        <div v-for="(photo, index) in shownPhotos" :key="index" class="img-wrapper" :class="{ 'is-loading': !loadedPhotos[photo.Name] }"
@@ -648,6 +700,37 @@ watch([() => props.item, () => props.side, showSplitComposite], async () => {
 }
 .photo-grid-container--split {
   display: block;
+}
+.split-pending-placeholder {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 6px;
+  background: var(--wg-line, #e2e8f0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.split-pending-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid rgba(128, 128, 128, 0.28);
+  border-top-color: var(--bs-primary, #3b82f6);
+  border-radius: 50%;
+  animation: split-card-spin 0.85s linear infinite;
+}
+@keyframes split-card-spin {
+  to { transform: rotate(360deg); }
+}
+.split-extras-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.split-extras-chip {
+  padding: 0.1rem 0.55rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  border-radius: 999px;
 }
 .img-wrapper {
   display: flex;

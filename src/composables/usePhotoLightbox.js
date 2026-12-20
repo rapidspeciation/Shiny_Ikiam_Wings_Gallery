@@ -1,6 +1,6 @@
 // Shared state for the photo lightbox (PhotoLightbox.vue, mounted once in App.vue).
-// A gallery photo opens it large with the card's other photos (dorsal, ventral) one
-// arrow key away — and optional Split (D | V) composite toggle when both sides exist;
+// A gallery photo opens it large with the card's other photos (dorsal, ventral, extras) one
+// arrow key away — and optional Split (D | V) composite toggle when both sides qualify;
 // closing returns focus to that photo.
 import { reactive, computed } from 'vue'
 
@@ -47,6 +47,11 @@ export function usePhotoLightbox() {
     }
   }
 
+  function invalidateSplitPair() {
+    state.splitPair = null
+    if (state.viewMode === 'split') state.viewMode = 'photo'
+  }
+
   function step(delta) {
     const n = state.photos.length
     if (state.viewMode === 'split' && state.splitPair) {
@@ -67,5 +72,5 @@ export function usePhotoLightbox() {
     if (el?.isConnected) el.focus?.({ preventScroll: true })
   }
 
-  return { state, current, openLightbox, setViewMode, step, closeLightbox }
+  return { state, current, openLightbox, setViewMode, invalidateSplitPair, step, closeLightbox }
 }

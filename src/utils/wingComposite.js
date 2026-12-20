@@ -1,7 +1,7 @@
-// Pure geometry, in-memory wing_outlines.json split-metadata derivation, seam fallback,
-// and 2-wing mirroring math for the Dorsal + Ventral split-composite view.
+// Pure geometry, in-memory wing_outlines.json split-metadata derivation, eligibility
+// gating, and 2-wing mirroring math for the Dorsal + Ventral split-composite view.
 
-import { unionBox } from './wingBoxes.js'
+import { driveFileId, unionBox } from './wingBoxes.js'
 
 export const DEFAULT_SEAM_X = 0.486
 export const HEIGHT_SCALE_MIN = 0.85
@@ -113,8 +113,8 @@ function unionBoxArrays(boxes) {
 
 /**
  * Derive `{ layout, seam_x?, l_box?, r_box? }` directly in-memory from one `wing_outlines.json` photo entry.
- * Handles 4-wing centered trays, older left-shifted trays (`seam_x ~ 0.38`), 3-wing Y-alignment,
- * and 2-wing anatomical chirality (`l` = tip left / base right; `r` = base left / tip right).
+ * Strict seam-containment invariant: never returns a seam_x that cuts inside a selected wing box
+ * (neither from negative inter-wing gaps nor from boundary clamps); falls back to `{ layout: 'u' }`.
  */
 export function computePhotoSplitMeta(entry) {
   const wings = Array.isArray(entry?.w) ? entry.w : []
@@ -146,27 +146,35 @@ export function computePhotoSplitMeta(entry) {
       ;[leftGroup, rightGroup] = [rightGroup, leftGroup]
     }
     const gap = rightBox[0] - leftBox[2]
-    if (gap > -0.04) {
-      // If one side missed a forewing or hindwing (e.g. 3-wing segmentation), inherit the
-      // full specimen's vertical span so cy and height alignment never drift vertically.
-      const lh = leftBox[3] - leftBox[1]
-      const rh = rightBox[3] - rightBox[1]
-      const minY = Math.min(leftBox[1], rightBox[1])
-      const maxY = Math.max(leftBox[3], rightBox[3])
-      if (leftGroup.length < rightGroup.length && lh < rh * 0.75) {
-        leftBox = [leftBox[0], minY, leftBox[2], maxY]
-      } else if (rightGroup.length < leftGroup.length && rh < lh * 0.75) {
-        rightBox = [rightBox[0], minY, rightBox[2], maxY]
-      }
-      const seamX = clamp((leftBox[2] + rightBox[0]) / 2, 0.25, 0.75)
-      return {
-        seam_x: round4(seamX),
-        layout: 'lr',
-        l_box: roundBox(leftBox),
-        r_box: roundBox(rightBox),
-      }
+    if (gap < 0) return { layout: 'u' }
+
+    // If one side missed a forewing or hindwing (e.g. 3-wing segmentation), inherit the
+    // full specimen's vertical span so cy and height alignment never drift vertically.
+    const lh = leftBox[3] - leftBox[1]
+    const rh = rightBox[3] - rightBox[1]
+    const minY = Math.min(leftBox[1], rightBox[1])
+    const maxY = Math.max(leftBox[3], rightBox[3])
+    if (leftGroup.length < rightGroup.length && lh < rh * 0.75) {
+      leftBox = [leftBox[0], minY, leftBox[2], maxY]
+    } else if (rightGroup.length < leftGroup.length && rh < lh * 0.75) {
+      rightBox = [rightBox[0], minY, rightBox[2], maxY]
     }
-    return { layout: 'u' }
+
+    const roundedL = roundBox(leftBox)
+    const roundedR = roundBox(rightBox)
+    if (roundedL[2] > roundedR[0]) return { layout: 'u' }
+
+    const seamX = round4(clamp((roundedL[2] + roundedR[0]) / 2, 0.25, 0.75))
+    // Strict containment: never allow the clamped seam to cross inside either raw or rounded wing box.
+    if (seamX < leftBox[2] || seamX > rightBox[0] || seamX < roundedL[2] || seamX > roundedR[0]) {
+      return { layout: 'u' }
+    }
+    return {
+      seam_x: seamX,
+      layout: 'lr',
+      l_box: roundedL,
+      r_box: roundedR,
+    }
   }
 
   if (!hasUnknown && (leftAnat.length || rightAnat.length)) {
@@ -179,22 +187,25 @@ export function computePhotoSplitMeta(entry) {
       return { layout: 'u' }
     }
 
+    const roundedU = roundBox(u)
     // Anatomical chirality ('l' = wingtip left / base right; 'r' = base left / wingtip right)
     // aligns thorax-to-seam symmetrically for both left-facing and turned-over 2-wing photos.
     if (leftAnat.length && !rightAnat.length) {
-      const seamX = clamp(u[2] + SINGLE_SIDE_SEAM_OFFSET, 0.22, 0.78)
+      const seamX = round4(clamp(u[2] + SINGLE_SIDE_SEAM_OFFSET, 0.22, 0.78))
+      if (seamX < u[2] || seamX < roundedU[2]) return { layout: 'u' }
       return {
-        seam_x: round4(seamX),
+        seam_x: seamX,
         layout: 'l',
-        l_box: roundBox(u),
+        l_box: roundedU,
       }
     }
     if (rightAnat.length && !leftAnat.length) {
-      const seamX = clamp(u[0] - SINGLE_SIDE_SEAM_OFFSET, 0.22, 0.78)
+      const seamX = round4(clamp(u[0] - SINGLE_SIDE_SEAM_OFFSET, 0.22, 0.78))
+      if (seamX > u[0] || seamX > roundedU[0]) return { layout: 'u' }
       return {
-        seam_x: round4(seamX),
+        seam_x: seamX,
         layout: 'r',
-        r_box: roundBox(u),
+        r_box: roundedU,
       }
     }
   }
@@ -235,73 +246,28 @@ export function splitMetaFromOutlines(photos, key, fileId = null) {
   return meta
 }
 
+const PRIMARY_DORSAL_RE = /(?:^|[^a-z])d\.[a-z0-9]+$/i
+const ANY_DORSAL_RE = /(?:^|[^a-z])d\d*\.[a-z0-9]+$/i
+const PRIMARY_VENTRAL_RE = /(?:^|[^a-z])v\.[a-z0-9]+$/i
+const ANY_VENTRAL_RE = /(?:^|[^a-z])v\d*\.[a-z0-9]+$/i
+
 /**
- * Pick the primary Dorsal and Ventral photo pair from a specimen's photo list.
- * Returns `{ dorsal, ventral }` when both sides exist, or `null` when only one side (or neither) exists.
+ * Pick the primary Dorsal and Ventral photo pair plus any extra photos (`d2`, `v2`, etc.)
+ * from a specimen's photo list. Returns `{ dorsal, ventral, extras }` when both sides exist,
+ * or `null` when only one side (or neither) exists.
  */
 export function selectSplitPair(photos) {
   if (!Array.isArray(photos) || photos.length < 2) return null
-  const isDorsal = (p) => /[d]\d*\./i.test(String(p?.Name || ''))
-  const isVentral = (p) => /[v]\d*\./i.test(String(p?.Name || ''))
-  const dorsal = photos.find(p => /d\./i.test(String(p?.Name || ''))) || photos.find(isDorsal) || null
-  const ventral = photos.find(p => /v\./i.test(String(p?.Name || ''))) || photos.find(isVentral) || null
+  const nameOf = (p) => String(p?.Name || '')
+  const dorsal = photos.find(p => PRIMARY_DORSAL_RE.test(nameOf(p)))
+    || photos.find(p => ANY_DORSAL_RE.test(nameOf(p)))
+    || null
+  const ventral = photos.find(p => PRIMARY_VENTRAL_RE.test(nameOf(p)))
+    || photos.find(p => ANY_VENTRAL_RE.test(nameOf(p)))
+    || null
   if (!dorsal || !ventral || dorsal === ventral) return null
-  return { dorsal, ventral }
-}
-
-/**
- * Fast 1D luminance-gradient scan on a 160x120 offscreen canvas to locate the white->black
- * vertical tray seam when explicit split metadata is unavailable.
- * Returns normalized seam_x in [0.30, 0.62], or null if canvas access is tainted or no clear edge exists.
- */
-export function detectSeamFromImage(img) {
-  if (!img || typeof document === 'undefined') return null
-  const nw = img.naturalWidth || 0
-  const nh = img.naturalHeight || 0
-  if (nw <= 0 || nh <= 0) return null
-
-  const w = 160
-  const h = 120
-  try {
-    const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })
-    if (!ctx) return null
-    ctx.drawImage(img, 0, 0, w, h)
-    const { data } = ctx.getImageData(0, 0, w, h)
-    const yStart = Math.floor(h * 0.2)
-    const yEnd = Math.ceil(h * 0.8)
-    const rows = Math.max(1, yEnd - yStart)
-    const colLum = new Float32Array(w)
-
-    for (let x = 0; x < w; x++) {
-      let sum = 0
-      for (let y = yStart; y < yEnd; y++) {
-        const idx = (y * w + x) * 4
-        sum += 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]
-      }
-      colLum[x] = sum / rows
-    }
-
-    const xMin = Math.max(4, Math.floor(w * 0.30))
-    const xMax = Math.min(w - 5, Math.ceil(w * 0.62))
-    let bestDrop = 0
-    let bestX = -1
-    for (let x = xMin; x <= xMax; x++) {
-      const leftMean = (colLum[x - 4] + colLum[x - 3] + colLum[x - 2] + colLum[x - 1]) / 4
-      const rightMean = (colLum[x + 1] + colLum[x + 2] + colLum[x + 3] + colLum[x + 4]) / 4
-      const drop = leftMean - rightMean
-      if (drop > bestDrop) {
-        bestDrop = drop
-        bestX = x
-      }
-    }
-    if (bestX < 0 || bestDrop < 45) return null
-    return clamp(bestX / w, 0.30, 0.62)
-  } catch {
-    return null
-  }
+  const extras = photos.filter(p => p !== dorsal && p !== ventral)
+  return { dorsal, ventral, extras }
 }
 
 function extractExplicitMeta(splitMeta, boxes) {
@@ -320,12 +286,10 @@ function extractExplicitMeta(splitMeta, boxes) {
 
 /**
  * Resolve normalized split metadata `{ layout, seam_x, l_box, r_box, explicit }` for one photo side.
- * Priority:
- * 1. Explicit metadata derived from wing_outlines.json or enriched wing_boxes_app.json row.
- * 2. Client-side fallback from union wing box + optional offscreen luminance seam scan.
- * 3. Default museum-tray seam fallback (`seam_x = 0.486`, no boxes -> full-tray composite).
+ * Pure computation (zero DOM/canvas allocations).
+ * Enforces strict seam containment against selected wing boxes; falls back to `layout: 'u'` on violations.
  */
-export function resolveSideSplitMeta({ boxes = [], splitMeta = null, image = null } = {}) {
+export function resolveSideSplitMeta({ boxes = [], splitMeta = null } = {}) {
   const explicit = extractExplicitMeta(splitMeta, boxes)
   const u = unionBox(boxes, { padding: 0, aspect: null })
 
@@ -343,11 +307,14 @@ export function resolveSideSplitMeta({ boxes = [], splitMeta = null, image = nul
     if (layout === 'lr') {
       const seam = validSeam
         ?? (lBox && rBox ? clamp((lBox.x2 + rBox.x1) / 2, 0.25, 0.75) : (u ? (u.x1 + u.x2) / 2 : DEFAULT_SEAM_X))
+      if ((lBox && seam < lBox.x2) || (rBox && seam > rBox.x1)) {
+        return { layout: 'u', seam_x: null, l_box: null, r_box: null, explicit: true }
+      }
       return {
         layout: 'lr',
         seam_x: seam,
-        l_box: lBox || (u ? { x1: u.x1, y1: u.y1, x2: Math.max(u.x1 + 0.02, Math.min(u.x2, seam)), y2: u.y2 } : null),
-        r_box: rBox || (u ? { x1: Math.min(u.x2 - 0.02, Math.max(u.x1, seam)), y1: u.y1, x2: u.x2, y2: u.y2 } : null),
+        l_box: lBox || (u && u.x1 < seam ? { x1: u.x1, y1: u.y1, x2: Math.min(u.x2, seam), y2: u.y2 } : null),
+        r_box: rBox || (u && u.x2 > seam ? { x1: Math.max(u.x1, seam), y1: u.y1, x2: u.x2, y2: u.y2 } : null),
         explicit: true,
       }
     }
@@ -355,42 +322,45 @@ export function resolveSideSplitMeta({ boxes = [], splitMeta = null, image = nul
     if (layout === 'l') {
       const box = lBox || u
       const seam = validSeam ?? (box ? clamp(box.x2 + SINGLE_SIDE_SEAM_OFFSET, 0.22, 0.78) : DEFAULT_SEAM_X)
+      if (box && seam < box.x2) {
+        return { layout: 'u', seam_x: null, l_box: null, r_box: null, explicit: true }
+      }
       return { layout: 'l', seam_x: seam, l_box: box, r_box: null, explicit: true }
     }
 
     if (layout === 'r') {
       const box = rBox || u
       const seam = validSeam ?? (box ? clamp(box.x1 - SINGLE_SIDE_SEAM_OFFSET, 0.22, 0.78) : DEFAULT_SEAM_X)
+      if (box && seam > box.x1) {
+        return { layout: 'u', seam_x: null, l_box: null, r_box: null, explicit: true }
+      }
       return { layout: 'r', seam_x: seam, l_box: null, r_box: box, explicit: true }
     }
   }
 
-  // Client-side fallback when explicit split metadata is absent.
-  const detectedSeam = detectSeamFromImage(image)
-
+  // Box-only fallback when explicit outline metadata is absent for a photo.
   if (u) {
     const w = u.x2 - u.x1
     if (u.x2 <= 0.51 && w < 0.22) {
-      const fallbackSeam = u.x2 < 0.44
+      const seam = u.x2 < 0.44
         ? clamp(u.x2 + SINGLE_SIDE_SEAM_OFFSET, 0.34, 0.62)
         : clamp(Math.max(DEFAULT_SEAM_X, u.x2 + 0.012), 0.34, 0.62)
-      const seam = detectedSeam && detectedSeam >= u.x2 - 0.01 ? detectedSeam : fallbackSeam
+      if (seam < u.x2) return { layout: 'u', seam_x: null, l_box: null, r_box: null, explicit: false }
       return { layout: 'l', seam_x: seam, l_box: u, r_box: null, explicit: false }
     }
     if (u.x1 >= 0.49 && w < 0.22) {
-      const fallbackSeam = clamp(Math.min(DEFAULT_SEAM_X, u.x1 - 0.012), 0.34, 0.62)
-      const seam = detectedSeam && detectedSeam <= u.x1 + 0.01 ? detectedSeam : fallbackSeam
+      const seam = clamp(Math.min(DEFAULT_SEAM_X, u.x1 - 0.012), 0.34, 0.62)
+      if (seam > u.x1) return { layout: 'u', seam_x: null, l_box: null, r_box: null, explicit: false }
       return { layout: 'r', seam_x: seam, l_box: null, r_box: u, explicit: false }
     }
     if (w >= 0.22) {
-      const seam = detectedSeam && detectedSeam > u.x1 + 0.04 && detectedSeam < u.x2 - 0.04
-        ? detectedSeam
-        : clamp((u.x1 + u.x2) / 2, 0.25, 0.75)
+      const seam = clamp((u.x1 + u.x2) / 2, 0.25, 0.75)
+      if (seam <= u.x1 || seam >= u.x2) return { layout: 'u', seam_x: null, l_box: null, r_box: null, explicit: false }
       return {
         layout: 'lr',
         seam_x: seam,
-        l_box: { x1: u.x1, y1: u.y1, x2: Math.max(u.x1 + 0.02, seam - 0.01), y2: u.y2 },
-        r_box: { x1: Math.min(u.x2 - 0.02, seam + 0.01), y1: u.y1, x2: u.x2, y2: u.y2 },
+        l_box: { x1: u.x1, y1: u.y1, x2: Math.max(u.x1 + 0.02, Math.min(seam, seam - 0.01)), y2: u.y2 },
+        r_box: { x1: Math.min(u.x2 - 0.02, Math.max(seam, seam + 0.01)), y1: u.y1, x2: u.x2, y2: u.y2 },
         explicit: false,
       }
     }
@@ -399,7 +369,7 @@ export function resolveSideSplitMeta({ boxes = [], splitMeta = null, image = nul
 
   return {
     layout: 'lr',
-    seam_x: detectedSeam ?? DEFAULT_SEAM_X,
+    seam_x: DEFAULT_SEAM_X,
     l_box: null,
     r_box: null,
     explicit: false,
@@ -417,6 +387,68 @@ export function canUseSplitComposite(dorsalMeta, ventralMeta, { hasDriveFileD = 
   if (!hasDriveFileD && !hasDriveFileV && !explicitSplit) return false
   if (dorsalMeta?.layout === 'u' || ventralMeta?.layout === 'u') return false
   return true
+}
+
+function keyFromPhotoName(name) {
+  if (!name || typeof name !== 'string') return null
+  const dot = name.lastIndexOf('.')
+  const stem = dot === -1 ? name : name.slice(0, dot)
+  return stem.replace(/\s+\((\d+)\)$/, '_$1')
+}
+
+/**
+ * Unified eligibility check shared by PhotoCard and PhotoLightbox.
+ * - Runs the Drive/field-photo guard before ever assuming eligibility.
+ * - Defers (`status: 'pending'`) until `outlineStatus` settles ('ready' | 'empty' | 'error').
+ * - Falls back (`status: 'ineligible'`) if outlines fail/are empty, either side resolves to `'u'`,
+ *   or full-tray mode (`zoomWings: false`) would expose backwards mirrored tray handwriting.
+ */
+export function evaluateSplitEligibility({
+  dorsal = null,
+  ventral = null,
+  outlinePhotos = null,
+  outlineStatus = 'idle',
+  dorsalBoxes = [],
+  ventralBoxes = [],
+  zoomWings = true,
+  allowMirroredFullTray = false
+} = {}) {
+  if (!dorsal || !ventral) {
+    return { status: 'ineligible', reason: 'missing_pair', dorsalMeta: null, ventralMeta: null, needsMirror: false }
+  }
+
+  const dFileId = driveFileId(dorsal.URL_to_view)
+  const vFileId = driveFileId(ventral.URL_to_view)
+  const hasDriveFileD = Boolean(dFileId)
+  const hasDriveFileV = Boolean(vFileId)
+
+  const dOutline = outlinePhotos ? splitMetaFromOutlines(outlinePhotos, keyFromPhotoName(dorsal.Name), dFileId) : null
+  const vOutline = outlinePhotos ? splitMetaFromOutlines(outlinePhotos, keyFromPhotoName(ventral.Name), vFileId) : null
+
+  if (outlineStatus === 'idle' || outlineStatus === 'loading') {
+    if (!hasDriveFileD && !hasDriveFileV) {
+      return { status: 'ineligible', reason: 'no_drive_file', dorsalMeta: null, ventralMeta: null, needsMirror: false }
+    }
+    return { status: 'pending', reason: 'outlines_loading', dorsalMeta: null, ventralMeta: null, needsMirror: false }
+  }
+
+  if (outlineStatus === 'error' || outlineStatus === 'empty') {
+    return { status: 'ineligible', reason: 'outlines_unavailable', dorsalMeta: null, ventralMeta: null, needsMirror: false }
+  }
+
+  const dorsalMeta = resolveSideSplitMeta({ boxes: dorsalBoxes, splitMeta: dOutline })
+  const ventralMeta = resolveSideSplitMeta({ boxes: ventralBoxes, splitMeta: vOutline })
+
+  if (!canUseSplitComposite(dorsalMeta, ventralMeta, { hasDriveFileD, hasDriveFileV })) {
+    return { status: 'ineligible', reason: 'unsplit_or_field', dorsalMeta, ventralMeta, needsMirror: false }
+  }
+
+  const needsMirror = dorsalMeta.layout === 'r' || ventralMeta.layout === 'l'
+  if (!zoomWings && needsMirror && !allowMirroredFullTray) {
+    return { status: 'ineligible', reason: 'mirrored_full_tray', dorsalMeta, ventralMeta, needsMirror: true }
+  }
+
+  return { status: 'eligible', reason: null, dorsalMeta, ventralMeta, needsMirror }
 }
 
 function resolveHalfConfig(meta, targetHalf) {
@@ -470,14 +502,7 @@ function buildHalfTransform(width, height, tx, ty, mirror) {
 /**
  * Compute exact pixel geometry and CSS transforms for the left (Dorsal) and right (Ventral) halves
  * of a seamless vertical split-composite stage.
- *
- * Guarantees:
- * - Left seam (`seamX_D`) sits strictly at `x = HW` (right edge of left half).
- * - Right seam (`seamX_V`) sits strictly at `x = 0` (left edge of right half).
- * - When `zoomWings` is true and boxes are present, vertical wing centers align (`cy_D === cy_V === CH / 2`)
- *   and vertical wing spans match within `[0.85, 1.18]`.
- * - 2-wing left-facing ventral photos (`layout === 'l'`) are horizontally mirrored (`scaleX(-1)`) around `seamX_V`
- *   so ventral wings extend outward to the right with bilateral butterfly symmetry.
+ * Returns `null` if either side is unsplit (`layout === 'u'`) or dimensions are not ready.
  */
 export function computeSplitCompositeLayout({
   containerWidth,
@@ -490,6 +515,9 @@ export function computeSplitCompositeLayout({
   maxScale = MAX_AUTO_WING_SCALE,
 } = {}) {
   if (!Number.isFinite(containerWidth) || !Number.isFinite(containerHeight) || containerWidth <= 0 || containerHeight <= 0) {
+    return null
+  }
+  if (dorsal.meta?.layout === 'u' || ventral.meta?.layout === 'u') {
     return null
   }
 

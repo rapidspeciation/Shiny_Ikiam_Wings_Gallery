@@ -6,9 +6,9 @@ import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.
 import { boxKeyFromName, driveFileId, getBoxReason, getBoxes, outlinesFor } from '../composables/useCurationData.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
-import { getProxiedUrl, getProxyState, isHeicName, nextFallbackUrl, notifyTierLoaded } from '../utils/imageProxy.js'
+import { driveViewUrl, getProxiedUrl, getProxyState, isHeicName, nextFallbackUrl, notifyTierLoaded } from '../utils/imageProxy.js'
 import { panzoomInteractionMode, shouldPanzoomCapturePointer } from '../utils/photoInteraction.js'
-import { computeSplitCompositeLayout, resolveSideSplitMeta, splitMetaFromOutlines } from '../utils/wingComposite.js'
+import { canUseSplitComposite, computeSplitCompositeLayout, resolveSideSplitMeta, splitMetaFromOutlines } from '../utils/wingComposite.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 
 const props = defineProps({
@@ -29,7 +29,7 @@ const props = defineProps({
   ventralFilterId: { type: String, default: null }
 })
 
-const emit = defineEmits(['enlarge'])
+const emit = defineEmits(['enlarge', 'ineligible', 'zoom-change'])
 
 const { register, unregister } = usePanzoomRegistry()
 const globalOptions = useGlobalGalleryOptions()
@@ -50,6 +50,7 @@ const stageSize = reactive({ width: 0, height: 0 })
 const sideLoaded = reactive({ Dorsal: false, Ventral: false })
 const sideError = reactive({ Dorsal: false, Ventral: false })
 const failedHeic = reactive({ Dorsal: false, Ventral: false })
+const retrySeq = reactive({ Dorsal: 0, Ventral: 0 })
 const naturalSize = reactive({
   Dorsal: { width: 0, height: 0 },
   Ventral: { width: 0, height: 0 }
@@ -74,6 +75,8 @@ const resolveUrl = (photo) => {
 
 const dorsalSrc = computed(() => resolveUrl(props.dorsal))
 const ventralSrc = computed(() => resolveUrl(props.ventral))
+const dorsalOriginalHref = computed(() => (props.dorsal?.URL_to_view ? driveViewUrl(props.dorsal.URL_to_view) : ''))
+const ventralOriginalHref = computed(() => (props.ventral?.URL_to_view ? driveViewUrl(props.ventral.URL_to_view) : ''))
 
 // --- ColorChecker per-side SVG filters ---
 const retainedFilters = reactive({ Dorsal: null, Ventral: null })
@@ -166,20 +169,30 @@ const loadSideBoxes = async () => {
 const dorsalMeta = computed(() =>
   resolveSideSplitMeta({
     boxes: boxState.Dorsal.boxes,
-    splitMeta: dorsalSplitMeta.value,
-    image: dorsalImgRef.value
+    splitMeta: dorsalSplitMeta.value
   })
 )
 const ventralMeta = computed(() =>
   resolveSideSplitMeta({
     boxes: boxState.Ventral.boxes,
-    splitMeta: ventralSplitMeta.value,
-    image: ventralImgRef.value
+    splitMeta: ventralSplitMeta.value
   })
 )
 
-const layout = computed(() =>
-  computeSplitCompositeLayout({
+const pairEligible = computed(() =>
+  canUseSplitComposite(dorsalMeta.value, ventralMeta.value, {
+    hasDriveFileD: Boolean(driveFileId(props.dorsal?.URL_to_view)),
+    hasDriveFileV: Boolean(driveFileId(props.ventral?.URL_to_view))
+  })
+)
+
+watch(pairEligible, (ok) => {
+  if (!ok) emit('ineligible')
+}, { immediate: true })
+
+const layout = computed(() => {
+  if (!pairEligible.value) return null
+  return computeSplitCompositeLayout({
     containerWidth: stageSize.width,
     containerHeight: stageSize.height,
     dorsal: {
@@ -194,10 +207,15 @@ const layout = computed(() =>
     },
     zoomWings: effectiveZoom.value
   })
+})
+
+const bothSettled = computed(() =>
+  (sideLoaded.Dorsal || sideError.Dorsal || failedHeic.Dorsal) &&
+  (sideLoaded.Ventral || sideError.Ventral || failedHeic.Ventral)
 )
 
-const bothLoaded = computed(() => sideLoaded.Dorsal && sideLoaded.Ventral)
-const anyError = computed(() => sideError.Dorsal || sideError.Ventral || failedHeic.Dorsal || failedHeic.Ventral)
+const dorsalMirrorTitle = computed(() => (layout.value?.left?.mirror ? 'Dorsal (mirrored horizontally for symmetry)' : undefined))
+const ventralMirrorTitle = computed(() => (layout.value?.right?.mirror ? 'Ventral (mirrored horizontally for symmetry)' : undefined))
 
 const measureStage = () => {
   const el = stageRef.value
@@ -215,7 +233,7 @@ const fmtConf = (conf) => {
   return `${Math.round(conf * 100)}%`
 }
 
-// --- Image load/error handlers ---
+// --- Image load/error/retry handlers ---
 const onSideLoad = (side, event) => {
   const img = event?.target
   notifyTierLoaded(img?.currentSrc || img?.src)
@@ -237,16 +255,26 @@ const onSideError = (side, event) => {
   if (photo && target) {
     const currentSrc = target.currentSrc || target.src
     const next = nextFallbackUrl(photo.URL_to_view, currentSrc, { name: photo.Name || '' })
-    if (next.url) {
+    if (next.url && next.url !== currentSrc) {
       target.src = next.url
       return
     }
     if (isHeicName(photo.Name)) {
       failedHeic[side] = true
+      sideError[side] = false
       return
     }
   }
+  sideLoaded[side] = false
   sideError[side] = true
+}
+
+const retrySide = (side) => {
+  sideError[side] = false
+  sideLoaded[side] = false
+  failedHeic[side] = false
+  naturalSize[side] = { width: 0, height: 0 }
+  retrySeq[side] += 1
 }
 
 // --- Single locked Panzoom over both halves ---
@@ -255,7 +283,19 @@ let pzInstance = null
 const syncInteractionMode = (pz, scale = pz?.getScale?.() ?? 1) => {
   if (!pz) return
   const { disablePan, touchAction, cursor } = panzoomInteractionMode(scale, pz._baseScale || 1)
-  pz.setOptions({ disablePan, touchAction, cursor })
+  pz.setOptions({
+    disablePan,
+    touchAction: props.lightbox ? 'none' : touchAction,
+    cursor
+  })
+}
+
+const resetZoom = ({ animate = true } = {}) => {
+  if (!pzInstance) return
+  pzInstance._baseScale = 1
+  pzInstance.reset({ animate })
+  syncInteractionMode(pzInstance, 1)
+  emit('zoom-change', 1)
 }
 
 const attachPanzoom = () => {
@@ -265,19 +305,22 @@ const attachPanzoom = () => {
 
   const pz = Panzoom(el, {
     maxScale: 8,
-    minScale: 0.5,
-    touchAction: 'pan-y',
+    minScale: props.lightbox ? 1 : 0.5,
+    touchAction: props.lightbox ? 'none' : 'pan-y',
     disablePan: true,
     cursor: 'zoom-in',
     noBind: true
   })
   pz._baseScale = 1
 
-  register(pz, () => {
-    pz._baseScale = 1
-    pz.reset({ animate: true })
-    syncInteractionMode(pz, 1)
-  })
+  if (!props.lightbox) {
+    register(pz, () => {
+      pz._baseScale = 1
+      pz.reset({ animate: true })
+      syncInteractionMode(pz, 1)
+      emit('zoom-change', 1)
+    })
+  }
 
   const ac = new AbortController()
   const { signal } = ac
@@ -285,9 +328,10 @@ const attachPanzoom = () => {
   let pendingFirstTouch = null
 
   const onPzDown = (e) => {
+    if (e.target?.closest?.('button, a')) return
     if (e.pointerType === 'touch') {
       activeTouchIds.add(e.pointerId)
-      if (!shouldPanzoomCapturePointer({
+      if (!props.lightbox && !shouldPanzoomCapturePointer({
         pointerType: e.pointerType,
         scale: pz.getScale(),
         baseScale: pz._baseScale || 1,
@@ -318,15 +362,19 @@ const attachPanzoom = () => {
   document.addEventListener('pointercancel', onPzUp, { passive: true, signal })
 
   const wheelHandler = (e) => {
-    if (e.ctrlKey) {
+    // In lightbox modal the page behind does not scroll, so plain wheel zooms cleanly;
+    // in the gallery grid require Ctrl+wheel so normal vertical scrolling works.
+    if (props.lightbox || e.ctrlKey) {
       e.preventDefault()
       pz.zoomWithWheel(e)
     }
   }
-  el.parentElement.addEventListener('wheel', wheelHandler, { signal })
+  el.parentElement.addEventListener('wheel', wheelHandler, { passive: false, signal })
 
   el.addEventListener('panzoomzoom', (e) => {
-    syncInteractionMode(pz, e.detail.scale)
+    const scale = e.detail?.scale || 1
+    syncInteractionMode(pz, scale)
+    emit('zoom-change', scale)
   }, { signal })
   el.addEventListener('panzoomstart', (e) => {
     if (e.detail?.originalEvent?.pointerType === 'mouse' && !pz.getOptions().disablePan) {
@@ -337,11 +385,14 @@ const attachPanzoom = () => {
     syncInteractionMode(pz, pz.getScale())
   }, { signal })
   el.addEventListener('panzoomchange', (e) => {
-    el.style.setProperty('--pz-scale', String(e.detail.scale || 1))
+    const scale = e.detail?.scale || 1
+    el.style.setProperty('--pz-scale', String(scale))
+    emit('zoom-change', scale)
   }, { signal })
   el.addEventListener('panzoomreset', () => {
     pz._baseScale = 1
     syncInteractionMode(pz, 1)
+    emit('zoom-change', 1)
   }, { signal })
 
   pz._ac = ac
@@ -352,19 +403,16 @@ const detachPanzoom = () => {
   if (!pzInstance) return
   pzInstance._ac?.abort()
   pzInstance.destroy()
-  unregister(pzInstance)
+  if (!props.lightbox) unregister(pzInstance)
   pzInstance = null
 }
 
 // Reset manual pan/zoom offset whenever Zoom-to-wings toggles so the new framing is centered.
 watch(effectiveZoom, () => {
-  if (!pzInstance) return
-  pzInstance._baseScale = 1
-  pzInstance.reset({ animate: false })
-  syncInteractionMode(pzInstance, 1)
+  resetZoom({ animate: false })
 })
 
-// --- Click-vs-drag gesture guard for lightbox opening ---
+// --- Click-vs-drag gesture guard for lightbox opening / lightbox click-to-zoom ---
 let downAt = null
 let dragged = false
 let clearDragTimer = null
@@ -401,7 +449,7 @@ const onPointerMove = (e) => {
   }
 }
 
-const emitEnlarge = (side) => {
+const emitEnlarge = (side = 'Dorsal') => {
   emit('enlarge', {
     side,
     dorsalSrc: dorsalImgRef.value?.currentSrc || dorsalImgRef.value?.src || dorsalSrc.value,
@@ -414,8 +462,20 @@ const onHalfClick = (e, side) => {
   const wasDragged = dragged || moved > DRAG_THRESHOLD_PX
   clearGestureState()
   if (wasDragged) return
-  if (e.target?.closest?.('a')) return
-  e.currentTarget?.focus?.({ preventScroll: true })
+  if (e.target?.closest?.('a, button')) return
+
+  if (props.lightbox && pzInstance) {
+    const scale = pzInstance.getScale()
+    if (scale > 1.05) {
+      resetZoom({ animate: true })
+    } else {
+      pzInstance.zoomToPoint(2.25, { clientX: e.clientX, clientY: e.clientY }, { animate: true })
+    }
+    return
+  }
+
+  if (!props.interactive) return
+  stageRef.value?.focus?.({ preventScroll: true })
   emitEnlarge(side)
 }
 
@@ -429,15 +489,13 @@ watch(
     sideError.Ventral = false
     failedHeic.Dorsal = false
     failedHeic.Ventral = false
+    retrySeq.Dorsal = 0
+    retrySeq.Ventral = 0
     naturalSize.Dorsal = { width: 0, height: 0 }
     naturalSize.Ventral = { width: 0, height: 0 }
     dorsalImgRef.value = null
     ventralImgRef.value = null
-    if (pzInstance) {
-      pzInstance._baseScale = 1
-      pzInstance.reset({ animate: false })
-      syncInteractionMode(pzInstance, 1)
-    }
+    resetZoom({ animate: false })
     loadSideBoxes()
   }
 )
@@ -465,6 +523,8 @@ onBeforeUnmount(() => {
   releaseManagedFilters()
   detachPanzoom()
 })
+
+defineExpose({ resetZoom })
 </script>
 
 <template>
@@ -473,91 +533,113 @@ onBeforeUnmount(() => {
     class="split-stage"
     :class="{
       'split-stage--lightbox': lightbox,
-      'is-loading': !bothLoaded && !anyError
+      'is-loading': !bothSettled
     }"
+    :role="interactive ? 'button' : undefined"
+    :tabindex="interactive ? 0 : undefined"
+    :aria-label="interactive ? `Enlarge split photo: ${camId || dorsal.Name} dorsal and ventral` : undefined"
     data-testid="split-wing-card"
+    @keydown.enter.self.prevent="interactive && emitEnlarge('Dorsal')"
+    @keydown.space.self.prevent="interactive && emitEnlarge('Dorsal')"
   >
     <div ref="panzoomLayerRef" class="split-panzoom-layer">
       <!-- Left half: Dorsal -->
       <div
         class="split-half split-half--left"
         data-half="Dorsal"
-        :role="interactive ? 'button' : undefined"
-        :tabindex="interactive ? 0 : undefined"
-        :aria-label="interactive ? `Enlarge split photo: ${camId || dorsal.Name} dorsal` : undefined"
-        @pointerdown.capture="interactive && onPointerDown($event)"
-        @pointermove.capture="interactive && onPointerMove($event)"
-        @click="interactive && onHalfClick($event, 'Dorsal')"
-        @keydown.enter.self.prevent="interactive && emitEnlarge('Dorsal')"
-        @keydown.space.self.prevent="interactive && emitEnlarge('Dorsal')"
+        @pointerdown.capture="(interactive || lightbox) && onPointerDown($event)"
+        @pointermove.capture="(interactive || lightbox) && onPointerMove($event)"
+        @click="(interactive || lightbox) && onHalfClick($event, 'Dorsal')"
       >
         <HeicPlaceholder v-if="failedHeic.Dorsal" :url="dorsal.URL_to_view" />
-        <div
-          v-else
-          class="split-media-frame"
-          :class="{ 'split-media-frame--positioned': Boolean(layout?.left) }"
-          :style="layout?.left?.style"
-        >
-          <img
-            ref="dorsalImgRef"
-            :key="dorsalSrc"
-            :src="dorsalSrc"
-            :style="dorsalFilterStyle"
-            class="split-img"
-            :class="{ 'split-img--pending': !sideLoaded.Dorsal }"
-            :loading="loading"
-            referrerpolicy="no-referrer"
-            draggable="false"
-            data-side="Dorsal"
-            :data-mirrored="layout?.left?.mirror ? 'true' : undefined"
-            :alt="`${camId || dorsal.Name} dorsal`"
-            @load="onSideLoad('Dorsal', $event)"
-            @error="onSideError('Dorsal', $event)"
-          >
-          <svg
-            v-if="effectiveShowBoxes && boxState.Dorsal.boxes.length"
-            class="wing-overlay"
-            viewBox="0 0 1 1"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <rect
-              v-for="(b, bi) in boxState.Dorsal.boxes"
-              :key="'db-' + bi"
-              :x="b.box[0]"
-              :y="b.box[1]"
-              :width="Math.max(0, b.box[2] - b.box[0])"
-              :height="Math.max(0, b.box[3] - b.box[1])"
-              class="wing-rect"
-            />
-          </svg>
-          <svg
-            v-if="dorsalOutlines.length"
-            class="wing-overlay"
-            viewBox="0 0 1000 1000"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              v-for="(w, wi) in dorsalOutlines"
-              :key="'do-' + wi"
-              :d="w.d"
-              :class="w.kind === 'fw' ? 'wing-outline-fw' : 'wing-outline-hw'"
-            />
-          </svg>
-          <template v-if="effectiveShowBoxes">
-            <span
-              v-for="(b, bi) in boxState.Dorsal.boxes"
-              :key="'dlbl-' + bi"
-              class="wing-conf"
-              :class="{ 'wing-conf--mirrored': layout?.left?.mirror }"
-              :style="{
-                left: ((layout?.left?.mirror ? b.box[2] : b.box[0]) * 100) + '%',
-                top: (b.box[1] * 100) + '%'
-              }"
-            >{{ fmtConf(b.conf) }}</span>
-          </template>
+        <div v-else-if="sideError.Dorsal" class="split-error-panel" role="status" data-testid="split-error-dorsal">
+          <span class="split-error-text">Dorsal failed to load</span>
+          <div class="split-error-actions">
+            <button type="button" class="btn btn-sm btn-outline-secondary split-error-btn" @click.stop="retrySide('Dorsal')">
+              Retry
+            </button>
+            <a
+              v-if="dorsalOriginalHref"
+              class="split-error-link"
+              :href="dorsalOriginalHref"
+              target="_blank"
+              rel="noopener noreferrer"
+              @click.stop
+            >
+              Open original
+            </a>
+          </div>
         </div>
+        <template v-else>
+          <div v-if="!sideLoaded.Dorsal" class="split-loading-overlay" aria-hidden="true">
+            <span class="split-spinner" />
+          </div>
+          <div
+            class="split-media-frame"
+            :class="{ 'split-media-frame--positioned': Boolean(layout?.left) }"
+            :style="layout?.left?.style"
+          >
+            <img
+              ref="dorsalImgRef"
+              :key="`${dorsalSrc}|${retrySeq.Dorsal}`"
+              :src="dorsalSrc"
+              :style="dorsalFilterStyle"
+              class="split-img"
+              :class="{ 'split-img--pending': !sideLoaded.Dorsal }"
+              :loading="loading"
+              referrerpolicy="no-referrer"
+              draggable="false"
+              data-side="Dorsal"
+              :data-mirrored="layout?.left?.mirror ? 'true' : undefined"
+              :alt="`${camId || dorsal.Name} dorsal`"
+              @load="onSideLoad('Dorsal', $event)"
+              @error="onSideError('Dorsal', $event)"
+            >
+            <svg
+              v-if="effectiveShowBoxes && boxState.Dorsal.boxes.length"
+              class="wing-overlay"
+              viewBox="0 0 1 1"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <rect
+                v-for="(b, bi) in boxState.Dorsal.boxes"
+                :key="'db-' + bi"
+                :x="b.box[0]"
+                :y="b.box[1]"
+                :width="Math.max(0, b.box[2] - b.box[0])"
+                :height="Math.max(0, b.box[3] - b.box[1])"
+                class="wing-rect"
+              />
+            </svg>
+            <svg
+              v-if="dorsalOutlines.length"
+              class="wing-overlay"
+              viewBox="0 0 1000 1000"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                v-for="(w, wi) in dorsalOutlines"
+                :key="'do-' + wi"
+                :d="w.d"
+                :class="w.kind === 'fw' ? 'wing-outline-fw' : 'wing-outline-hw'"
+              />
+            </svg>
+            <template v-if="effectiveShowBoxes">
+              <span
+                v-for="(b, bi) in boxState.Dorsal.boxes"
+                :key="'dlbl-' + bi"
+                class="wing-conf"
+                :class="{ 'wing-conf--mirrored': layout?.left?.mirror }"
+                :style="{
+                  left: ((layout?.left?.mirror ? b.box[2] : b.box[0]) * 100) + '%',
+                  top: (b.box[1] * 100) + '%'
+                }"
+              >{{ fmtConf(b.conf) }}</span>
+            </template>
+          </div>
+        </template>
         <div
           v-if="(effectiveShowBoxes || effectiveZoom) && boxState.Dorsal.loaded && !boxState.Dorsal.boxes.length && boxState.Dorsal.boxReason?.reason"
           class="box-status small"
@@ -571,82 +653,99 @@ onBeforeUnmount(() => {
       <div
         class="split-half split-half--right"
         data-half="Ventral"
-        :role="interactive ? 'button' : undefined"
-        :tabindex="interactive ? 0 : undefined"
-        :aria-label="interactive ? `Enlarge split photo: ${camId || ventral.Name} ventral` : undefined"
-        @pointerdown.capture="interactive && onPointerDown($event)"
-        @pointermove.capture="interactive && onPointerMove($event)"
-        @click="interactive && onHalfClick($event, 'Ventral')"
-        @keydown.enter.self.prevent="interactive && emitEnlarge('Ventral')"
-        @keydown.space.self.prevent="interactive && emitEnlarge('Ventral')"
+        @pointerdown.capture="(interactive || lightbox) && onPointerDown($event)"
+        @pointermove.capture="(interactive || lightbox) && onPointerMove($event)"
+        @click="(interactive || lightbox) && onHalfClick($event, 'Ventral')"
       >
         <HeicPlaceholder v-if="failedHeic.Ventral" :url="ventral.URL_to_view" />
-        <div
-          v-else
-          class="split-media-frame"
-          :class="{ 'split-media-frame--positioned': Boolean(layout?.right) }"
-          :style="layout?.right?.style"
-        >
-          <img
-            ref="ventralImgRef"
-            :key="ventralSrc"
-            :src="ventralSrc"
-            :style="ventralFilterStyle"
-            class="split-img"
-            :class="{ 'split-img--pending': !sideLoaded.Ventral }"
-            :loading="loading"
-            referrerpolicy="no-referrer"
-            draggable="false"
-            data-side="Ventral"
-            :data-mirrored="layout?.right?.mirror ? 'true' : undefined"
-            :alt="`${camId || ventral.Name} ventral`"
-            @load="onSideLoad('Ventral', $event)"
-            @error="onSideError('Ventral', $event)"
-          >
-          <svg
-            v-if="effectiveShowBoxes && boxState.Ventral.boxes.length"
-            class="wing-overlay"
-            viewBox="0 0 1 1"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <rect
-              v-for="(b, bi) in boxState.Ventral.boxes"
-              :key="'vb-' + bi"
-              :x="b.box[0]"
-              :y="b.box[1]"
-              :width="Math.max(0, b.box[2] - b.box[0])"
-              :height="Math.max(0, b.box[3] - b.box[1])"
-              class="wing-rect"
-            />
-          </svg>
-          <svg
-            v-if="ventralOutlines.length"
-            class="wing-overlay"
-            viewBox="0 0 1000 1000"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              v-for="(w, wi) in ventralOutlines"
-              :key="'vo-' + wi"
-              :d="w.d"
-              :class="w.kind === 'fw' ? 'wing-outline-fw' : 'wing-outline-hw'"
-            />
-          </svg>
-          <template v-if="effectiveShowBoxes">
-            <span
-              v-for="(b, bi) in boxState.Ventral.boxes"
-              :key="'vlbl-' + bi"
-              class="wing-conf"
-              :class="{ 'wing-conf--mirrored': layout?.right?.mirror }"
-              :style="{
-                left: ((layout?.right?.mirror ? b.box[2] : b.box[0]) * 100) + '%',
-                top: (b.box[1] * 100) + '%'
-              }"
-            >{{ fmtConf(b.conf) }}</span>
-          </template>
+        <div v-else-if="sideError.Ventral" class="split-error-panel" role="status" data-testid="split-error-ventral">
+          <span class="split-error-text">Ventral failed to load</span>
+          <div class="split-error-actions">
+            <button type="button" class="btn btn-sm btn-outline-secondary split-error-btn" @click.stop="retrySide('Ventral')">
+              Retry
+            </button>
+            <a
+              v-if="ventralOriginalHref"
+              class="split-error-link"
+              :href="ventralOriginalHref"
+              target="_blank"
+              rel="noopener noreferrer"
+              @click.stop
+            >
+              Open original
+            </a>
+          </div>
         </div>
+        <template v-else>
+          <div v-if="!sideLoaded.Ventral" class="split-loading-overlay" aria-hidden="true">
+            <span class="split-spinner" />
+          </div>
+          <div
+            class="split-media-frame"
+            :class="{ 'split-media-frame--positioned': Boolean(layout?.right) }"
+            :style="layout?.right?.style"
+          >
+            <img
+              ref="ventralImgRef"
+              :key="`${ventralSrc}|${retrySeq.Ventral}`"
+              :src="ventralSrc"
+              :style="ventralFilterStyle"
+              class="split-img"
+              :class="{ 'split-img--pending': !sideLoaded.Ventral }"
+              :loading="loading"
+              referrerpolicy="no-referrer"
+              draggable="false"
+              data-side="Ventral"
+              :data-mirrored="layout?.right?.mirror ? 'true' : undefined"
+              :alt="`${camId || ventral.Name} ventral`"
+              @load="onSideLoad('Ventral', $event)"
+              @error="onSideError('Ventral', $event)"
+            >
+            <svg
+              v-if="effectiveShowBoxes && boxState.Ventral.boxes.length"
+              class="wing-overlay"
+              viewBox="0 0 1 1"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <rect
+                v-for="(b, bi) in boxState.Ventral.boxes"
+                :key="'vb-' + bi"
+                :x="b.box[0]"
+                :y="b.box[1]"
+                :width="Math.max(0, b.box[2] - b.box[0])"
+                :height="Math.max(0, b.box[3] - b.box[1])"
+                class="wing-rect"
+              />
+            </svg>
+            <svg
+              v-if="ventralOutlines.length"
+              class="wing-overlay"
+              viewBox="0 0 1000 1000"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                v-for="(w, wi) in ventralOutlines"
+                :key="'vo-' + wi"
+                :d="w.d"
+                :class="w.kind === 'fw' ? 'wing-outline-fw' : 'wing-outline-hw'"
+              />
+            </svg>
+            <template v-if="effectiveShowBoxes">
+              <span
+                v-for="(b, bi) in boxState.Ventral.boxes"
+                :key="'vlbl-' + bi"
+                class="wing-conf"
+                :class="{ 'wing-conf--mirrored': layout?.right?.mirror }"
+                :style="{
+                  left: ((layout?.right?.mirror ? b.box[2] : b.box[0]) * 100) + '%',
+                  top: (b.box[1] * 100) + '%'
+                }"
+              >{{ fmtConf(b.conf) }}</span>
+            </template>
+          </div>
+        </template>
         <div
           v-if="(effectiveShowBoxes || effectiveZoom) && boxState.Ventral.loaded && !boxState.Ventral.boxes.length && boxState.Ventral.boxReason?.reason"
           class="box-status small"
@@ -658,10 +757,22 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- Fixed corner badges outside panzoom layer so they never drift or obscure wings -->
-    <span class="split-badge split-badge--dorsal" data-badge="Dorsal" aria-hidden="true">
+    <span
+      class="split-badge split-badge--dorsal"
+      :class="{ 'split-badge--mirrored': Boolean(dorsalMirrorTitle) }"
+      :title="dorsalMirrorTitle"
+      data-badge="Dorsal"
+      aria-hidden="true"
+    >
       D<span v-if="dorsalOrigNote" class="split-badge-note">{{ ` ${dorsalOrigNote}` }}</span>
     </span>
-    <span class="split-badge split-badge--ventral" data-badge="Ventral" aria-hidden="true">
+    <span
+      class="split-badge split-badge--ventral"
+      :class="{ 'split-badge--mirrored': Boolean(ventralMirrorTitle) }"
+      :title="ventralMirrorTitle"
+      data-badge="Ventral"
+      aria-hidden="true"
+    >
       V<span v-if="ventralOrigNote" class="split-badge-note">{{ ` ${ventralOrigNote}` }}</span>
     </span>
   </div>
@@ -674,8 +785,17 @@ onBeforeUnmount(() => {
   aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: 6px;
-  background: var(--wg-line, #1f242c);
+  background: var(--wg-line, #e2e8f0);
   user-select: none;
+}
+
+.split-stage:focus-visible {
+  outline: 2px solid var(--wg-focus, #3b82f6);
+  outline-offset: 2px;
+}
+
+.split-stage.is-loading {
+  background: var(--wg-line, #e2e8f0);
 }
 
 .split-stage--lightbox {
@@ -683,6 +803,10 @@ onBeforeUnmount(() => {
   height: 100%;
   background: #111;
   border-radius: 4px;
+}
+
+.split-stage--lightbox.is-loading {
+  background: #14171d;
 }
 
 /* Single locked panzoom target across both halves; stays horizontal even on 390px phones */
@@ -704,12 +828,7 @@ onBeforeUnmount(() => {
   cursor: inherit;
 }
 
-.split-half:focus-visible {
-  outline: 2px solid var(--wg-focus, #3b82f6);
-  outline-offset: -2px;
-}
-
-/* Subtle center seam hairline so identical-background 2-wing mirrored pairs remain readable */
+/* Crisp center seam hairline so white-on-white 2-wing mirrored pairs stay clearly divided */
 .split-half--left::after {
   content: '';
   position: absolute;
@@ -717,9 +836,75 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(128, 128, 128, 0.28);
+  background: rgba(128, 128, 128, 0.42);
   pointer-events: none;
   z-index: 2;
+}
+
+.split-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.split-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid rgba(128, 128, 128, 0.28);
+  border-top-color: var(--bs-primary, #3b82f6);
+  border-radius: 50%;
+  animation: split-spin 0.85s linear infinite;
+}
+
+@keyframes split-spin {
+  to { transform: rotate(360deg); }
+}
+
+.split-error-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  text-align: center;
+  background: rgba(15, 18, 24, 0.08);
+  color: var(--bs-body-color, #475569);
+  font-size: 0.8rem;
+  z-index: 2;
+}
+
+.split-stage--lightbox .split-error-panel {
+  background: rgba(255, 255, 255, 0.06);
+  color: #dee2e6;
+}
+
+.split-error-text {
+  font-weight: 600;
+}
+
+.split-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.split-error-btn {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.split-error-link {
+  font-size: 0.75rem;
+  text-decoration: underline;
 }
 
 .split-media-frame {
@@ -840,6 +1025,11 @@ onBeforeUnmount(() => {
   pointer-events: none;
   z-index: 4;
   backdrop-filter: blur(4px);
+}
+
+.split-badge--mirrored {
+  pointer-events: auto;
+  cursor: help;
 }
 
 .split-badge--dorsal {

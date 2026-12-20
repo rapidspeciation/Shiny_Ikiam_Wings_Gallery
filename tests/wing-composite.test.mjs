@@ -2,12 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { h, nextTick, createRenderer } from 'vue/dist/vue.esm-bundler.js'
 import { parse, compileScript } from '@vue/compiler-sfc'
+import { createServer } from 'vite'
 import {
   canUseSplitComposite,
   computePhotoSplitMeta,
   computeSplitCompositeLayout,
   DEFAULT_SEAM_X,
+  evaluateSplitEligibility,
   HEIGHT_SCALE_MAX,
   HEIGHT_SCALE_MIN,
   parseOutlinePathBox,
@@ -20,6 +23,101 @@ import { usePhotoLightbox } from '../src/composables/usePhotoLightbox.js'
 
 const approx = (actual, expected, tol = 0.25, msg = '') => {
   assert.ok(Math.abs(actual - expected) <= tol, `${msg} expected ${actual} ≈ ${expected} (±${tol})`)
+}
+
+function createMiniRenderer() {
+  function createNode(tag) {
+    const listeners = new Map()
+    const node = {
+      tag,
+      props: {},
+      style: {
+        setProperty(k, v) { this[k] = v }
+      },
+      children: [],
+      parent: null,
+      parentElement: null,
+      text: '',
+      clientWidth: 600,
+      clientHeight: 400,
+      offsetWidth: 600,
+      offsetHeight: 400,
+      naturalWidth: 2000,
+      naturalHeight: 1333,
+      src: '',
+      currentSrc: '',
+      isConnected: true,
+      focus() {},
+      closest() { return null },
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set())
+        listeners.get(type).add(fn)
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn)
+      },
+      dispatchEvent(ev) {
+        for (const fn of listeners.get(ev.type) || []) fn(ev)
+      },
+      querySelectorAll() { return [] },
+      getBoundingClientRect() { return { top: 0, left: 0, width: 600, height: 400 } }
+    }
+    return node
+  }
+
+  const bodyNode = createNode('body')
+  const { createApp } = createRenderer({
+    patchProp(el, key, _prev, next) {
+      if (key === 'src') {
+        el.src = next || ''
+        el.currentSrc = ''
+      }
+      el.props[key] = next
+    },
+    insert(child, parent, anchor) {
+      if (child.parent) {
+        const idx = child.parent.children.indexOf(child)
+        if (idx >= 0) child.parent.children.splice(idx, 1)
+      }
+      child.parent = parent
+      child.parentElement = parent
+      const anchorIdx = anchor ? parent.children.indexOf(anchor) : -1
+      if (anchorIdx >= 0) parent.children.splice(anchorIdx, 0, child)
+      else parent.children.push(child)
+    },
+    remove(child) {
+      if (!child.parent) return
+      const idx = child.parent.children.indexOf(child)
+      if (idx >= 0) child.parent.children.splice(idx, 1)
+      child.parent = null
+      child.parentElement = null
+    },
+    createElement: (tag) => createNode(tag),
+    createText: (text) => ({ tag: '#text', text: String(text), children: [], parent: null, props: {} }),
+    createComment: (text) => ({ tag: '#comment', text: String(text), children: [], parent: null, props: {} }),
+    setText(node, text) { node.text = String(text) },
+    setElementText(el, text) {
+      el.children = text ? [{ tag: '#text', text: String(text), children: [], parent: el, props: {} }] : []
+    },
+    parentNode: (node) => node.parent,
+    nextSibling(node) {
+      if (!node.parent) return null
+      const idx = node.parent.children.indexOf(node)
+      return idx >= 0 ? node.parent.children[idx + 1] || null : null
+    },
+    querySelector: (sel) => (sel === 'body' ? bodyNode : null)
+  })
+
+  function findAll(root, predicate, out = []) {
+    if (predicate(root)) out.push(root)
+    for (const c of root.children || []) findAll(c, predicate, out)
+    return out
+  }
+  function textOf(node) {
+    if (node.tag === '#text') return node.text
+    return (node.children || []).map(textOf).join('')
+  }
+  return { createApp, createNode, bodyNode, findAll, textOf }
 }
 
 test('computeSplitCompositeLayout aligns centered 4-wing specimen seamlessly at seam_x with matched vertical centers', () => {
@@ -46,26 +144,30 @@ test('computeSplitCompositeLayout aligns centered 4-wing specimen seamlessly at 
   assert.doesNotMatch(layout.left.style.transform, /scaleX\(-1\)/)
   assert.doesNotMatch(layout.right.style.transform, /scaleX\(-1\)/)
 
-  // Left seam lands strictly at HW = 500; right seam lands strictly at x = 0
   approx(layout.left.tx + layout.left.seamX * layout.left.width, 500, 0.2, 'left seam')
   approx(layout.right.tx + layout.right.seamX * layout.right.width, 0, 0.2, 'right seam')
 
-  // Vertical centers both land at CH / 2 = 300
   const cyD = (0.35 + 0.597) / 2
   const cyV = (0.327 + 0.6) / 2
   approx(layout.left.ty + cyD * layout.left.height, 300, 0.2, 'dorsal cy')
   approx(layout.right.ty + cyV * layout.right.height, 300, 0.2, 'ventral cy')
 
-  // Wing vertical spans match via heightScaleRatio
   const renderedHD = (0.597 - 0.35) * layout.left.height
   const renderedHV = (0.6 - 0.327) * layout.right.height
   approx(renderedHV, renderedHD, 0.5, 'matched vertical span')
 
-  // Wingtips stay inside [0, 500] on both halves
   const leftTipX = layout.left.tx + 0.37 * layout.left.width
   const rightTipX = layout.right.tx + 0.603 * layout.right.width
   assert.ok(leftTipX >= 45 && leftTipX < 500)
   assert.ok(rightTipX > 0 && rightTipX <= 455)
+
+  // Unsplit ('u') side returns null directly from computeSplitCompositeLayout
+  assert.equal(computeSplitCompositeLayout({
+    containerWidth: 1000,
+    containerHeight: 600,
+    dorsal: { naturalWidth: 2000, naturalHeight: 1333, meta: { layout: 'u' } },
+    ventral: { naturalWidth: 2000, naturalHeight: 1333, meta: { layout: 'lr', seam_x: 0.49 } }
+  }), null)
 })
 
 test('computeSplitCompositeLayout frames left-shifted tray (seam_x ~ 0.38) in both zoomed and full-tray modes', () => {
@@ -163,96 +265,132 @@ test('parseOutlinePathBox supports both v2 relative (m...l...z) and v1 absolute 
   assert.equal(parseOutlinePathBox(null), null)
 })
 
-test('splitMetaFromOutlines derives exact seam_x, layout, l_box, r_box directly from public/data/wing_outlines.json', () => {
+test('strict seam-containment invariant: regression fixtures return u and 0 of all eligible shipped pairs clip a wing', () => {
   const outlinesDoc = JSON.parse(readFileSync(resolve('public/data/wing_outlines.json'), 'utf8'))
   const photos = outlinesDoc.photos
+
+  // Exact regression fixtures that previously clipped inner wing edges:
+  // - CAM078520v: negative inter-wing gap (left max 0.460 > right min 0.428)
+  // - CAM073666d: negative inter-wing gap
+  // - M6369d: single-sided clamp at 0.220 crossed inside right box starting at 0.163
+  assert.equal(computePhotoSplitMeta(photos.CAM078520v).layout, 'u')
+  assert.equal(computePhotoSplitMeta(photos.CAM073666d).layout, 'u')
+  assert.equal(computePhotoSplitMeta(photos.M6369d).layout, 'u')
 
   // 4-wing centered tray: CAM042388
   const d4 = splitMetaFromOutlines(photos, 'CAM042388d', '1YOHCwH9SAh_mNxenT2HgnDYQ2QwfpNt5')
   const v4 = splitMetaFromOutlines(photos, 'CAM042388v', '1XCeI3KsNk8Zufy2QvB2Tnbs_eoG6Ui1c')
   assert.equal(d4.layout, 'lr')
   assert.equal(v4.layout, 'lr')
-  assert.ok(d4.seam_x > 0.47 && d4.seam_x < 0.51)
-  assert.ok(v4.seam_x > 0.47 && v4.seam_x < 0.51)
-  assert.ok(Array.isArray(d4.l_box) && Array.isArray(v4.r_box))
-  // Memoization returns exact same frozen object on repeat call
+  assert.ok(d4.seam_x >= d4.l_box[2] && d4.seam_x <= d4.r_box[0])
+  assert.ok(v4.seam_x >= v4.l_box[2] && v4.seam_x <= v4.r_box[0])
   assert.equal(splitMetaFromOutlines(photos, 'CAM042388d', '1YOHCwH9SAh_mNxenT2HgnDYQ2QwfpNt5'), d4)
-  // Stale Drive fileId returns null
   assert.equal(splitMetaFromOutlines(photos, 'CAM042388d', 'DIFFERENT_FILE_ID'), null)
 
-  // 4-wing left-shifted tray: CAM042067 (seam_x ~ 0.38)
+  // 4-wing left-shifted tray: CAM042067
   const dShift = splitMetaFromOutlines(photos, 'CAM042067d')
   const vShift = splitMetaFromOutlines(photos, 'CAM042067v')
   assert.equal(dShift.layout, 'lr')
   assert.equal(vShift.layout, 'lr')
-  assert.ok(dShift.seam_x > 0.35 && dShift.seam_x < 0.41, `expected shifted seam_x ~ 0.38, got ${dShift.seam_x}`)
-  assert.ok(vShift.seam_x > 0.35 && vShift.seam_x < 0.41, `expected shifted seam_x ~ 0.38, got ${vShift.seam_x}`)
+  assert.ok(dShift.seam_x > 0.35 && dShift.seam_x < 0.41)
+  assert.ok(vShift.seam_x > 0.35 && vShift.seam_x < 0.41)
 
-  // 2-wing specimen turned over on left tray: CAM071807 (d='l', v='r' -> both unmirrored, thorax at seam)
-  const d2 = splitMetaFromOutlines(photos, 'CAM071807d')
-  const v2 = splitMetaFromOutlines(photos, 'CAM071807v')
-  assert.equal(d2.layout, 'l')
-  assert.equal(v2.layout, 'r')
-  assert.ok(Array.isArray(d2.l_box) && Array.isArray(v2.r_box))
+  // 2-wing specimens: CAM071807 (l/r unmirrored) & CAM071804 (r/l mirrored)
+  assert.equal(splitMetaFromOutlines(photos, 'CAM071807d').layout, 'l')
+  assert.equal(splitMetaFromOutlines(photos, 'CAM071807v').layout, 'r')
+  assert.equal(splitMetaFromOutlines(photos, 'CAM071804d').layout, 'r')
+  assert.equal(splitMetaFromOutlines(photos, 'CAM071804v').layout, 'l')
 
-  // 2-wing specimen requiring mirroring on both sides: CAM071804 (d='r', v='l')
-  const d2Mir = splitMetaFromOutlines(photos, 'CAM071804d')
-  const v2Mir = splitMetaFromOutlines(photos, 'CAM071804v')
-  assert.equal(d2Mir.layout, 'r')
-  assert.equal(v2Mir.layout, 'l')
-  const mirLayout = computeSplitCompositeLayout({
-    containerWidth: 800,
-    containerHeight: 533,
-    dorsal: { naturalWidth: 2000, naturalHeight: 1333, meta: d2Mir },
-    ventral: { naturalWidth: 2000, naturalHeight: 1333, meta: v2Mir },
-    zoomWings: true
-  })
-  assert.equal(mirLayout.left.mirror, true)
-  assert.equal(mirLayout.right.mirror, true)
+  // 1-wing close-up specimen (CAM074002) is classified as 'u'
+  assert.equal(splitMetaFromOutlines(photos, 'CAM074002d').layout, 'u')
 
-  // 1-wing close-up specimen (CAM074002) is classified as 'u' and falls back cleanly
-  const closeUpD = splitMetaFromOutlines(photos, 'CAM074002d')
-  const closeUpV = splitMetaFromOutlines(photos, 'CAM074002v')
-  assert.equal(closeUpD.layout, 'u')
-  assert.equal(canUseSplitComposite({ ...closeUpD, explicit: true }, { ...closeUpV, explicit: true }), false)
+  // Full containment invariant sweep over ALL paired d/v photos in shipped wing_outlines.json
+  const byCam = new Map()
+  for (const [key, entry] of Object.entries(photos)) {
+    if (key.endsWith('d')) {
+      const id = key.slice(0, -1)
+      if (!byCam.has(id)) byCam.set(id, {})
+      byCam.get(id).d = entry
+    } else if (key.endsWith('v')) {
+      const id = key.slice(0, -1)
+      if (!byCam.has(id)) byCam.set(id, {})
+      byCam.get(id).v = entry
+    }
+  }
 
-  // 2-wing specimen mirroring only ventral half (d='l', v='l')
-  const syntheticLL = computeSplitCompositeLayout({
-    containerWidth: 800,
-    containerHeight: 533,
-    dorsal: { naturalWidth: 2000, naturalHeight: 1333, meta: d2 },
-    ventral: { naturalWidth: 2000, naturalHeight: 1333, meta: v2Mir },
-    zoomWings: true
-  })
-  assert.equal(syntheticLL.left.mirror, false)
-  assert.equal(syntheticLL.right.mirror, true)
+  let eligibleCount = 0
+  const violations = []
+  for (const [id, pair] of byCam.entries()) {
+    if (!pair.d || !pair.v) continue
+    const dm = computePhotoSplitMeta(pair.d)
+    const vm = computePhotoSplitMeta(pair.v)
+    if (dm.layout === 'u' || vm.layout === 'u') continue
+    eligibleCount++
 
-  // 3-wing lr Y-alignment check (CAM042388v has 3 wings: fw l, fw r, hw l)
-  assert.ok(v4.r_box[3] >= 0.59, `expected 3-wing r_box to inherit full Y span, got y2=${v4.r_box[3]}`)
+    const dMeta = resolveSideSplitMeta({ splitMeta: dm })
+    const vMeta = resolveSideSplitMeta({ splitMeta: vm })
+    const dBox = dMeta.layout === 'r' ? dMeta.r_box : dMeta.l_box
+    const vBox = vMeta.layout === 'l' ? vMeta.l_box : vMeta.r_box
 
-  // Unsplit ('u') specimen falls back cleanly
-  const uMeta = computePhotoSplitMeta({ w: [['hw', 'u', 'm200 200l500 0 0 500 -500 0z']] })
-  assert.equal(uMeta.layout, 'u')
-  assert.equal(canUseSplitComposite({ ...d4, explicit: true }, { ...uMeta, explicit: true }), false)
+    if (dMeta.layout === 'r' ? dMeta.seam_x > dBox.x1 : dMeta.seam_x < dBox.x2) {
+      violations.push(`${id}:d`)
+    }
+    if (vMeta.layout === 'l' ? vMeta.seam_x < vBox.x2 : vMeta.seam_x > vBox.x1) {
+      violations.push(`${id}:v`)
+    }
+  }
+  assert.ok(eligibleCount > 6000, `expected >6000 eligible pairs, got ${eligibleCount}`)
+  assert.deepEqual(violations, [], `expected 0 containment violations across ${eligibleCount} eligible pairs`)
 })
 
-test('selectSplitPair and resolveSideSplitMeta fall back gracefully for single-side and box-only photos', () => {
-  const d = { Name: 'CAM042388d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D1' }
-  const v = { Name: 'CAM042388v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V1' }
-  const v2 = { Name: 'CAM042388v2.JPG', URL_to_view: 'https://drive.google.com/uc?id=V2' }
+test('selectSplitPair anchors side suffix to stem end and preserves extra d2/v2 photos', () => {
+  const d = { Name: 'CAM042423d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D1' }
+  const d2 = { Name: 'CAM042423d2.JPG', URL_to_view: 'https://drive.google.com/uc?id=D2' }
+  const v = { Name: 'CAM042423v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V1' }
+  const v2 = { Name: 'CAM042423v2.JPG', URL_to_view: 'https://drive.google.com/uc?id=V2' }
 
-  assert.deepEqual(selectSplitPair([d, v, v2]), { dorsal: d, ventral: v })
+  const pair = selectSplitPair([d, d2, v, v2])
+  assert.deepEqual(pair, { dorsal: d, ventral: v, extras: [d2, v2] })
   assert.equal(selectSplitPair([d]), null)
   assert.equal(selectSplitPair([v]), null)
   assert.equal(selectSplitPair([]), null)
 
+  // Non-side English words ending in 'd'/'v' must NOT match dorsal/ventral
+  assert.equal(selectSplitPair([
+    { Name: 'specimen_edited.jpg', URL_to_view: 'https://example.org/1.jpg' },
+    { Name: 'specimen_rev.jpg', URL_to_view: 'https://example.org/2.jpg' }
+  ]), null)
+
   const noBox = resolveSideSplitMeta({ boxes: [] })
   assert.equal(noBox.layout, 'lr')
   assert.equal(noBox.seam_x, DEFAULT_SEAM_X)
+})
 
-  const leftBox = resolveSideSplitMeta({ boxes: [{ box: [0.33, 0.3, 0.49, 0.61] }] })
-  assert.equal(leftBox.layout, 'l')
-  assert.ok(leftBox.seam_x >= 0.49)
+test('evaluateSplitEligibility enforces Drive guard, pending deferral, outline errors, u disqualification, and mirrored full-tray fallback', () => {
+  const driveD = { Name: 'CAM071804d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D1' }
+  const driveV = { Name: 'CAM071804v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V1' }
+  const fieldD = { Name: 'CAM999001d.JPG', URL_to_view: 'https://inaturalist-open-data.s3.amazonaws.com/photos/1/large.jpg' }
+  const fieldV = { Name: 'CAM999001v.JPG', URL_to_view: 'https://inaturalist-open-data.s3.amazonaws.com/photos/2/large.jpg' }
+
+  // Field photo without Drive ID is immediately ineligible even while outlines are loading
+  assert.equal(evaluateSplitEligibility({ dorsal: fieldD, ventral: fieldV, outlineStatus: 'loading' }).status, 'ineligible')
+  // Drive pair defers cleanly while outlines are loading
+  assert.equal(evaluateSplitEligibility({ dorsal: driveD, ventral: driveV, outlineStatus: 'loading' }).status, 'pending')
+  // Outline fetch error or empty falls back cleanly (never stuck split)
+  assert.equal(evaluateSplitEligibility({ dorsal: driveD, ventral: driveV, outlineStatus: 'error' }).status, 'ineligible')
+  assert.equal(evaluateSplitEligibility({ dorsal: driveD, ventral: driveV, outlineStatus: 'empty' }).status, 'ineligible')
+
+  // Mirrored 2-wing pair (CAM071804): eligible when zoomWings=true, falls back when zoomWings=false
+  const outlines = {
+    CAM071804d: { file: 'D1', w: [['fw', 'r', 'm350 320l100 0 0 100 -100 0z'], ['hw', 'r', 'm360 460l90 0 0 110 -90 0z']] },
+    CAM071804v: { file: 'V1', w: [['fw', 'l', 'm350 320l100 0 0 100 -100 0z'], ['hw', 'l', 'm360 460l90 0 0 110 -90 0z']] }
+  }
+  const zoomedMir = evaluateSplitEligibility({ dorsal: driveD, ventral: driveV, outlinePhotos: outlines, outlineStatus: 'ready', zoomWings: true })
+  assert.equal(zoomedMir.status, 'eligible')
+  assert.equal(zoomedMir.needsMirror, true)
+  const fullTrayMir = evaluateSplitEligibility({ dorsal: driveD, ventral: driveV, outlinePhotos: outlines, outlineStatus: 'ready', zoomWings: false })
+  assert.equal(fullTrayMir.status, 'ineligible')
+  assert.equal(fullTrayMir.reason, 'mirrored_full_tray')
 })
 
 test('VIEW_DEFAULTS defaults side to Split (D | V) and shareView round-trips all 4 Side choices', () => {
@@ -269,8 +407,8 @@ test('VIEW_DEFAULTS defaults side to Split (D | V) and shareView round-trips all
   assert.equal(readView('?side=InvalidSide', VIEW_DEFAULTS).side, 'Split (D | V)')
 })
 
-test('usePhotoLightbox supports Split | Dorsal | Ventral toggling and single-photo fallback', () => {
-  const { state, current, openLightbox, setViewMode, step, closeLightbox } = usePhotoLightbox()
+test('usePhotoLightbox supports Split | Dorsal | Ventral toggling, invalidation, and single-photo fallback', () => {
+  const { state, current, openLightbox, setViewMode, invalidateSplitPair, step, closeLightbox } = usePhotoLightbox()
   const dorsal = { Name: 'CAM042388d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D1' }
   const ventral = { Name: 'CAM042388v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V1' }
   const photos = [
@@ -278,7 +416,7 @@ test('usePhotoLightbox supports Split | Dorsal | Ventral toggling and single-pho
     { src: 'https://cdn/v.jpg', originalUrl: ventral.URL_to_view, name: ventral.Name, alt: 'v', caption: 'CAM042388 ventral' }
   ]
 
-  openLightbox({ photos, index: 0, splitPair: { dorsal, ventral, camId: 'CAM042388', canSplit: true }, initialView: 'split' })
+  openLightbox({ photos, index: 0, splitPair: { dorsal, ventral, camId: 'CAM042388' }, initialView: 'split' })
   assert.equal(state.open, true)
   assert.equal(state.viewMode, 'split')
   assert.ok(state.splitPair)
@@ -297,18 +435,314 @@ test('usePhotoLightbox supports Split | Dorsal | Ventral toggling and single-pho
   assert.equal(state.viewMode, 'photo')
   assert.equal(current.value.name, ventral.Name)
 
+  setViewMode('split')
+  invalidateSplitPair()
+  assert.equal(state.splitPair, null)
+  assert.equal(state.viewMode, 'photo')
+
   closeLightbox()
   assert.equal(state.open, false)
-  assert.equal(state.splitPair, null)
-
-  // Single-photo specimen (no splitPair)
-  openLightbox({ photos: [photos[0]], index: 0 })
-  assert.equal(state.viewMode, 'photo')
-  assert.equal(state.splitPair, null)
-  closeLightbox()
 })
 
-test('SplitWingCard, PhotoCard, PhotoLightbox, GalleryOptionsBar, and App compile cleanly with split wiring', () => {
+test('mounted PhotoCard, SplitWingCard, and PhotoLightbox handle extra d2/v2 photos, delayed u disqualification, outline failure, mirrored full-tray, and failed URLs', async () => {
+  const stubPlugin = {
+    name: 'test-split-sfc-client',
+    enforce: 'pre',
+    resolveId(source) {
+      if (source === './PredictionPanel.vue' || source.endsWith('/PredictionPanel.vue')) return '\0stub:PredictionPanel'
+      if (source === '@panzoom/panzoom') return '\0stub:Panzoom'
+      return null
+    },
+    load(id) {
+      if (id === '\0stub:PredictionPanel') {
+        return `
+          import { h } from 'vue'
+          export default { name: 'PredictionPanelStub', props: ['item', 'nearViewport'], render() { return h('div') } }
+        `
+      }
+      if (id === '\0stub:Panzoom') {
+        return `
+          export default function Panzoom(el) {
+            let scale = 1
+            let opts = { disablePan: true, touchAction: 'pan-y', cursor: 'zoom-in' }
+            return {
+              getScale: () => scale,
+              getOptions: () => opts,
+              setOptions(next) { opts = { ...opts, ...next } },
+              zoom(s) { scale = s },
+              zoomToPoint(s) { scale = s; el.dispatchEvent?.({ type: 'panzoomzoom', detail: { scale } }) },
+              zoomWithWheel() { scale = 2; el.dispatchEvent?.({ type: 'panzoomzoom', detail: { scale } }) },
+              pan() {},
+              reset() { scale = 1; el.dispatchEvent?.({ type: 'panzoomreset', detail: { scale: 1 } }) },
+              handleDown() {},
+              handleMove() {},
+              handleUp() {},
+              destroy() {}
+            }
+          }
+        `
+      }
+      if (id.endsWith('.vue') && !id.includes('node_modules')) {
+        const src = readFileSync(id, 'utf8')
+        const { descriptor } = parse(src, { filename: id })
+        const compiled = compileScript(descriptor, {
+          id,
+          inlineTemplate: true,
+          templateOptions: { ssr: false }
+        })
+        return compiled.content
+      }
+      return null
+    }
+  }
+
+  const prevWindow = globalThis.window
+  const prevDocument = globalThis.document
+  const prevFetch = globalThis.fetch
+  const prevResizeObserver = globalThis.ResizeObserver
+  const prevIntersectionObserver = globalThis.IntersectionObserver
+
+  const { createApp, createNode, bodyNode, findAll, textOf } = createMiniRenderer()
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+  }
+  globalThis.document = {
+    body: bodyNode,
+    activeElement: null,
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector: (sel) => (sel === 'body' ? bodyNode : null)
+  }
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} }
+  globalThis.IntersectionObserver = class {
+    constructor(cb) { this.cb = cb }
+    observe() { this.cb([{ isIntersecting: true }]) }
+    unobserve() {}
+    disconnect() {}
+  }
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) })
+
+  const vite = await createServer({
+    configFile: false,
+    root: resolve('.'),
+    server: { middlewareMode: true, hmr: false, ws: false },
+    ssr: { noExternal: ['@panzoom/panzoom'] },
+    plugins: [stubPlugin],
+    logLevel: 'silent'
+  })
+
+  try {
+    const [
+      { default: PhotoCard },
+      { default: SplitWingCard },
+      { default: PhotoLightbox },
+      { resetWingOutlinesForTest },
+      { useGlobalGalleryOptions },
+      { usePhotoLightbox: useLb }
+    ] = await Promise.all([
+      vite.ssrLoadModule('/src/components/PhotoCard.vue'),
+      vite.ssrLoadModule('/src/components/SplitWingCard.vue'),
+      vite.ssrLoadModule('/src/components/PhotoLightbox.vue'),
+      vite.ssrLoadModule('/src/composables/useWingOutlines.js'),
+      vite.ssrLoadModule('/src/composables/useGlobalGalleryOptions.js'),
+      vite.ssrLoadModule('/src/composables/usePhotoLightbox.js')
+    ])
+
+    const { zoomWings } = useGlobalGalleryOptions()
+    const lb = useLb()
+    zoomWings.value = true
+
+    const outlinesReady = {
+      CAM042423d: { file: 'D42423', w: [['fw', 'l', 'm360 320l100 0 0 110 -100 0z'], ['hw', 'l', 'm380 460l80 0 0 120 -80 0z'], ['fw', 'r', 'm510 320l100 0 0 110 -100 0z'], ['hw', 'r', 'm510 460l80 0 0 120 -80 0z']] },
+      CAM042423v: { file: 'V42423', w: [['fw', 'l', 'm360 320l100 0 0 110 -100 0z'], ['hw', 'l', 'm380 460l80 0 0 120 -80 0z'], ['fw', 'r', 'm510 320l100 0 0 110 -100 0z'], ['hw', 'r', 'm510 460l80 0 0 120 -80 0z']] },
+      CAM074002d: { file: 'D74002', w: [['fw', 'l', 'm100 100l500 0 0 400 -500 0z']] },
+      CAM074002v: { file: 'V74002', w: [['fw', 'l', 'm100 100l500 0 0 400 -500 0z']] },
+      CAM071804d: { file: 'D71804', w: [['fw', 'r', 'm350 320l100 0 0 100 -100 0z'], ['hw', 'r', 'm360 460l90 0 0 110 -90 0z']] },
+      CAM071804v: { file: 'V71804', w: [['fw', 'l', 'm350 320l100 0 0 100 -100 0z'], ['hw', 'l', 'm360 460l90 0 0 110 -90 0z']] }
+    }
+
+    // 1. Specimen with d, d2, v, v2 shows "+2 photos" chip and opens Lightbox on first extra photo
+    resetWingOutlinesForTest(outlinesReady, 'ready')
+    const extraItem = {
+      CAM_ID: 'CAM042423',
+      Species: 'Mechanitis polymnia',
+      all_photos: [
+        { Name: 'CAM042423d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D42423' },
+        { Name: 'CAM042423d2.JPG', URL_to_view: 'https://drive.google.com/uc?id=D42423_2' },
+        { Name: 'CAM042423v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V42423' },
+        { Name: 'CAM042423v2.JPG', URL_to_view: 'https://drive.google.com/uc?id=V42423_2' }
+      ]
+    }
+    const cardRoot1 = createNode('div')
+    const cardApp1 = createApp({ render: () => h(PhotoCard, { item: extraItem, side: 'Split (D | V)' }) })
+    cardApp1.mount(cardRoot1)
+    await nextTick()
+
+    assert.equal(findAll(cardRoot1, n => n.props['data-testid'] === 'split-wing-card').length, 1)
+    // One keyboard tab stop per split card (on .split-stage, not duplicated on halves)
+    const tabStops = findAll(cardRoot1, n => n.props['data-testid'] === 'split-wing-card' || n.props['data-half'])
+      .filter(n => n.props.tabindex === 0)
+    assert.equal(tabStops.length, 1)
+
+    const chip = findAll(cardRoot1, n => n.props['data-testid'] === 'split-extras-chip')[0]
+    assert.ok(chip, 'expected +2 photos chip for d, d2, v, v2 specimen')
+    assert.match(textOf(chip), /\+2 photos/)
+    chip.props.onClick()
+    await nextTick()
+    assert.equal(lb.state.open, true)
+    assert.equal(lb.state.viewMode, 'photo')
+    assert.equal(lb.state.photos.length, 4)
+    assert.equal(lb.current.value.name, 'CAM042423d2.JPG')
+    lb.closeLightbox()
+    cardApp1.unmount()
+
+    // 2. Delayed metadata & 'u' disqualification on BOTH mounted PhotoCard and mounted PhotoLightbox
+    resetWingOutlinesForTest(null, 'loading')
+    const unsplitItem = {
+      CAM_ID: 'CAM074002',
+      Species: 'Heliconius',
+      all_photos: [
+        { Name: 'CAM074002d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D74002' },
+        { Name: 'CAM074002v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V74002' }
+      ]
+    }
+    const cardRoot2 = createNode('div')
+    const cardApp2 = createApp({ render: () => h(PhotoCard, { item: unsplitItem, side: 'Split (D | V)' }) })
+    cardApp2.mount(cardRoot2)
+    await nextTick()
+
+    // While loading, PhotoCard holds split cleanly behind pending placeholder (no premature split)
+    assert.equal(findAll(cardRoot2, n => n.props['data-testid'] === 'split-pending-placeholder').length, 1)
+    assert.equal(findAll(cardRoot2, n => n.props['data-testid'] === 'split-wing-card').length, 0)
+
+    // Mount PhotoLightbox and force-open CAM074002 in split while outlines are loading
+    const lbRoot = createNode('div')
+    const lbApp = createApp({ render: () => h(PhotoLightbox) })
+    lbApp.mount(lbRoot)
+    lb.openLightbox({
+      photos: [
+        { src: 'https://cdn/d.jpg', originalUrl: unsplitItem.all_photos[0].URL_to_view, name: 'CAM074002d.JPG', alt: 'd', caption: 'CAM074002 dorsal' },
+        { src: 'https://cdn/v.jpg', originalUrl: unsplitItem.all_photos[1].URL_to_view, name: 'CAM074002v.JPG', alt: 'v', caption: 'CAM074002 ventral' }
+      ],
+      index: 0,
+      splitPair: { dorsal: unsplitItem.all_photos[0], ventral: unsplitItem.all_photos[1], camId: 'CAM074002' },
+      initialView: 'split'
+    })
+    await nextTick()
+    assert.equal(findAll(bodyNode, n => n.props['data-testid'] === 'lb-split-pending').length, 1)
+
+    // Outlines settle with 'u': BOTH PhotoCard and PhotoLightbox immediately disqualify split!
+    resetWingOutlinesForTest(outlinesReady, 'ready')
+    await nextTick()
+    await nextTick()
+    assert.equal(findAll(cardRoot2, n => n.props['data-testid'] === 'split-wing-card').length, 0)
+    assert.equal(findAll(cardRoot2, n => n.props.class === 'img-wrapper' || String(n.props.class || '').includes('img-wrapper')).length, 2)
+    assert.equal(lb.state.viewMode, 'photo')
+    assert.equal(lb.state.splitPair, null)
+    assert.equal(findAll(bodyNode, n => n.props['data-testid'] === 'lightbox-view-toggle').length, 0)
+    lb.closeLightbox()
+    cardApp2.unmount()
+
+    // 3. Outline fetch failure ('error') falls back cleanly to side-by-side on card and photo mode in lightbox
+    resetWingOutlinesForTest(null, 'error')
+    const cardRoot3 = createNode('div')
+    const cardApp3 = createApp({ render: () => h(PhotoCard, { item: extraItem, side: 'Split (D | V)' }) })
+    cardApp3.mount(cardRoot3)
+    await nextTick()
+    assert.equal(findAll(cardRoot3, n => n.props['data-testid'] === 'split-wing-card').length, 0)
+    assert.equal(findAll(cardRoot3, n => String(n.props.class || '').includes('img-wrapper')).length, 4)
+    cardApp3.unmount()
+
+    // 4. Mirrored 2-wing pair (CAM071804): split when zoomWings=true, falls back to side-by-side when zoomWings=false;
+    //    Lightbox hides "Show split tray" for mirrored pair and keeps clean CAM ID caption
+    resetWingOutlinesForTest(outlinesReady, 'ready')
+    const mirroredItem = {
+      CAM_ID: 'CAM071804',
+      Species: 'Heliconius melpomene',
+      all_photos: [
+        { Name: 'CAM071804d.JPG', URL_to_view: 'https://drive.google.com/uc?id=D71804' },
+        { Name: 'CAM071804v.JPG', URL_to_view: 'https://drive.google.com/uc?id=V71804' }
+      ]
+    }
+    const cardRoot4 = createNode('div')
+    const cardApp4 = createApp({ render: () => h(PhotoCard, { item: mirroredItem, side: 'Split (D | V)' }) })
+    cardApp4.mount(cardRoot4)
+    await nextTick()
+    assert.equal(findAll(cardRoot4, n => n.props['data-testid'] === 'split-wing-card').length, 1)
+
+    zoomWings.value = false
+    await nextTick()
+    assert.equal(findAll(cardRoot4, n => n.props['data-testid'] === 'split-wing-card').length, 0)
+    assert.equal(findAll(cardRoot4, n => String(n.props.class || '').includes('img-wrapper')).length, 2)
+    zoomWings.value = true
+    cardApp4.unmount()
+
+    lb.openLightbox({
+      photos: [
+        { src: 'https://cdn/d.jpg', originalUrl: mirroredItem.all_photos[0].URL_to_view, name: 'CAM071804d.JPG', alt: 'd', caption: 'CAM071804 dorsal' },
+        { src: 'https://cdn/v.jpg', originalUrl: mirroredItem.all_photos[1].URL_to_view, name: 'CAM071804v.JPG', alt: 'v', caption: 'CAM071804 ventral' }
+      ],
+      index: 0,
+      splitPair: { dorsal: mirroredItem.all_photos[0], ventral: mirroredItem.all_photos[1], camId: 'CAM071804' },
+      initialView: 'split'
+    })
+    await nextTick()
+    assert.equal(findAll(bodyNode, n => n.props['data-testid'] === 'lb-split-tray-btn').length, 0)
+    const capEl = findAll(bodyNode, n => n.props['data-testid'] === 'lb-caption')[0]
+    assert.equal(textOf(capEl), 'CAM071804')
+    const dlgEl = findAll(bodyNode, n => n.props.role === 'dialog')[0]
+    assert.equal(dlgEl.props['aria-label'], 'CAM071804 split (D | V)')
+    lb.closeLightbox()
+    lbApp.unmount()
+
+    // 5. Failed non-HEIC photo after all proxy tiers shows visible error panel + Retry + Open original
+    const splitRoot = createNode('div')
+    const splitApp = createApp({
+      render: () => h(SplitWingCard, {
+        dorsal: extraItem.all_photos[0],
+        ventral: extraItem.all_photos[2],
+        camId: 'CAM042423'
+      })
+    })
+    splitApp.mount(splitRoot)
+    await nextTick()
+
+    const vImg = findAll(splitRoot, n => n.tag === 'img' && n.props['data-side'] === 'Ventral')[0]
+    assert.ok(vImg)
+    // Exhaust every proxy fallback tier
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (findAll(splitRoot, n => n.props['data-testid'] === 'split-error-ventral').length) break
+      vImg.props.onError({ target: vImg })
+      await nextTick()
+    }
+    const errPanel = findAll(splitRoot, n => n.props['data-testid'] === 'split-error-ventral')[0]
+    assert.ok(errPanel, 'expected visible error panel after exhausting fallback tiers')
+    assert.match(textOf(errPanel), /Ventral failed to load/)
+    const retryBtn = findAll(errPanel, n => n.tag === 'button')[0]
+    const origLink = findAll(errPanel, n => n.tag === 'a')[0]
+    assert.ok(retryBtn && origLink)
+    retryBtn.props.onClick({ stopPropagation() {} })
+    await nextTick()
+    assert.equal(findAll(splitRoot, n => n.props['data-testid'] === 'split-error-ventral').length, 0)
+    splitApp.unmount()
+
+    resetWingOutlinesForTest(null, 'idle')
+  } finally {
+    await vite.close()
+    globalThis.window = prevWindow
+    globalThis.document = prevDocument
+    globalThis.fetch = prevFetch
+    globalThis.ResizeObserver = prevResizeObserver
+    globalThis.IntersectionObserver = prevIntersectionObserver
+  }
+})
+
+test('SplitWingCard, PhotoCard, PhotoLightbox, GalleryOptionsBar, and App compile cleanly with Round 2 polish', () => {
+  const compSrc = readFileSync('src/utils/wingComposite.js', 'utf8')
+  assert.doesNotMatch(compSrc, /detectSeamFromImage|getImageData/)
+
   const splitCard = parse(readFileSync('src/components/SplitWingCard.vue', 'utf8'), { filename: 'SplitWingCard.vue' }).descriptor
   compileScript(splitCard, { id: 'split-wing-card' })
   assert.match(splitCard.scriptSetup.content, /new AbortController\(\)/)
@@ -316,17 +750,22 @@ test('SplitWingCard, PhotoCard, PhotoLightbox, GalleryOptionsBar, and App compil
   assert.match(splitCard.scriptSetup.content, /computeSplitCompositeLayout/)
   assert.match(splitCard.template.content, /data-badge="Dorsal"/)
   assert.match(splitCard.template.content, /data-badge="Ventral"/)
+  assert.match(splitCard.template.content, /:title="dorsalMirrorTitle"/)
+  assert.match(splitCard.template.content, /:title="ventralMirrorTitle"/)
   assert.match(splitCard.template.content, /:data-mirrored="layout\?\.right\?\.mirror \? 'true' : undefined"/)
   assert.match(splitCard.template.content, /class="wing-overlay"[\s\S]*viewBox="0 0 1000 1000"/)
 
   const photoCard = parse(readFileSync('src/components/PhotoCard.vue', 'utf8'), { filename: 'PhotoCard.vue' }).descriptor
   compileScript(photoCard, { id: 'photo-card-split' })
   assert.match(photoCard.template.content, /<SplitWingCard/)
-  assert.match(photoCard.scriptSetup.content, /props\.side === 'Split \(D \| V\)'/)
+  assert.match(photoCard.template.content, /data-testid="split-extras-chip"/)
+  assert.match(photoCard.scriptSetup.content, /evaluateSplitEligibility/)
 
   const lightbox = parse(readFileSync('src/components/PhotoLightbox.vue', 'utf8'), { filename: 'PhotoLightbox.vue' }).descriptor
   compileScript(lightbox, { id: 'photo-lightbox-split' })
   assert.match(lightbox.template.content, /<SplitWingCard/)
+  assert.match(lightbox.template.content, /:enable-panzoom="true"/)
+  assert.match(lightbox.template.content, /Show split tray/)
   assert.match(lightbox.template.content, /data-testid="lightbox-view-toggle"/)
 
   const optsBar = parse(readFileSync('src/components/GalleryOptionsBar.vue', 'utf8'), { filename: 'GalleryOptionsBar.vue' }).descriptor

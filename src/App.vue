@@ -28,8 +28,11 @@ const { side, zoomWings, showOutlines, expandPredictions, calibrateColors } = us
 // The outlines file is fetched once when either Wing outlines or Split (D | V)
 // is active so exact seam_x / layout / wing-box geometry is derived in-memory.
 const { outlineStatus, ensureOutlines } = useWingOutlines()
-watch([showOutlines, side], ([outlinesOn, currentSide]) => {
-  if (outlinesOn || currentSide === 'Split (D | V)') ensureOutlines()
+watch([showOutlines, side], ([outlinesOn, currentSide], prev) => {
+  if (outlinesOn || currentSide === 'Split (D | V)') {
+    const userToggledOn = Boolean(prev) && ((outlinesOn && !prev[0]) || (currentSide === 'Split (D | V)' && prev[1] !== 'Split (D | V)'))
+    ensureOutlines(undefined, { force: userToggledOn && outlineStatus.value === 'error' })
+  }
 }, { immediate: true })
 
 // ColorChecker LUTs load in the background whenever "Calibrate colors" is on.
