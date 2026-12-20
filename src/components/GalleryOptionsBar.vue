@@ -51,7 +51,7 @@ const summary = computed(() => {
     <summary v-if="isPhone" class="opt-summary"><span class="fw-bold">View:</span> <span class="opt-summary-text">{{ summary }}</span></summary>
     <div class="row g-2 align-items-end m-0" :class="{ 'opt-fields': isPhone }">
     <!-- phones always show one column (PhotoGrid), so Columns is hidden there -->
-    <div class="d-none d-md-block col-md-2 col-xl-1">
+    <div class="d-none d-md-block col-md-2 col-xl-auto opt-col-sm">
       <label class="form-label small fw-bold" for="opt-columns">Columns</label>
       <select id="opt-columns" class="form-select form-select-sm" v-model="columns">
         <option value="Auto">Auto</option>
@@ -60,7 +60,7 @@ const summary = computed(() => {
         <option value="3">3</option>
       </select>
     </div>
-    <div class="col-6 col-md-4 col-xl-2">
+    <div class="col-6 col-md-4 col-xl-auto opt-col-sort">
       <label class="form-label small fw-bold" for="opt-sort">Sort By</label>
       <select id="opt-sort" class="form-select form-select-sm" v-model="sortBy">
         <option value="Preservation_date">Date</option>
@@ -70,24 +70,46 @@ const summary = computed(() => {
         <option v-if="supportsModelConfidence" value="SexConfidence">Model confidence (sex)</option>
       </select>
     </div>
-    <div class="col-6 col-md-2 col-xl-1">
+    <div class="col-6 col-md-2 col-xl-auto opt-col-sm">
       <label class="form-label small fw-bold" for="opt-order">Order</label>
       <select id="opt-order" class="form-select form-select-sm" v-model="sortOrder">
         <option value="desc">Desc</option>
         <option value="asc">Asc</option>
       </select>
     </div>
-    <div class="col-12 col-md-4 col-xl-2">
+    <div class="col-12 col-md-4 col-xl-auto opt-col-side">
       <label class="form-label small fw-bold" for="opt-side">Side</label>
       <select id="opt-side" class="form-select form-select-sm" v-model="side">
-        <option>Split (D | V)</option>
         <option>Dorsal and Ventral</option>
+        <option>Split (D | V)</option>
         <option>Dorsal</option>
         <option>Ventral</option>
       </select>
     </div>
-    <div class="col-12 col-xl-6">
-      <div class="opt-checks d-flex flex-wrap align-items-center column-gap-3 row-gap-1">
+    <div class="col-12 col-md-auto">
+      <div class="opt-side-seg" role="group" aria-label="Quick view toggle" data-testid="side-quick-toggle">
+        <button
+          type="button"
+          class="opt-side-seg-btn"
+          :class="{ on: side === 'Dorsal and Ventral' }"
+          :aria-pressed="side === 'Dorsal and Ventral'"
+          data-testid="side-toggle-default"
+          title="Show separate dorsal and ventral photos side by side"
+          @click="side = 'Dorsal and Ventral'"
+        >Side-by-side</button>
+        <button
+          type="button"
+          class="opt-side-seg-btn"
+          :class="{ on: side === 'Split (D | V)' }"
+          :aria-pressed="side === 'Split (D | V)'"
+          data-testid="side-toggle-split"
+          title="Combine dorsal left and ventral right wings into one image"
+          @click="side = 'Split (D | V)'"
+        >Split D | V</button>
+      </div>
+    </div>
+    <div class="col-12 col-md col-xl">
+      <div class="opt-checks d-flex flex-wrap align-items-center column-gap-2 column-gap-xxl-3 row-gap-1">
         <div class="form-check mb-0">
           <input class="form-check-input" type="checkbox" v-model="onlyPhotos" id="chkPhotosGlobal">
           <label class="form-check-label small" for="chkPhotosGlobal">Has Photos</label>
@@ -149,6 +171,64 @@ const summary = computed(() => {
 details[open] > .opt-summary::after { transform: rotate(180deg); }
 details[open] > .opt-summary { border-bottom: 1px solid var(--bs-border-color); }
 .opt-fields { padding: 0.5rem 0.75rem 0.75rem; }
+.opt-checks { min-height: 31px; }
+.opt-side-seg {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--wg-control-border);
+  border-radius: var(--bs-border-radius-sm, 0.25rem);
+  overflow: hidden;
+  background: var(--wg-card);
+}
+.opt-side-seg-btn {
+  min-height: 29px;
+  padding: 0.22rem 0.65rem;
+  border: 0;
+  background: transparent;
+  color: var(--wg-text-strong);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.opt-side-seg-btn + .opt-side-seg-btn {
+  border-left: 1px solid var(--wg-control-border);
+}
+.opt-side-seg-btn:hover {
+  background: var(--wg-chip-bg);
+  color: var(--wg-chip-text);
+}
+.opt-side-seg-btn.on {
+  background: var(--wg-chip-bg);
+  color: var(--wg-chip-text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--wg-chip-text);
+}
+.opt-side-seg-btn:focus-visible {
+  outline: 2px solid var(--wg-focus);
+  outline-offset: -3px;
+}
+@media (min-width: 1200px) {
+  .opt-col-sm { width: 5.5rem; }
+  .opt-col-sort { width: 9.5rem; }
+  .opt-col-side { width: 12rem; }
+}
+@media (min-width: 1400px) {
+  .opt-col-sort { width: 10.5rem; }
+  .opt-col-side { width: 12.25rem; }
+}
+@media (max-width: 575.98px) {
+  .opt-side-seg { display: flex; width: 100%; }
+  .opt-side-seg-btn { flex: 1 1 50%; text-align: center; }
+}
+@media (pointer: coarse) {
+  .opt-side-seg-btn { min-height: 44px; padding: 0 0.85rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opt-side-seg-btn { transition: none; }
+}
 .curation-legend {
   /* legend resets to block/auto width; keep it inline-sized + un-bold-large */
   font-size: 0.75rem;

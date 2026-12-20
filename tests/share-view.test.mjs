@@ -60,3 +60,12 @@ test('default view has explicit marker and removes stale tab filters', () => {
   const url = new URL(writeView('https://example.org/gallery/crispr?insectaryId=old&stage=Larvae', VIEW_DEFAULTS, VIEW_DEFAULTS))
   assert.equal(url.search, '?view=1')
 })
+
+test('side defaults to Dorsal and Ventral while Split (D | V) serializes explicitly for cross-device sharing', () => {
+  assert.equal(VIEW_DEFAULTS.side, 'Dorsal and Ventral')
+  assert.equal(readView('?view=1', VIEW_DEFAULTS).side, 'Dorsal and Ventral')
+  const splitHref = writeView('https://example.org/gallery/collection', { ...VIEW_DEFAULTS, side: 'Split (D | V)' }, VIEW_DEFAULTS)
+  const splitUrl = new URL(splitHref)
+  assert.equal(splitUrl.searchParams.get('side'), 'Split (D | V)')
+  assert.equal(readView(splitUrl.search, VIEW_DEFAULTS).side, 'Split (D | V)')
+})

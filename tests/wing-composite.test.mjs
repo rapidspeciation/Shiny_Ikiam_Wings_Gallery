@@ -19,6 +19,7 @@ import {
   splitMetaFromOutlines
 } from '../src/utils/wingComposite.js'
 import { VIEW_DEFAULTS, readView, writeView } from '../src/utils/shareView.js'
+import { getDefaultSide, MOBILE_SPLIT_MEDIA_QUERY } from '../src/composables/useGlobalGalleryOptions.js'
 import { usePhotoLightbox } from '../src/composables/usePhotoLightbox.js'
 
 const approx = (actual, expected, tol = 0.25, msg = '') => {
@@ -46,6 +47,10 @@ function createMiniRenderer() {
       naturalHeight: 1333,
       src: '',
       currentSrc: '',
+      value: '',
+      checked: false,
+      selected: false,
+      get options() { return this.children.filter(c => c.tag === 'option') },
       isConnected: true,
       focus() {},
       closest() { return null },
@@ -393,18 +398,51 @@ test('evaluateSplitEligibility enforces Drive guard, pending deferral, outline e
   assert.equal(fullTrayMir.reason, 'mirrored_full_tray')
 })
 
-test('VIEW_DEFAULTS defaults side to Split (D | V) and shareView round-trips all 4 Side choices', () => {
-  assert.equal(VIEW_DEFAULTS.side, 'Split (D | V)')
+test('VIEW_DEFAULTS defaults side to Dorsal and Ventral and shareView round-trips all 4 Side choices', () => {
+  assert.equal(VIEW_DEFAULTS.side, 'Dorsal and Ventral')
 
+  // Default desktop state omits side= in the URL, and legacy ?view=1 restores Dorsal and Ventral
   const defUrl = new URL(writeView('https://example.org/gallery/collection', VIEW_DEFAULTS, VIEW_DEFAULTS))
   assert.equal(defUrl.searchParams.has('side'), false)
+  assert.equal(readView('?view=1', VIEW_DEFAULTS).side, 'Dorsal and Ventral')
 
-  for (const sideChoice of ['Split (D | V)', 'Dorsal and Ventral', 'Dorsal', 'Ventral']) {
+  // Sharing from Split (D | V) explicitly serializes side= so any device restores Split (D | V)
+  const splitUrl = new URL(writeView('https://example.org/gallery/collection', { ...VIEW_DEFAULTS, side: 'Split (D | V)' }, VIEW_DEFAULTS))
+  assert.equal(splitUrl.searchParams.get('side'), 'Split (D | V)')
+  assert.equal(readView(splitUrl.search, VIEW_DEFAULTS).side, 'Split (D | V)')
+
+  for (const sideChoice of ['Dorsal and Ventral', 'Split (D | V)', 'Dorsal', 'Ventral']) {
     const url = writeView('https://example.org/gallery/collection', { ...VIEW_DEFAULTS, side: sideChoice }, VIEW_DEFAULTS)
     assert.equal(readView(new URL(url).search, VIEW_DEFAULTS).side, sideChoice)
   }
 
-  assert.equal(readView('?side=InvalidSide', VIEW_DEFAULTS).side, 'Split (D | V)')
+  assert.equal(readView('?side=InvalidSide', VIEW_DEFAULTS).side, 'Dorsal and Ventral')
+})
+
+test('getDefaultSide resolves Split (D | V) on mobile, Dorsal and Ventral on desktop, and respects explicit URL params', () => {
+  const queriesSeen = []
+  const makeWin = ({ mobile, search = '' }) => ({
+    location: { search },
+    matchMedia(q) {
+      queriesSeen.push(q)
+      return { matches: mobile && q === MOBILE_SPLIT_MEDIA_QUERY }
+    }
+  })
+
+  assert.equal(MOBILE_SPLIT_MEDIA_QUERY, '(max-width: 767.98px)')
+  assert.equal(getDefaultSide(makeWin({ mobile: false })), 'Dorsal and Ventral')
+  assert.equal(getDefaultSide(makeWin({ mobile: true })), 'Split (D | V)')
+  assert.ok(queriesSeen.includes('(max-width: 767.98px)'))
+  assert.equal(getDefaultSide(undefined), 'Dorsal and Ventral')
+  assert.equal(getDefaultSide({}), 'Dorsal and Ventral')
+
+  // Explicit URL ?side= or legacy ?view=1 must NEVER be overridden by mobile default
+  assert.equal(getDefaultSide(makeWin({ mobile: true, search: '?view=1' })), 'Dorsal and Ventral')
+  assert.equal(getDefaultSide(makeWin({ mobile: true, search: '?side=Dorsal+and+Ventral' })), 'Dorsal and Ventral')
+  assert.equal(getDefaultSide(makeWin({ mobile: true, search: '?side=Dorsal' })), 'Dorsal')
+  assert.equal(getDefaultSide(makeWin({ mobile: true, search: '?side=Ventral' })), 'Ventral')
+  assert.equal(getDefaultSide(makeWin({ mobile: false, search: '?view=1&side=Split+%28D+%7C+V%29' })), 'Split (D | V)')
+  assert.equal(getDefaultSide(makeWin({ mobile: true, search: '?side=InvalidSide' })), 'Dorsal and Ventral')
 })
 
 test('usePhotoLightbox supports Split | Dorsal | Ventral toggling, invalidation, and single-photo fallback', () => {
@@ -538,6 +576,7 @@ test('mounted PhotoCard, SplitWingCard, and PhotoLightbox handle extra d2/v2 pho
       { default: PhotoCard },
       { default: SplitWingCard },
       { default: PhotoLightbox },
+      { default: GalleryOptionsBar },
       { resetWingOutlinesForTest },
       { useGlobalGalleryOptions },
       { usePhotoLightbox: useLb }
@@ -545,14 +584,38 @@ test('mounted PhotoCard, SplitWingCard, and PhotoLightbox handle extra d2/v2 pho
       vite.ssrLoadModule('/src/components/PhotoCard.vue'),
       vite.ssrLoadModule('/src/components/SplitWingCard.vue'),
       vite.ssrLoadModule('/src/components/PhotoLightbox.vue'),
+      vite.ssrLoadModule('/src/components/GalleryOptionsBar.vue'),
       vite.ssrLoadModule('/src/composables/useWingOutlines.js'),
       vite.ssrLoadModule('/src/composables/useGlobalGalleryOptions.js'),
       vite.ssrLoadModule('/src/composables/usePhotoLightbox.js')
     ])
 
-    const { zoomWings } = useGlobalGalleryOptions()
+    const { side, zoomWings } = useGlobalGalleryOptions()
     const lb = useLb()
     zoomWings.value = true
+
+    // 0. GalleryOptionsBar defaults to Dorsal and Ventral on desktop and 1-click toggles Split (D | V) <-> Dorsal and Ventral
+    assert.equal(side.value, 'Dorsal and Ventral')
+    const optsRoot = createNode('div')
+    const optsApp = createApp({ render: () => h(GalleryOptionsBar, { currentTab: 'Collection' }) })
+    optsApp.mount(optsRoot)
+    await nextTick()
+    const toggleDefaultBtn = findAll(optsRoot, n => n.props['data-testid'] === 'side-toggle-default')[0]
+    const toggleSplitBtn = findAll(optsRoot, n => n.props['data-testid'] === 'side-toggle-split')[0]
+    assert.ok(toggleDefaultBtn && toggleSplitBtn, 'expected 1-click quick view toggle buttons')
+    assert.equal(toggleDefaultBtn.props['aria-pressed'], true)
+    assert.equal(toggleSplitBtn.props['aria-pressed'], false)
+    toggleSplitBtn.props.onClick()
+    await nextTick()
+    assert.equal(side.value, 'Split (D | V)')
+    assert.equal(toggleDefaultBtn.props['aria-pressed'], false)
+    assert.equal(toggleSplitBtn.props['aria-pressed'], true)
+    toggleDefaultBtn.props.onClick()
+    await nextTick()
+    assert.equal(side.value, 'Dorsal and Ventral')
+    assert.equal(toggleDefaultBtn.props['aria-pressed'], true)
+    assert.equal(toggleSplitBtn.props['aria-pressed'], false)
+    optsApp.unmount()
 
     const outlinesReady = {
       CAM042423d: { file: 'D42423', w: [['fw', 'l', 'm360 320l100 0 0 110 -100 0z'], ['hw', 'l', 'm380 460l80 0 0 120 -80 0z'], ['fw', 'r', 'm510 320l100 0 0 110 -100 0z'], ['hw', 'r', 'm510 460l80 0 0 120 -80 0z']] },
@@ -770,7 +833,10 @@ test('SplitWingCard, PhotoCard, PhotoLightbox, GalleryOptionsBar, and App compil
 
   const optsBar = parse(readFileSync('src/components/GalleryOptionsBar.vue', 'utf8'), { filename: 'GalleryOptionsBar.vue' }).descriptor
   compileScript(optsBar, { id: 'opts-bar-split' })
-  assert.match(optsBar.template.content, /<option>Split \(D \| V\)<\/option>/)
+  assert.match(optsBar.template.content, /<option>Dorsal and Ventral<\/option>[\s\S]*<option>Split \(D \| V\)<\/option>[\s\S]*<option>Dorsal<\/option>[\s\S]*<option>Ventral<\/option>/)
+  assert.match(optsBar.template.content, /data-testid="side-quick-toggle"/)
+  assert.match(optsBar.template.content, /data-testid="side-toggle-default"/)
+  assert.match(optsBar.template.content, /data-testid="side-toggle-split"/)
 
   const app = parse(readFileSync('src/App.vue', 'utf8'), { filename: 'App.vue' }).descriptor
   compileScript(app, { id: 'app-split' })

@@ -1,5 +1,5 @@
 import { onActivated, onDeactivated, onUnmounted, watch, toRaw } from 'vue'
-import { useGlobalGalleryOptions } from './useGlobalGalleryOptions.js'
+import { useGlobalGalleryOptions, getDefaultSide } from './useGlobalGalleryOptions.js'
 import { VIEW_DEFAULTS, readView, writeView } from '../utils/shareView.js'
 
 // Each kept-alive tab owns its query while active. History navigation restores
@@ -7,6 +7,7 @@ import { VIEW_DEFAULTS, readView, writeView } from '../utils/shareView.js'
 export function useShareView({ slug, filters, ensureLoaded, apply }) {
   const globals = useGlobalGalleryOptions()
   const defaults = { ...VIEW_DEFAULTS, ...structuredClone(toRaw(filters.value)) }
+  const initialDefaults = { ...defaults, side: getDefaultSide() }
   let active = false
   let restoring = false
   const ownsPath = () => {
@@ -34,7 +35,7 @@ export function useShareView({ slug, filters, ensureLoaded, apply }) {
       }
       await ensureLoaded()
       if (active && ownsPath() && window.location.search === search && shared) await apply()
-      if (active && ownsPath() && !shared && JSON.stringify(values()) !== JSON.stringify(defaults)) shareUrl()
+      if (active && ownsPath() && !shared && JSON.stringify(values()) !== JSON.stringify(initialDefaults)) shareUrl()
     } catch {
       // Dataset components display their own load errors; leave the shared URL intact for retry.
     } finally { restoring = false }
