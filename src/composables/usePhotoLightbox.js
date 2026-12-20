@@ -1,31 +1,71 @@
 // Shared state for the photo lightbox (PhotoLightbox.vue, mounted once in App.vue).
 // A gallery photo opens it large with the card's other photos (dorsal, ventral) one
-// arrow key away; closing returns focus to that photo.
+// arrow key away — and optional Split (D | V) composite toggle when both sides exist;
+// closing returns focus to that photo.
 import { reactive, computed } from 'vue'
 
-const state = reactive({ open: false, photos: [], index: 0, returnFocus: null })
+const state = reactive({
+  open: false,
+  photos: [],
+  index: 0,
+  returnFocus: null,
+  splitPair: null,
+  viewMode: 'photo'
+})
 
 const current = computed(() => state.photos[state.index] || { src: '', alt: '', caption: '' })
 
 export function usePhotoLightbox() {
   // photos: [{ src, alt, caption }]; a single { src, alt, caption } also works
-  function openLightbox({ photos, index = 0, src, alt = '', caption = '' }) {
+  function openLightbox({ photos, index = 0, src, alt = '', caption = '', splitPair = null, initialView = 'photo' }) {
     const list = (photos && photos.length ? photos : [{ src, alt, caption }]).filter(p => p && p.src)
     if (!list.length) return
+    const validSplit = Boolean(splitPair?.dorsal && splitPair?.ventral && splitPair.canSplit !== false)
+    const viewMode = validSplit && initialView === 'split' ? 'split' : 'photo'
     state.returnFocus = typeof document !== 'undefined' ? document.activeElement : null
-    Object.assign(state, { photos: list, index: Math.min(Math.max(index, 0), list.length - 1), open: true })
+    Object.assign(state, {
+      photos: list,
+      index: Math.min(Math.max(index, 0), list.length - 1),
+      splitPair: validSplit ? splitPair : null,
+      viewMode,
+      open: true
+    })
   }
+
+  function setViewMode(mode) {
+    if (mode === 'split' && state.splitPair) {
+      state.viewMode = 'split'
+      return
+    }
+    state.viewMode = 'photo'
+    if (mode === 'dorsal' && state.splitPair?.dorsal?.Name) {
+      const idx = state.photos.findIndex(p => p.name === state.splitPair.dorsal.Name)
+      if (idx >= 0) state.index = idx
+    } else if (mode === 'ventral' && state.splitPair?.ventral?.Name) {
+      const idx = state.photos.findIndex(p => p.name === state.splitPair.ventral.Name)
+      if (idx >= 0) state.index = idx
+    }
+  }
+
   function step(delta) {
     const n = state.photos.length
+    if (state.viewMode === 'split' && state.splitPair) {
+      setViewMode(delta < 0 ? 'dorsal' : 'ventral')
+      return
+    }
     if (n > 1) state.index = (state.index + delta + n) % n
   }
+
   function closeLightbox() {
     if (!state.open) return
     state.open = false
+    state.splitPair = null
+    state.viewMode = 'photo'
     const el = state.returnFocus
     state.returnFocus = null
     // the opener may have unmounted meanwhile (e.g. the photo changed): only refocus it when still on the page
     if (el?.isConnected) el.focus?.({ preventScroll: true })
   }
-  return { state, current, openLightbox, step, closeLightbox }
+
+  return { state, current, openLightbox, setViewMode, step, closeLightbox }
 }

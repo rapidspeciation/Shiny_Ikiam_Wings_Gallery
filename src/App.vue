@@ -23,12 +23,14 @@ import ThemeToggle from './components/ThemeToggle.vue'
 import { useTaxonDrawer } from './composables/useTaxonDrawer.js'
 
 // Pinned in the top navbar so they stay reachable while scrolling through photos.
-const { zoomWings, showOutlines, expandPredictions, calibrateColors } = useGlobalGalleryOptions()
+const { side, zoomWings, showOutlines, expandPredictions, calibrateColors } = useGlobalGalleryOptions()
 
-// The outlines file (several MB) is fetched the first time the switch is on,
-// also when a shared link turns it on.
+// The outlines file is fetched once when either Wing outlines or Split (D | V)
+// is active so exact seam_x / layout / wing-box geometry is derived in-memory.
 const { outlineStatus, ensureOutlines } = useWingOutlines()
-watch(showOutlines, on => { if (on) ensureOutlines() }, { immediate: true })
+watch([showOutlines, side], ([outlinesOn, currentSide]) => {
+  if (outlinesOn || currentSide === 'Split (D | V)') ensureOutlines()
+}, { immediate: true })
 
 // ColorChecker LUTs load in the background whenever "Calibrate colors" is on.
 // Never overwrite calibrateColors on empty/error (preserves user preference & URL)

@@ -3,13 +3,15 @@ import Panzoom from '@panzoom/panzoom'
 import { onMounted, onBeforeUnmount, ref, reactive, computed, watch, nextTick } from 'vue'
 import { usePanzoomRegistry } from '../composables/usePanzoomRegistry.js'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
-import { getBoxes, getBoxReason, outlinesFor, driveFileId } from '../composables/useCurationData.js'
+import { getBoxes, getBoxReason, outlinesFor, driveFileId, boxKeyFromName } from '../composables/useCurationData.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
 import { useNearViewport } from '../composables/useNearViewport.js'
 import { getProxiedUrl, nextFallbackUrl, notifyTierLoaded, getProxyState, isHeicName } from '../utils/imageProxy.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
+import SplitWingCard from './SplitWingCard.vue'
 import { unionBox, unionBoxScale } from '../utils/wingBoxes.js'
+import { canUseSplitComposite, selectSplitPair, splitMetaFromOutlines } from '../utils/wingComposite.js'
 import { panzoomInteractionMode, shouldPanzoomCapturePointer } from '../utils/photoInteraction.js'
 import PredictionPanel from './PredictionPanel.vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
@@ -43,7 +45,7 @@ const releaseRetainedFilters = () => {
 }
 const syncColorFilters = () => {
   releaseRetainedFilters()
-  if (!calibrateColors.value || !nearViewport.value || !lutMap.value) return
+  if (showSplitComposite.value || !calibrateColors.value || !nearViewport.value || !lutMap.value) return
   colorFilterIds.value = shownPhotos.value.map(photo => retainColorFilter(photo.Name))
 }
 const filterStyleFor = (index) => {
@@ -349,23 +351,52 @@ const onPointerMove = (e) => {
 }
 const viewName = (photo) => /d\d*\./i.test(photo.Name) ? 'dorsal' : /v\d*\./i.test(photo.Name) ? 'ventral' : ''
 const photoCaption = (photo) => [props.item.CAM_ID, viewName(photo)].filter(Boolean).join(' ')
-// The lightbox gets all of the card's photos (dorsal and ventral,
-// whatever the Side option shows), so the arrow keys flip between them.
-const enlarge = (index, photo) => {
+const buildLightboxPhotos = (overrides = {}) => {
   const shown = shownPhotos.value
   const all = photosForSide('Dorsal and Ventral')
   const photos = all.map(p => {
     const i = shown.findIndex(q => q.Name === p.Name)
     const img = i >= 0 ? imgRefs.value[i] : null
     return {
-      src: img?.currentSrc || img?.src || resolvePhotoUrl(p.URL_to_view, p.Name),
+      src: overrides[p.Name] || img?.currentSrc || img?.src || resolvePhotoUrl(p.URL_to_view, p.Name),
       originalUrl: p.URL_to_view,
       name: p.Name,
       alt: `${photoCaption(p)}, large`,
       caption: photoCaption(p),
     }
   })
-  openLightbox({ photos, index: Math.max(0, all.findIndex(p => p.Name === photo.Name)) })
+  return { all, photos }
+}
+const lightboxSplitPair = () => {
+  const pair = candidateSplitPair.value
+  if (!pair || !splitAllowed.value) return null
+  return { dorsal: pair.dorsal, ventral: pair.ventral, camId: props.item.CAM_ID, canSplit: true }
+}
+// The lightbox gets all of the card's photos (dorsal and ventral,
+// whatever the Side option shows), so the arrow keys flip between them.
+const enlarge = (index, photo) => {
+  const { all, photos } = buildLightboxPhotos()
+  openLightbox({
+    photos,
+    index: Math.max(0, all.findIndex(p => p.Name === photo.Name)),
+    splitPair: lightboxSplitPair(),
+    initialView: 'photo'
+  })
+}
+const enlargeFromSplit = ({ side: clickedSide, dorsalSrc, ventralSrc } = {}) => {
+  const pair = candidateSplitPair.value
+  if (!pair) return
+  const overrides = {}
+  if (dorsalSrc) overrides[pair.dorsal.Name] = dorsalSrc
+  if (ventralSrc) overrides[pair.ventral.Name] = ventralSrc
+  const { all, photos } = buildLightboxPhotos(overrides)
+  const targetPhoto = clickedSide === 'Ventral' ? pair.ventral : pair.dorsal
+  openLightbox({
+    photos,
+    index: Math.max(0, all.findIndex(p => p.Name === targetPhoto.Name)),
+    splitPair: lightboxSplitPair(),
+    initialView: 'split'
+  })
 }
 const onPhotoClick = (e, index, photo) => {
   const moved = downAt ? Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) : 0
@@ -383,10 +414,11 @@ const onPhotoClick = (e, index, photo) => {
 // Zoom-to-wings keeps panzoom LIVE and just sets the initial frame. When it turns
 // on, load boxes then frame each photo; when off, reset every instance to neutral.
 watch(zoomWings, async (on) => {
+  if (showSplitComposite.value) return
   if (on) {
     await loadVisibleBoxes()
     await nextTick()
-    if (zoomWings.value) applyWingFramesAll()
+    if (zoomWings.value && !showSplitComposite.value) applyWingFramesAll()
   } else {
     pzInstances.forEach(pz => {
       if (!pz) return
@@ -399,16 +431,17 @@ watch(zoomWings, async (on) => {
 
 // Boxes are needed when overlays are on OR when zooming to wings.
 watch([showBoxes, zoomWings], ([sb, zw]) => {
-  if (sb || zw) loadVisibleBoxes()
+  if (!showSplitComposite.value && (sb || zw)) loadVisibleBoxes()
 })
 
 onMounted(async () => {
   await nextTick()
+  if (showSplitComposite.value) return
   attachPanzoomAll()
   if (showBoxes.value || zoomWings.value) {
     await loadVisibleBoxes()
     await nextTick()
-    if (zoomWings.value) applyWingFramesAll()
+    if (zoomWings.value && !showSplitComposite.value) applyWingFramesAll()
   }
 })
 
@@ -453,20 +486,42 @@ function photosForSide(side = props.side) {
 
 const shownPhotos = computed(() => photosForSide(props.side))
 
-watch([calibrateColors, nearViewport, lutMap, shownPhotos], () => {
+const candidateSplitPair = computed(() => selectSplitPair(photosForSide('Dorsal and Ventral')))
+
+const splitAllowed = computed(() => {
+  const pair = candidateSplitPair.value
+  if (!pair) return false
+  const map = outlinePhotos.value
+  if (!map) return true
+  const dMeta = splitMetaFromOutlines(map, boxKeyFromName(pair.dorsal.Name), driveFileId(pair.dorsal.URL_to_view))
+  const vMeta = splitMetaFromOutlines(map, boxKeyFromName(pair.ventral.Name), driveFileId(pair.ventral.URL_to_view))
+  return canUseSplitComposite(
+    dMeta ? { ...dMeta, explicit: true } : null,
+    vMeta ? { ...vMeta, explicit: true } : null,
+    {
+      hasDriveFileD: Boolean(driveFileId(pair.dorsal.URL_to_view)),
+      hasDriveFileV: Boolean(driveFileId(pair.ventral.URL_to_view))
+    }
+  )
+})
+
+const showSplitComposite = computed(() => props.side === 'Split (D | V)' && Boolean(candidateSplitPair.value) && splitAllowed.value)
+
+watch([calibrateColors, nearViewport, lutMap, shownPhotos, showSplitComposite], () => {
   syncColorFilters()
 }, { immediate: true })
 
-watch([() => props.item, () => props.side], async () => {
+watch([() => props.item, () => props.side, showSplitComposite], async () => {
   boxGen += 1
   for (const key of Object.keys(photoState)) delete photoState[key]
   await nextTick()
   detachPanzoomAll()
+  if (showSplitComposite.value) return
   attachPanzoomAll()
   if (showBoxes.value || zoomWings.value) {
     await loadVisibleBoxes()
     await nextTick()
-    if (zoomWings.value) applyWingFramesAll()
+    if (zoomWings.value && !showSplitComposite.value) applyWingFramesAll()
   }
 })
 </script>
@@ -475,7 +530,16 @@ watch([() => props.item, () => props.side], async () => {
   <div ref="cardRef" class="gallery-card h-100 d-flex flex-column">
     <h5 class="fw-bold text-center mt-2">{{ item.CAM_ID }}</h5>
 
-    <div class="photo-grid-container p-2">
+    <div v-if="showSplitComposite" class="photo-grid-container photo-grid-container--split p-2">
+      <SplitWingCard
+        :dorsal="candidateSplitPair.dorsal"
+        :ventral="candidateSplitPair.ventral"
+        :cam-id="item.CAM_ID"
+        :near-viewport="nearViewport"
+        @enlarge="enlargeFromSplit"
+      />
+    </div>
+    <div v-else class="photo-grid-container p-2">
        <div v-for="(photo, index) in shownPhotos" :key="index" class="img-wrapper" :class="{ 'is-loading': !loadedPhotos[photo.Name] }"
          role="button" tabindex="0" :aria-label="`Enlarge photo: ${photoCaption(photo)}`"
          @pointerdown.capture="onPointerDown" @pointermove.capture="onPointerMove" @click="onPhotoClick($event, index, photo)"
@@ -582,6 +646,9 @@ watch([() => props.item, () => props.side], async () => {
   align-content: start;   /* top-align images so cards in a row line up (don't centre in stretched height) */
   min-height: min(200px, 25vw);   /* phones: 200px left a blank band under ~110px photos */
 }
+.photo-grid-container--split {
+  display: block;
+}
 .img-wrapper {
   display: flex;
   justify-content: center;
@@ -596,6 +663,7 @@ watch([() => props.item, () => props.side], async () => {
 /* phones: dorsal over ventral at the card's full width (about 340 px each at 390 px) */
 @media (max-width: 575.98px) {
   .photo-grid-container { grid-template-columns: 1fr; padding: 0.25rem 0 !important; }
+  .photo-grid-container--split { display: block; }
   .img-wrapper:only-child { grid-column: auto; }
 }
 

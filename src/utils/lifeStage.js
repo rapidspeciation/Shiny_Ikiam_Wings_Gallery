@@ -81,7 +81,7 @@ export function resolvePhotoStage(photo, item = null, tagMap = null) {
 export function filterPhotosByStage(photos, item = null, stage = 'Adults', tagMap = null, { side = 'Dorsal and Ventral' } = {}) {
   if (!Array.isArray(photos)) return []
   const target = stage && stage !== 'All' ? STAGE_TO_CANONICAL[stage] : null
-  const applySide = stage !== 'Larvae' && stage !== 'Pupae' && side && side !== 'Dorsal and Ventral'
+  const applySide = stage !== 'Larvae' && stage !== 'Pupae' && side && side !== 'Dorsal and Ventral' && side !== 'Split (D | V)'
   return photos.filter(photo => {
     const resolved = resolvePhotoStage(photo, item, tagMap)
     if (target && resolved !== target) return false

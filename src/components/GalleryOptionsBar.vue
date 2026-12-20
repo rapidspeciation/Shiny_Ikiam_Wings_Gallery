@@ -80,9 +80,10 @@ const summary = computed(() => {
     <div class="col-12 col-md-4 col-xl-2">
       <label class="form-label small fw-bold" for="opt-side">Side</label>
       <select id="opt-side" class="form-select form-select-sm" v-model="side">
+        <option>Split (D | V)</option>
+        <option>Dorsal and Ventral</option>
         <option>Dorsal</option>
         <option>Ventral</option>
-        <option>Dorsal and Ventral</option>
       </select>
     </div>
     <div class="col-12 col-xl-6">
