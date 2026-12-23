@@ -22,13 +22,13 @@ const resolve = (topPredictions, extra = {}) =>
   resolveConfirmarVisualCard(manifest, { topPredictions, locale: 'en', baseUrl: BASE, ...extra })
 const P = (name, p, subspecies = []) => ({ name, p, subspecies })
 
-test('the manifest has 101 pairs, 73 with a guide, and all 74 English plates are on disk', () => {
+test('the manifest has 120 pairs, 88 with a guide, and all 91 English plates are on disk', () => {
   assert.equal(manifest.schema, 'confirmar-visual-cards/1')
-  assert.equal(Object.keys(manifest.pairs).length, 101)
+  assert.equal(Object.keys(manifest.pairs).length, 120)
   const active = Object.values(manifest.pairs).filter((p) => p.routes.some((r) => r.status === 'active'))
-  assert.equal(active.length, 73)
+  assert.equal(active.length, 88)
   const cards = Object.values(manifest.pairs).flatMap((p) => p.routes.filter((r) => r.status === 'active'))
-  assert.equal(cards.length, 74)
+  assert.equal(cards.length, 91)
   for (const route of cards) {
     const asset = route.assets.en
     const url = resolveAssetUrl(asset, '')
@@ -241,12 +241,30 @@ test('the manifest loads once under the base path and retries after a failure', 
     fail = false
     const m = await loadConfirmarManifest(BASE)
     await loadConfirmarManifest(BASE)
-    assert.equal(m.counts.active_cards, 74)
+    assert.equal(m.counts.active_cards, 91)
     assert.deepEqual(calls, [`${BASE}confirmar/confirmar_visual_manifest.json`, `${BASE}confirmar/confirmar_visual_manifest.json`])
   } finally {
     globalThis.fetch = realFetch
     resetConfirmarManifestCache()
   }
+})
+
+test('Wave 8 regional complements (w4_10+w8_04, w3a_05+w8b_03) and dorsal/ventral cards route cleanly', () => {
+  const aeriaWest = resolve([P('Aeria eurimedia', 0.6), P('Scada zibia', 0.3)], { sideAndes: 'West' })
+  assert.equal(aeriaWest.cardId, 'w4_10')
+  const aeriaEast = resolve([P('Aeria eurimedia', 0.6), P('Scada zibia', 0.3)], { sideAndes: 'East' })
+  assert.equal(aeriaEast.cardId, 'w8_04')
+  assert.equal(aeriaEast.viewBadge, 'Dorsal & ventral views')
+
+  const mechEast = resolve([P('Mechanitis lysimnia', 0.6), P('Mechanitis polymnia', 0.3)], { sideAndes: 'East' })
+  assert.equal(mechEast.cardId, 'w3a_05')
+  const mechWest = resolve([P('Mechanitis lysimnia', 0.6), P('Mechanitis polymnia', 0.3)], { sideAndes: 'West' })
+  assert.equal(mechWest.cardId, 'w8b_03')
+  assert.equal(mechWest.viewBadge, 'Dorsal & ventral views')
+
+  const hamadryas = resolve([P('Hamadryas amphinome', 0.6), P('Hamadryas arinome', 0.3)], { sideAndes: 'East' })
+  assert.equal(hamadryas.cardId, 'w8f_03')
+  assert.equal(hamadryas.viewBadge, 'Ventral view only')
 })
 
 // The AI Identifier's guide flow: the side chosen on the card, through the same router
