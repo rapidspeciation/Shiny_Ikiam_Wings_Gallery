@@ -615,7 +615,8 @@ export function computeSplitCompositeLayout({
 /**
  * How far the split view can be zoomed out and moved, from the layout it opens with (scale 1).
  * `width`/`height`: the stage.
- *   { left, right, top, bottom } the area both photos cover around the stage, in stage pixels at scale 1;
+ *   { left, right }              the photos' outer edges, in stage pixels at scale 1;
+ *   { top, bottom }              the area they cover above and below, at least the stage;
  *   reach                        the longer half, from the seam to its photo's outer edge;
  *   minScale                     the scale at which all of it fits with the seam in the middle (1 when it already fits).
  */
@@ -630,8 +631,8 @@ export function splitPanArea(layout, width, height) {
   const top = Math.min(0, left.ty, right.ty)
   const bottom = Math.max(height, left.ty + left.height, right.ty + right.height)
   return {
-    left: Math.min(0, half - reachLeft),
-    right: Math.max(width, half + reachRight),
+    left: half - reachLeft,
+    right: half + reachRight,
     top,
     bottom,
     reach,

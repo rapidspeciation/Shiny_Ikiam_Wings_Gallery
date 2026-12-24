@@ -253,6 +253,8 @@ test('the photos can be moved over the stage but not off it', () => {
   assert.equal(x(2, -9999), -950)
   assert.equal(x(1, 9999), 100)
   approx(x(uneven.minScale, 9999), 0, 1e-9)                  // fully out: the seam in the middle
+  // a left photo that ends 100 px inside the opening frame: zoomed in, its edge still stops at the frame's
+  assert.equal(clampSplitPan({ ...uneven, left: 100 }, 1000, 600, { scale: 2, x: 9999, y: 0 }).x, 150)
   assert.deepEqual(clampSplitPan(null, 1000, 600, { scale: 1, x: 5, y: 6 }), { x: 5, y: 6 })
 })
 
