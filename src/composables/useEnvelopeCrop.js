@@ -56,14 +56,18 @@ export function envelopeCrop(entry, natural, padding = ENVELOPE_PADDING) {
   return [clamp01(l - dx), clamp01(t - dy), clamp01(r + dx), clamp01(b + dy)]
 }
 
-/** The part of an envelope that fills a wide, low strip edge to edge: from just below its upper edge,
- *  where the code and the name are written. Whole when the envelope is itself wide and low. */
+// Where the strip sits between the envelope's upper (0) and lower (1) end. Upright writing starts near
+// the top, sideways writing sits around the middle; a strip a little above the middle meets both.
+export const STRIP_POSITION = 0.35
+
+/** The part of an envelope that fills a wide, low strip edge to edge, placed where the writing is.
+ *  Whole when the envelope is itself wide and low. */
 export function stripCrop(crop, natural, frame, turn = 0) {
   if (!isValidCrop(crop) || ![natural?.width, natural?.height, frame?.width, frame?.height].every(positive)) return null
   const [l, t, r, b] = crop, whole = b - t
   const height = (r - l) * natural.width * (frame.height / frame.width) / natural.height
   if (height >= whole) return crop
-  const skip = Math.min(whole * 0.05, whole - height)
+  const skip = (whole - height) * STRIP_POSITION
   return turn === 180 ? [l, b - skip - height, r, b - skip] : [l, t + skip, r, t + skip + height]
 }
 

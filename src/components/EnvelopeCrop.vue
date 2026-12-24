@@ -1,6 +1,6 @@
 <script setup>
-// The envelope beside the wings (Envelope + D | V); on phones a strip above them, filled with the upper
-// part of the envelope. A click opens the whole envelope large.
+// The envelope beside the wings (Envelope + D | V); on phones a strip above them, filled with the
+// written part of the envelope. A click opens the whole envelope large.
 import { computed } from 'vue'
 import CropFrame from './CropFrame.vue'
 import { envelopeCrop } from '../composables/useEnvelopeCrop.js'

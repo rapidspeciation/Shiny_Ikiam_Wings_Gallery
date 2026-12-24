@@ -12,7 +12,7 @@ const props = defineProps({
   alt: { type: String, default: '' },
   crop: { type: [Array, Function], required: true },
   turn: { type: Number, default: 0 },
-  strip: { type: Boolean, default: false },  // fill a wide, low frame with the upper part of the crop
+  strip: { type: Boolean, default: false },  // fill a wide, low frame with the written part of the crop
   filter: { type: String, default: '' },
   width: { type: Number, default: 0 },       // a fixed frame skips measuring
   height: { type: Number, default: 0 }
