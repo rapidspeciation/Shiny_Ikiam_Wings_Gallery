@@ -8,7 +8,9 @@ import { createServer } from 'vite'
 import {
   canUseSplitComposite,
   computePhotoSplitMeta,
+  clampSplitPan,
   computeSplitCompositeLayout,
+  splitPanArea,
   DEFAULT_SEAM_X,
   evaluateSplitEligibility,
   HEIGHT_SCALE_MAX,
@@ -210,6 +212,41 @@ test('computeSplitCompositeLayout frames left-shifted tray (seam_x ~ 0.38) in bo
   approx(fullTray.right.tx + 0.3785 * fullTray.right.width, 0, 0.2)
   approx(fullTray.left.ty + 0.5 * fullTray.left.height, 270, 0.2)
   approx(fullTray.right.ty + 0.5 * fullTray.right.height, 270, 0.2)
+})
+
+test('zooming out of "Zoom to wings" ends at the whole photos, with the seam in the middle', () => {
+  // Stage 1000 x 600. Left photo 1500 x 1000 px from x = -300; right photo 1500 x 1000 from the seam -700
+  const layout = {
+    left: { tx: -300, ty: -200, width: 1500, height: 1000, mirror: false },
+    right: { tx: -700, ty: -250, width: 1500, height: 1000, mirror: false }
+  }
+  // left reaches 800 px from the seam, right 800; top -250, bottom 800
+  assert.deepEqual(splitPanArea(layout, 1000, 600), { left: -300, right: 1300, top: -250, bottom: 800, minScale: 600 / 1050 })
+  // the same photos mirrored about the seam cover the same area
+  const mirrored = {
+    left: { ...layout.left, tx: 1200, mirror: true },
+    right: { ...layout.right, tx: 800, mirror: true }
+  }
+  assert.deepEqual(splitPanArea(mirrored, 1000, 600), splitPanArea(layout, 1000, 600))
+  // photos that already fit cannot shrink into an empty frame
+  const whole = { left: { tx: 0, ty: 50, width: 1000, height: 500, mirror: false }, right: { tx: -500, ty: 50, width: 1000, height: 500, mirror: false } }
+  assert.deepEqual(splitPanArea(whole, 1000, 600), { left: 0, right: 1000, top: 0, bottom: 600, minScale: 1 })
+  assert.equal(splitPanArea(null, 1000, 600), null)
+  assert.equal(splitPanArea(layout, 0, 0), null)
+})
+
+test('the photos can be moved over the stage but not off it', () => {
+  const area = { left: -300, right: 1300, top: -250, bottom: 800, minScale: 600 / 1050 }
+  const at = (scale, x, y) => clampSplitPan(area, 1000, 600, { scale, x, y })
+  assert.deepEqual(at(1, 0, 0), { x: 0, y: 0 })              // the opening view is always allowed
+  assert.deepEqual(at(1, 120, -80), { x: 120, y: -80 })      // and moves with the pointer
+  assert.deepEqual(at(1, 9999, 9999), { x: 300, y: 250 })    // up to the photos' edges
+  assert.deepEqual(at(1, -9999, -9999), { x: -300, y: -200 })
+  assert.deepEqual(at(2, 9999, -9999), { x: 550, y: -350 })
+  const out = at(area.minScale, 400, 400)                    // all of it in view: centred
+  approx(out.x, 0, 1e-9)
+  approx(out.y, 25, 1e-9)
+  assert.deepEqual(clampSplitPan(null, 1000, 600, { scale: 1, x: 5, y: 6 }), { x: 5, y: 6 })
 })
 
 test('computeSplitCompositeLayout mirrors 2-wing left-facing ventral (layout === "l") and right-facing dorsal (layout === "r")', () => {

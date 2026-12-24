@@ -329,7 +329,7 @@ function onKey(e) {
             Show split tray
           </button>
           <button
-            v-if="isSplitView && splitZoomScale > 1.05"
+            v-if="isSplitView && Math.abs(splitZoomScale - 1) > 0.05"
             type="button"
             class="btn btn-sm btn-outline-light lb-btn"
             data-testid="lb-reset-zoom-btn"

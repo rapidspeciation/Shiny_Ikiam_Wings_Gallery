@@ -8,7 +8,7 @@ import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useColorCalibration } from '../composables/useColorCalibration.js'
 import { driveViewUrl, getProxiedUrl, getProxyState, isHeicName, nextFallbackUrl, notifyTierLoaded } from '../utils/imageProxy.js'
 import { panzoomInteractionMode, shouldPanzoomCapturePointer } from '../utils/photoInteraction.js'
-import { canUseSplitComposite, computeSplitCompositeLayout, resolveSideSplitMeta, splitMetaFromOutlines } from '../utils/wingComposite.js'
+import { canUseSplitComposite, clampSplitPan, computeSplitCompositeLayout, resolveSideSplitMeta, splitMetaFromOutlines, splitPanArea } from '../utils/wingComposite.js'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 
 const props = defineProps({
@@ -220,6 +220,11 @@ const layout = computed(() => {
   })
 })
 
+// Scale 1 is the view it opens with ("Zoom to wings" or the whole photos). Zooming out from there uncovers the
+// rest of the two photos (they are cut only at the seam, see .split-stage--live) until they fit whole.
+const panArea = computed(() => splitPanArea(layout.value, stageSize.width, stageSize.height))
+const fitScale = computed(() => panArea.value?.minScale ?? 1)
+
 const bothSettled = computed(() =>
   (sideLoaded.Dorsal || sideError.Dorsal || failedHeic.Dorsal) &&
   (sideLoaded.Ventral || sideError.Ventral || failedHeic.Ventral)
@@ -293,7 +298,7 @@ let pzInstance = null
 
 const syncInteractionMode = (pz, scale = pz?.getScale?.() ?? 1) => {
   if (!pz) return
-  const { disablePan, touchAction, cursor } = panzoomInteractionMode(scale, pz._baseScale || 1)
+  const { disablePan, touchAction, cursor } = panzoomInteractionMode(scale / fitScale.value, 1 / fitScale.value)
   pz.setOptions({
     disablePan,
     touchAction: props.lightbox ? 'none' : touchAction,
@@ -303,11 +308,12 @@ const syncInteractionMode = (pz, scale = pz?.getScale?.() ?? 1) => {
 
 const resetZoom = ({ animate = true } = {}) => {
   if (!pzInstance) return
-  pzInstance._baseScale = 1
   pzInstance.reset({ animate })
   syncInteractionMode(pzInstance, 1)
   emit('zoom-change', 1)
 }
+
+const clampPan = (view) => clampSplitPan(panArea.value, stageSize.width, stageSize.height, view)
 
 const attachPanzoom = () => {
   if (!props.enablePanzoom || pzInstance) return
@@ -316,17 +322,19 @@ const attachPanzoom = () => {
 
   const pz = Panzoom(el, {
     maxScale: 8,
-    minScale: props.lightbox ? 1 : 0.5,
+    minScale: fitScale.value,
     touchAction: props.lightbox ? 'none' : 'pan-y',
     disablePan: true,
     cursor: 'zoom-in',
-    noBind: true
+    noBind: true,
+    setTransform: (layer, { scale, x, y }) => {
+      const at = clampPan({ scale, x, y })
+      layer.style.transform = `scale(${scale}) translate(${at.x}px, ${at.y}px)`
+    }
   })
-  pz._baseScale = 1
 
   if (!props.lightbox) {
     register(pz, () => {
-      pz._baseScale = 1
       pz.reset({ animate: true })
       syncInteractionMode(pz, 1)
       emit('zoom-change', 1)
@@ -344,8 +352,8 @@ const attachPanzoom = () => {
       activeTouchIds.add(e.pointerId)
       if (!props.lightbox && !shouldPanzoomCapturePointer({
         pointerType: e.pointerType,
-        scale: pz.getScale(),
-        baseScale: pz._baseScale || 1,
+        scale: pz.getScale() / fitScale.value,
+        baseScale: 1 / fitScale.value,
         activeTouchCount: activeTouchIds.size
       })) {
         pendingFirstTouch = e
@@ -398,10 +406,14 @@ const attachPanzoom = () => {
   el.addEventListener('panzoomchange', (e) => {
     const scale = e.detail?.scale || 1
     el.style.setProperty('--pz-scale', String(scale))
+    // Panzoom goes on from where the photos were drawn, not from where the pointer asked them to be
+    const at = clampPan(e.detail)
+    if (Math.abs(at.x - e.detail.x) > 0.01 || Math.abs(at.y - e.detail.y) > 0.01) {
+      pz.pan(at.x, at.y, { force: true, animate: false, silent: true })
+    }
     emit('zoom-change', scale)
   }, { signal })
   el.addEventListener('panzoomreset', () => {
-    pz._baseScale = 1
     syncInteractionMode(pz, 1)
     emit('zoom-change', 1)
   }, { signal })
@@ -417,6 +429,14 @@ const detachPanzoom = () => {
   if (!props.lightbox) unregister(pzInstance)
   pzInstance = null
 }
+
+// The photos arrived or the card changed size
+watch(panArea, () => {
+  if (!pzInstance) return
+  pzInstance.setOptions({ minScale: fitScale.value })
+  pzInstance.zoom(pzInstance.getScale(), { animate: false })
+  syncInteractionMode(pzInstance)
+})
 
 // Reset manual pan/zoom offset whenever Zoom-to-wings toggles so the new framing is centered.
 watch(effectiveZoom, () => {
@@ -545,6 +565,7 @@ defineExpose({ resetZoom })
     :class="{
       'split-stage--publication': anonymous,
       'split-stage--lightbox': lightbox,
+      'split-stage--live': enablePanzoom,
       'is-loading': !bothSettled
     }"
     :role="interactive ? 'button' : undefined"
@@ -851,6 +872,16 @@ defineExpose({ resetZoom })
   background: rgba(128, 128, 128, 0.42);
   pointer-events: none;
   z-index: 2;
+}
+
+/* With pan and zoom each photo is cut only at the seam: the stage cuts the rest, so zooming out uncovers it */
+.split-stage--live .split-half { overflow: visible; }
+.split-stage--live .split-half--left { clip-path: inset(-1000% 0 -1000% -1000%); }
+.split-stage--live .split-half--right { clip-path: inset(-1000% -1000% -1000% 0); }
+.split-stage--live .split-half--left::after {
+  top: -1000%;
+  bottom: -1000%;
+  width: calc(1px / var(--pz-scale, 1));
 }
 
 .split-loading-overlay {

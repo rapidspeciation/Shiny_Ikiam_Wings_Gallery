@@ -611,3 +611,42 @@ export function computeSplitCompositeLayout({
     zoomed: true,
   }
 }
+
+/**
+ * How far the split view can be zoomed out and moved, from the layout it opens with (scale 1).
+ * `width`/`height`: the stage. The seam stays the middle of the area, so both halves zoom out together:
+ *   { left, right, top, bottom } the area both photos cover around the stage, in stage pixels at scale 1;
+ *   minScale                     the scale at which all of it fits (1 when the photos already fit).
+ */
+export function splitPanArea(layout, width, height) {
+  if (!layout?.left || !layout?.right || !(width > 0) || !(height > 0)) return null
+  const { left, right } = layout
+  const half = width / 2
+  // Each photo's outer edge, measured from the seam (a mirrored photo extends to the left of its tx)
+  const reachLeft = half - (left.mirror ? left.tx - left.width : left.tx)
+  const reachRight = right.mirror ? right.tx : right.tx + right.width
+  const reach = Math.max(half, reachLeft, reachRight)
+  const top = Math.min(0, left.ty, right.ty)
+  const bottom = Math.max(height, left.ty + left.height, right.ty + right.height)
+  return {
+    left: half - reach,
+    right: half + reach,
+    top,
+    bottom,
+    minScale: Math.min(1, half / reach, height / (bottom - top)),
+  }
+}
+
+/**
+ * Keep the photos over the stage: the nearest allowed pan for Panzoom's `scale(s) translate(x, y)` about the
+ * stage's centre. A direction in which the area is smaller than the stage is centred.
+ */
+export function clampSplitPan(area, width, height, { scale, x, y }) {
+  if (!area) return { x, y }
+  const axis = (value, from, to, size) => {
+    const visible = size / scale
+    if (to - from <= visible) return (size - from - to) / 2
+    return clamp(value, (size + visible) / 2 - to, (size - visible) / 2 - from)
+  }
+  return { x: axis(x, area.left, area.right, width), y: axis(y, area.top, area.bottom, height) }
+}

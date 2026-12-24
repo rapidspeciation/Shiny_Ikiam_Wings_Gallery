@@ -48,8 +48,8 @@ jobs:
         run: node scripts/fetch-app-readings.mjs
 
       # Find the paper envelope in photos added since the last run, for the "Envelope + D | V" view.
-      # Newest photos first; a photo not reached or not downloaded is tried again next week, and any
-      # problem keeps the current envelope_boxes.json.
+      # Newest photos first; a photo not reached or not downloaded is tried again next week; boxes
+      # already in envelope_boxes.json stay as they are.
       - name: Find the envelope in new photos
         continue-on-error: true
         timeout-minutes: 7

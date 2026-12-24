@@ -12,7 +12,8 @@ same detector and the same crop rule (`envelope_det.onnx`, src/lib/ocr/envelope.
      are not downloaded again every week.
 
 A photo that cannot be downloaded is tried again next time. Boxes already in the file are never changed
-while their photo is still the one in the gallery. Any problem leaves the files as they were.
+while their photo is still the one in the gallery. What was found is saved every 50 photos, so a run cut short
+keeps it; a file that cannot be read, or a detector that cannot be downloaded, leaves both files as they were.
 
     pip install -r scripts/requirements.txt onnxruntime
     python scripts/sync_envelope_boxes.py [--max-photos 400] [--time-budget-sec 240] [--dry-run]
@@ -262,6 +263,8 @@ def run(
     def refill() -> None:
         while len(in_flight) < 2 * max(1, workers):
             if over_budget():
+                if not summary["stopped_by_time_budget"] and (summary["added"] or summary["without_envelope"]):
+                    save()  # the downloads still running may outlast the workflow's limit
                 summary["stopped_by_time_budget"] = True
                 return
             rec = next(queue, None)

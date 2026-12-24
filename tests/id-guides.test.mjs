@@ -73,8 +73,8 @@ test('none without a question, a guide or an Ecuadorian specimen', () => {
   for (const bad of [null, {}, { species: [] }]) assert.deepEqual(guides(item(DORIS), bad), [])
   for (const none of [null, {}]) assert.deepEqual(specimenGuides(none, item(DORIS), p), [])
   // a pair with only a note ("cannot be told apart in photos") has no plate to show
-  const held = Object.values(manifest.pairs).find(x => x.routes.every(r => r.status !== 'active') && !/ .* /.test(x.species_a + ' '))
-  if (held) assert.deepEqual(cards(item(held.species_a), pred([held.species_b, 0.9])), [])
+  assert.equal(guideQuestions(item('Brevioleria aelia'), pred(['Brevioleria arzalia', 0.9])).length, 1)
+  assert.deepEqual(cards(item('Brevioleria aelia'), pred(['Brevioleria arzalia', 0.9])), [])
 })
 
 test('the strip renders on a card and never in Publication view', async () => {

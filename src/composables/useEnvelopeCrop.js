@@ -1,6 +1,6 @@
 // The specimen's paper envelope, cut from its own photo.
 //
-// public/data/envelope_boxes.json (scripts/export-envelope-boxes.py):
+// public/data/envelope_boxes.json (scripts/export-envelope-boxes.py; new photos every week, scripts/sync_envelope_boxes.py):
 //   { sizes: [[W, H], ...], photos: { "<photo>": [file ID, left, top, right, bottom, size index, turn?] } }
 // Boxes are fractions of the photo as shown. A photo without a valid box, or whose file or shape is
 // not the one the box was read on, simply has no envelope: nothing is ever guessed from the wings.
