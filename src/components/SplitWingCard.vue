@@ -298,9 +298,9 @@ let pzInstance = null
 
 const syncInteractionMode = (pz, scale = pz?.getScale?.() ?? 1) => {
   if (!pz) return
-  const { disablePan, touchAction, cursor } = panzoomInteractionMode(scale / fitScale.value, 1 / fitScale.value)
+  const { touchAction, cursor } = panzoomInteractionMode(scale / fitScale.value, 1 / fitScale.value)
   pz.setOptions({
-    disablePan,
+    disablePan: scale <= fitScale.value * 1.001,   // nothing is out of view
     touchAction: props.lightbox ? 'none' : touchAction,
     cursor
   })
@@ -407,11 +407,12 @@ const attachPanzoom = () => {
     const scale = e.detail?.scale || 1
     el.style.setProperty('--pz-scale', String(scale))
     // Panzoom goes on from where the photos were drawn, not from where the pointer asked them to be
-    const at = clampPan(e.detail)
-    if (Math.abs(at.x - e.detail.x) > 0.01 || Math.abs(at.y - e.detail.y) > 0.01) {
+    const now = pz.getPan()
+    const at = clampPan({ scale: pz.getScale(), ...now })
+    if (Math.abs(at.x - now.x) > 0.01 || Math.abs(at.y - now.y) > 0.01) {
       pz.pan(at.x, at.y, { force: true, animate: false, silent: true })
     }
-    emit('zoom-change', scale)
+    emit('zoom-change', scale, Math.hypot(at.x, at.y) > 1)
   }, { signal })
   el.addEventListener('panzoomreset', () => {
     syncInteractionMode(pz, 1)

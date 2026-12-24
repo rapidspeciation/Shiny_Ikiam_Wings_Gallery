@@ -27,7 +27,7 @@ const stage = ref(null)
 const splitCardRef = ref(null)
 const full = ref(false)
 const showTray = ref(false)
-const splitZoomScale = ref(1)
+const splitMoved = ref(false)   // zoomed or dragged away from the view it opened with
 const peekOriginal = ref(false)
 const heicFailed = ref(false)
 const singleFilterId = ref(null)
@@ -143,7 +143,7 @@ watch(
 )
 watch([() => state.open, () => state.index, () => state.viewMode], () => {
   heicFailed.value = false
-  splitZoomScale.value = 1
+  splitMoved.value = false
   if (isSplitView.value) full.value = false
 })
 
@@ -170,13 +170,13 @@ function switchView(mode) {
   if (mode === 'split' && !hasSplitPair.value) return
   full.value = false
   heicFailed.value = false
-  splitZoomScale.value = 1
+  splitMoved.value = false
   setViewMode(mode)
 }
 
 function resetSplitZoom() {
   splitCardRef.value?.resetZoom?.({ animate: true })
-  splitZoomScale.value = 1
+  splitMoved.value = false
 }
 
 // keys are read on the document: a click on the photo leaves focus on the page body
@@ -184,7 +184,7 @@ watch(() => state.open, (on) => {
   document.body.style.overflow = on ? 'hidden' : ''
   full.value = false
   showTray.value = false
-  splitZoomScale.value = 1
+  splitMoved.value = false
   peekOriginal.value = false
   heicFailed.value = false
   if (on) {
@@ -278,7 +278,7 @@ function onKey(e) {
               :dorsal-filter-id="peekOriginal ? null : splitDorsalFilterId"
               :ventral-filter-id="peekOriginal ? null : splitVentralFilterId"
               loading="eager"
-              @zoom-change="splitZoomScale = $event"
+              @zoom-change="(scale, panned) => { splitMoved = Boolean(panned) || Math.abs(scale - 1) > 0.05 }"
               @ineligible="invalidateSplitPair"
             />
           </div>
@@ -329,7 +329,7 @@ function onKey(e) {
             Show split tray
           </button>
           <button
-            v-if="isSplitView && Math.abs(splitZoomScale - 1) > 0.05"
+            v-if="isSplitView && splitMoved"
             type="button"
             class="btn btn-sm btn-outline-light lb-btn"
             data-testid="lb-reset-zoom-btn"

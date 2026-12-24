@@ -221,7 +221,7 @@ test('zooming out of "Zoom to wings" ends at the whole photos, with the seam in 
     right: { tx: -700, ty: -250, width: 1500, height: 1000, mirror: false }
   }
   // left reaches 800 px from the seam, right 800; top -250, bottom 800
-  assert.deepEqual(splitPanArea(layout, 1000, 600), { left: -300, right: 1300, top: -250, bottom: 800, minScale: 600 / 1050 })
+  assert.deepEqual(splitPanArea(layout, 1000, 600), { left: -300, right: 1300, top: -250, bottom: 800, reach: 800, minScale: 600 / 1050 })
   // the same photos mirrored about the seam cover the same area
   const mirrored = {
     left: { ...layout.left, tx: 1200, mirror: true },
@@ -230,13 +230,13 @@ test('zooming out of "Zoom to wings" ends at the whole photos, with the seam in 
   assert.deepEqual(splitPanArea(mirrored, 1000, 600), splitPanArea(layout, 1000, 600))
   // photos that already fit cannot shrink into an empty frame
   const whole = { left: { tx: 0, ty: 50, width: 1000, height: 500, mirror: false }, right: { tx: -500, ty: 50, width: 1000, height: 500, mirror: false } }
-  assert.deepEqual(splitPanArea(whole, 1000, 600), { left: 0, right: 1000, top: 0, bottom: 600, minScale: 1 })
+  assert.deepEqual(splitPanArea(whole, 1000, 600), { left: 0, right: 1000, top: 0, bottom: 600, reach: 500, minScale: 1 })
   assert.equal(splitPanArea(null, 1000, 600), null)
   assert.equal(splitPanArea(layout, 0, 0), null)
 })
 
 test('the photos can be moved over the stage but not off it', () => {
-  const area = { left: -300, right: 1300, top: -250, bottom: 800, minScale: 600 / 1050 }
+  const area = { left: -300, right: 1300, top: -250, bottom: 800, reach: 800, minScale: 600 / 1050 }
   const at = (scale, x, y) => clampSplitPan(area, 1000, 600, { scale, x, y })
   assert.deepEqual(at(1, 0, 0), { x: 0, y: 0 })              // the opening view is always allowed
   assert.deepEqual(at(1, 120, -80), { x: 120, y: -80 })      // and moves with the pointer
@@ -246,6 +246,13 @@ test('the photos can be moved over the stage but not off it', () => {
   const out = at(area.minScale, 400, 400)                    // all of it in view: centred
   approx(out.x, 0, 1e-9)
   approx(out.y, 25, 1e-9)
+  // a left photo much shorter than the right one (600 and 1200 px from the seam) stays in the frame too
+  const uneven = { left: -100, right: 1700, top: 0, bottom: 600, reach: 1200, minScale: 500 / 1200 }
+  const x = (scale, to) => clampSplitPan(uneven, 1000, 600, { scale, x: to, y: 0 }).x
+  assert.equal(x(2, 9999), 350)                              // its outer edge meets the frame's
+  assert.equal(x(2, -9999), -950)
+  assert.equal(x(1, 9999), 100)
+  approx(x(uneven.minScale, 9999), 0, 1e-9)                  // fully out: the seam in the middle
   assert.deepEqual(clampSplitPan(null, 1000, 600, { scale: 1, x: 5, y: 6 }), { x: 5, y: 6 })
 })
 
