@@ -16,6 +16,15 @@ function clean(value) {
   return ['', 'na', 'none', 'null'].includes(text.toLowerCase()) ? '' : text
 }
 
+/** "Genus epithet", not a family or tribe, a bare genus, or "Genus sp." */
+export function isSpeciesName(value) {
+  const parts = clean(value).split(' ')
+  return parts.length >= 2 && !/[()]/.test(parts.join('')) && !/^(sp|spp)\.?$/i.test(parts[1])
+}
+
+/** Family, subfamily and tribe names are not set in italics. */
+export const isAboveGenus = (value) => /\((family|subfamily|tribe)\)|^\S+(idae|inae|ini)$/i.test(clean(value))
+
 export function canonicalTaxon(value) {
   const text = clean(value)
   return TAXON_ALIASES[text.toLowerCase()] || text

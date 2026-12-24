@@ -6,6 +6,7 @@ import { useDataset } from './composables/useDataset.js'
 import { preloadBoxes, getChecklist } from './composables/useCurationData.js'
 import { useWingOutlines } from './composables/useWingOutlines.js'
 import { useColorCalibration } from './composables/useColorCalibration.js'
+import { isSplitSide } from './utils/galleryViews.js'
 import { extractGoogleDriveFileId, checkAllTiers } from './utils/imageProxy.js'
 
 import CollectionTab from './components/CollectionTab.vue'
@@ -21,6 +22,11 @@ import ColorCalibrationDefs from './components/ColorCalibrationDefs.vue'
 import SettingsMenu from './components/SettingsMenu.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import { useTaxonDrawer } from './composables/useTaxonDrawer.js'
+import PublicationView from './components/PublicationView.vue'
+import { usePublicationView } from './composables/usePublicationView.js'
+
+// ?publication=1: a page with one approved, anonymous specimen instead of the gallery
+const { publication } = usePublicationView()
 
 // Pinned in the top navbar so they stay reachable while scrolling through photos.
 const { side, zoomWings, showOutlines, expandPredictions, calibrateColors } = useGlobalGalleryOptions()
@@ -29,8 +35,8 @@ const { side, zoomWings, showOutlines, expandPredictions, calibrateColors } = us
 // is active so exact seam_x / layout / wing-box geometry is derived in-memory.
 const { outlineStatus, ensureOutlines } = useWingOutlines()
 watch([showOutlines, side], ([outlinesOn, currentSide], prev) => {
-  if (outlinesOn || currentSide === 'Split (D | V)') {
-    const userToggledOn = Boolean(prev) && ((outlinesOn && !prev[0]) || (currentSide === 'Split (D | V)' && prev[1] !== 'Split (D | V)'))
+  if (outlinesOn || currentSide === 'Split (D | V)' || isSplitSide(currentSide)) {
+    const userToggledOn = Boolean(prev) && ((outlinesOn && !prev[0]) || (isSplitSide(currentSide) && !isSplitSide(prev[1])))
     ensureOutlines(undefined, { force: userToggledOn && outlineStatus.value === 'error' })
   }
 }, { immediate: true })
@@ -122,6 +128,7 @@ attachGlobalListeners()
 const { ensureLoaded } = useDataset('collection', './data/collection.json')
 
 onMounted(async () => {
+  if (publication.value) return
   window.addEventListener('popstate', onPopState)   // back/forward updates the tab
   try {
     const data = await ensureLoaded()
@@ -134,7 +141,7 @@ onMounted(async () => {
   } catch { /* dataset load handled elsewhere */ }
 
   // Warm wing boxes (needed immediately with Zoom to wings default ON) and the
-  // region checklist (used when Show predictions opens) without blocking initial paint.
+  // region checklist (used when All predictions opens) without blocking initial paint.
   preloadBoxes()
   const warmIdle = () => { getChecklist().catch(() => {}) }
   if (typeof requestIdleCallback === 'function') requestIdleCallback(warmIdle, { timeout: 3000 })
@@ -143,7 +150,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div>
+  <PublicationView v-if="publication" />
+  <div v-else>
     <a class="visually-hidden-focusable skip-link" href="#main-task" @click.prevent="skipToMain">{{ skipLabel }}</a>
     <!-- Navbar -->
     <!-- Collapses below xl: from md the tabs and switches wrapped into a ~170 px sticky bar -->
@@ -211,7 +219,7 @@ onMounted(async () => {
             </span>
             <div class="form-check form-switch mb-0">
               <input class="form-check-input" type="checkbox" role="switch" id="navShowPred" v-model="expandPredictions">
-              <label class="form-check-label small text-light text-nowrap" for="navShowPred">Show predictions</label>
+              <label class="form-check-label small text-light text-nowrap" for="navShowPred">All predictions</label>
             </div>
             <button type="button" class="btn btn-sm btn-outline-light nav-icon-btn" aria-label="Reset zoom" title="Reset zoom" @click="resetAll">
               <!-- arrow-counterclockwise (Bootstrap Icons, MIT) -->

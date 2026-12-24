@@ -1,0 +1,31 @@
+{
+ "version": 1,
+ "note": "Pictures inspected at full resolution and free of handwriting, labels, digits, barcodes and QR codes. Publication view draws nothing else. clip: the inspected part of the photo [left, top, right, bottom]; a miniature shows its wing box only.",
+ "reviewed": "2026-12-23",
+ "pairs": [
+  {
+   "dorsal": {
+    "file": "1B3GhKECMxJbWe_-wEO3zjm3LPPiJn1hZ",
+    "clip": [
+     0.28,
+     0.25,
+     0.69,
+     0.73
+    ]
+   },
+   "ventral": {
+    "file": "1oTZ0lkXnTqCqYTFUNSXVQElby33S-4np",
+    "clip": [
+     0.28,
+     0.25,
+     0.69,
+     0.73
+    ]
+   }
+  }
+ ],
+ "miniatures": {
+  "Mechanitis mazaeus": "124uz96gh84rFNOVsh7jU7vJAoffqenJ5",
+  "Mechanitis polymnia": "1v6CAxzaCyL6PEEJ50aFl7BhPFTDtpk2q"
+ }
+}

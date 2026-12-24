@@ -221,5 +221,5 @@ test('useTheme follows live system matchMedia changes, persists manual overrides
 test('PredictionPanel only binds aria-controls when the controlled body exists', () => {
   const panel = parse(readFileSync('src/components/PredictionPanel.vue', 'utf8'), { filename: 'PredictionPanel.vue' }).descriptor
   compileScript(panel, { id: 'panel-aria-controls' })
-  assert.match(panel.template.content, /:aria-controls="\(open && bodyMounted\) \? 'pred-body-' \+ camid : undefined"/)
+  assert.match(panel.template.content, /:aria-controls="\(open && bodyMounted\) \? 'pred-body-' \+ uid : undefined"/)
 })

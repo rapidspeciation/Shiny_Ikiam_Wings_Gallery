@@ -1,3 +1,5 @@
+import { VIEW_SIDES } from './galleryViews.js'
+
 export const VIEW_DEFAULTS = {
   columns: 'Auto', sortBy: 'Preservation_date', sortOrder: 'desc',
   side: 'Dorsal and Ventral', onlyPhotos: true, onePerSubspecies: false,
@@ -7,7 +9,7 @@ export const VIEW_DEFAULTS = {
 const choices = {
   columns: ['Auto', '1', '2', '3'],
   sortBy: ['Preservation_date', 'CAM_ID', 'Row Number', 'ModelConfidence', 'SexConfidence'],
-  sortOrder: ['asc', 'desc'], side: ['Dorsal and Ventral', 'Split (D | V)', 'Dorsal', 'Ventral'],
+  sortOrder: ['asc', 'desc'], side: VIEW_SIDES,
   sex: ['male and female', 'male', 'female'],
   mutant: ['All', 'Yes', 'No', 'Check', 'NA'],
   modelVsRecorded: ['All', 'Differs', 'Matches', 'No prediction', 'Sex differs', 'Sex matches', 'No sex prediction']

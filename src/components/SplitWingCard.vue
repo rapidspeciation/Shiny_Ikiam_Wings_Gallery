@@ -26,10 +26,21 @@ const props = defineProps({
   lightbox: { type: Boolean, default: false },
   externalFilters: { type: Boolean, default: false },
   dorsalFilterId: { type: String, default: null },
-  ventralFilterId: { type: String, default: null }
+  ventralFilterId: { type: String, default: null },
+  // Publication view: neutral texts, no links out, and only the approved part of each photo is drawn
+  subject: { type: String, default: '' },
+  dorsalClip: { type: Array, default: null },
+  ventralClip: { type: Array, default: null }
 })
 
 const emit = defineEmits(['enlarge', 'ineligible', 'zoom-change'])
+
+const anonymous = computed(() => Boolean(props.dorsalClip && props.ventralClip))
+const altFor = (side) => anonymous.value
+  ? `${side === 'Dorsal' ? 'Dorsal' : 'Ventral'} wings of ${props.subject || 'the specimen'}`
+  : `${props.camId || (side === 'Dorsal' ? props.dorsal : props.ventral).Name} ${side.toLowerCase()}`
+const pct = (v) => `${Math.round(v * 1e4) / 100}%`
+const clipStyle = (clip) => (clip ? { clipPath: `inset(${pct(clip[1])} ${pct(1 - clip[2])} ${pct(1 - clip[3])} ${pct(clip[0])})` } : null)
 
 const { register, unregister } = usePanzoomRegistry()
 const globalOptions = useGlobalGalleryOptions()
@@ -75,8 +86,8 @@ const resolveUrl = (photo) => {
 
 const dorsalSrc = computed(() => resolveUrl(props.dorsal))
 const ventralSrc = computed(() => resolveUrl(props.ventral))
-const dorsalOriginalHref = computed(() => (props.dorsal?.URL_to_view ? driveViewUrl(props.dorsal.URL_to_view) : ''))
-const ventralOriginalHref = computed(() => (props.ventral?.URL_to_view ? driveViewUrl(props.ventral.URL_to_view) : ''))
+const dorsalOriginalHref = computed(() => (!anonymous.value && props.dorsal?.URL_to_view ? driveViewUrl(props.dorsal.URL_to_view) : ''))
+const ventralOriginalHref = computed(() => (!anonymous.value && props.ventral?.URL_to_view ? driveViewUrl(props.ventral.URL_to_view) : ''))
 
 // --- ColorChecker per-side SVG filters ---
 const retainedFilters = reactive({ Dorsal: null, Ventral: null })
@@ -259,7 +270,7 @@ const onSideError = (side, event) => {
       target.src = next.url
       return
     }
-    if (isHeicName(photo.Name)) {
+    if (isHeicName(photo.Name) && !anonymous.value) {
       failedHeic[side] = true
       sideError[side] = false
       return
@@ -532,6 +543,7 @@ defineExpose({ resetZoom })
     ref="stageRef"
     class="split-stage"
     :class="{
+      'split-stage--publication': anonymous,
       'split-stage--lightbox': lightbox,
       'is-loading': !bothSettled
     }"
@@ -577,7 +589,7 @@ defineExpose({ resetZoom })
           <div
             class="split-media-frame"
             :class="{ 'split-media-frame--positioned': Boolean(layout?.left) }"
-            :style="layout?.left?.style"
+            :style="[layout?.left?.style, clipStyle(dorsalClip)]"
           >
             <img
               ref="dorsalImgRef"
@@ -591,7 +603,7 @@ defineExpose({ resetZoom })
               draggable="false"
               data-side="Dorsal"
               :data-mirrored="layout?.left?.mirror ? 'true' : undefined"
-              :alt="`${camId || dorsal.Name} dorsal`"
+              :alt="altFor('Dorsal')"
               @load="onSideLoad('Dorsal', $event)"
               @error="onSideError('Dorsal', $event)"
             >
@@ -683,7 +695,7 @@ defineExpose({ resetZoom })
           <div
             class="split-media-frame"
             :class="{ 'split-media-frame--positioned': Boolean(layout?.right) }"
-            :style="layout?.right?.style"
+            :style="[layout?.right?.style, clipStyle(ventralClip)]"
           >
             <img
               ref="ventralImgRef"
@@ -697,7 +709,7 @@ defineExpose({ resetZoom })
               draggable="false"
               data-side="Ventral"
               :data-mirrored="layout?.right?.mirror ? 'true' : undefined"
-              :alt="`${camId || ventral.Name} ventral`"
+              :alt="altFor('Ventral')"
               @load="onSideLoad('Ventral', $event)"
               @error="onSideError('Ventral', $event)"
             >

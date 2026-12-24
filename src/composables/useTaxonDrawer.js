@@ -2,6 +2,7 @@
 // in App.vue). A taxon clicked in any card's prediction table opens the drawer
 // with that specimen's photos beside reference photos of the taxon.
 import { reactive } from 'vue'
+import { isPublication } from './usePublicationView.js'
 
 const state = reactive({
   open: false,
@@ -14,6 +15,7 @@ const state = reactive({
 
 export function useTaxonDrawer() {
   function openDrawer({ item, pred, taxon, recorded }) {
+    if (isPublication()) return
     state.returnFocus = typeof document !== 'undefined' ? document.activeElement : null
     Object.assign(state, { item, pred, taxon, recorded, open: true })
   }

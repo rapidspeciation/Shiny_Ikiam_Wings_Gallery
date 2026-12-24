@@ -10,8 +10,16 @@ export const FLAG_CLIPPED_252 = 1
 export const FLAG_TOP_CROPPED = 2
 export const FLAG_TOP_PATCH_OOB = 4
 
+// A hash, not the key itself: the key is the photo's name, and element ids must not carry specimen codes.
 export function filterIdForKey(key) {
-  return `wg-cc-${String(key || '').replace(/[^A-Za-z0-9_-]/g, '_')}`
+  let a = 0x811c9dc5, b = 0x9e3779b9
+  for (const ch of String(key || '')) {
+    const c = ch.codePointAt(0)
+    a = Math.imul(a ^ c, 0x01000193) >>> 0
+    b = Math.imul(b ^ c, 0x5bd1e995) >>> 0
+    b ^= b >>> 13
+  }
+  return `wg-cc-${a.toString(36)}${(b >>> 0).toString(36)}`
 }
 
 function decodeBase6418(b64) {

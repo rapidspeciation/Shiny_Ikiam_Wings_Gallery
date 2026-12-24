@@ -1,0 +1,91 @@
+<script setup>
+// The model's leading species, one line each: wing miniature, name, bar, percentage. The recorded
+// species is always among them when it is not the model's first choice (utils/predictionPreview.js).
+import { reactive, watch } from 'vue'
+import SpeciesMiniature from './SpeciesMiniature.vue'
+import { fmtPct } from '../utils/aiCandidates.js'
+
+const props = defineProps({
+  preview: { type: Object, required: true },
+  exclude: { type: String, default: '' },
+  approved: { type: Object, default: null },
+  interactive: { type: Boolean, default: true },   // false in Publication view: nothing opens
+  nearViewport: { type: Boolean, default: true }
+})
+defineEmits(['compare'])
+
+const kinds = reactive({})   // taxon -> { source, observer }
+watch(() => props.exclude, () => { for (const k of Object.keys(kinds)) delete kinds[k] })
+const setKind = (taxon, source, observer) => { kinds[taxon] = { source, observer } }
+const hasPicture = (taxon) => kinds[taxon]?.source !== 'none'
+const seen = reactive({ near: props.nearViewport })
+watch(() => props.nearViewport, (near) => { if (near) seen.near = true })
+</script>
+
+<template>
+  <div class="pp">
+    <p v-if="preview.weak" class="pp-weak">No strong match</p>
+    <ol v-if="preview.rows.length" class="pp-list" :aria-label="interactive ? 'Species predictions' : 'Predicted species'">
+      <li v-for="row in preview.rows" :key="row.taxon" class="pp-row" :class="{ predicted: row.predicted, recorded: row.recorded, 'no-pic': !hasPicture(row.taxon) }">
+        <component :is="interactive ? 'button' : 'span'" v-if="hasPicture(row.taxon)" :type="interactive ? 'button' : undefined" class="pp-mini"
+          :aria-label="interactive ? `Compare with ${row.taxon}` : undefined" :title="interactive ? 'Compare photos' : undefined"
+          @click="interactive && $emit('compare', row.taxon)">
+          <SpeciesMiniature v-if="seen.near" :taxon="row.taxon" :exclude="exclude" :approved="approved" @kind="(source, observer) => setKind(row.taxon, source, observer)" />
+        </component>
+        <span class="pp-name">
+          <em>{{ row.taxon }}</em>
+          <span v-if="row.predicted || row.recorded || kinds[row.taxon]?.source === 'field'" class="pp-tags">
+            <span v-if="row.predicted" class="wg-tag wg-tag--predicted">Predicted</span>
+            <span v-if="row.recorded" class="wg-tag wg-tag--recorded">Recorded</span>
+            <span v-if="kinds[row.taxon]?.source === 'field'" class="pp-field" :title="`Photo: ${kinds[row.taxon].observer}, iNaturalist`">Field photo</span>
+          </span>
+        </span>
+        <button v-if="interactive && !hasPicture(row.taxon)" type="button" class="pp-compare" :aria-label="`Compare with ${row.taxon}`" @click="$emit('compare', row.taxon)">Compare</button>
+        <span v-if="row.score === null" class="pp-absent">Not in top 5</span>
+        <span v-else class="pp-score">
+          <span class="pp-bar" aria-hidden="true"><span :style="{ width: `${Math.max(2, row.score * 100)}%` }"></span></span>
+          <span class="pp-pct">{{ fmtPct(row.score) }}</span>
+        </span>
+      </li>
+    </ol>
+  </div>
+</template>
+
+<style scoped>
+.pp { text-align: left; }
+.pp-weak { margin: 0; padding: 8px 0; color: var(--wg-text-2); font-size: 0.875rem; font-weight: 600; }
+.pp-list { list-style: none; margin: 0; padding: 0; }
+.pp-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; }
+.pp-row + .pp-row { border-top: 1px solid var(--wg-line); }
+.pp-mini { position: relative; flex: none; display: block; width: 50px; height: 42px; padding: 0; border: 1px solid var(--wg-card-border); border-radius: 4px; overflow: hidden; background: var(--wg-card-2); }
+button.pp-mini { cursor: pointer; }
+button.pp-mini::before { content: ""; position: absolute; inset: -4px; }
+button.pp-mini:hover { border-color: var(--wg-focus); }
+button.pp-mini:hover :deep(.mini > *) { transform: scale(1.08); }
+button.pp-mini:active :deep(.mini > *) { transform: scale(1); }
+.pp-name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: var(--wg-text-strong); font-size: 0.9375rem; line-height: 1.25; overflow-wrap: break-word; }
+.predicted .pp-name em { font-weight: 600; }
+.pp-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.pp-field { color: var(--wg-muted); font-size: 0.75rem; }
+.pp-score { flex: none; display: flex; align-items: center; gap: 8px; }
+.pp-bar { width: 64px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--wg-bar-track); }
+.pp-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--wg-bar); }
+.predicted .pp-bar > span { background: var(--wg-predicted); }
+.recorded:not(.predicted) .pp-bar > span { background: var(--wg-recorded); }
+.pp-pct { min-width: 40px; text-align: right; font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--wg-text-strong); }
+.pp-absent { flex: none; color: var(--wg-text-3); font-size: 0.8125rem; }
+.pp-compare { flex: none; min-height: 32px; padding: 0 10px; border: 1px solid var(--wg-control-border); border-radius: 6px; background: var(--wg-card); color: var(--wg-text-strong); font-size: 0.8125rem; }
+.pp-compare:hover { border-color: var(--wg-focus); background: var(--wg-chip-bg); }
+@media (pointer: coarse) { .pp-compare { min-height: 44px; } }
+@media (max-width: 575.98px) {
+  /* the bar goes under the name, so a species name keeps one line and the percentages one column */
+  .pp-row { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 4px 10px; min-height: 52px; }
+  .pp-row.no-pic { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .pp-mini { grid-row: 1 / span 2; }
+  .pp-score { display: contents; }
+  .pp-bar { grid-row: 2; grid-column: 2; width: 100%; height: 6px; }
+  .no-pic .pp-bar { grid-column: 1; }
+  .pp-pct, .pp-absent { grid-row: 1 / span 2; grid-column: 3; }
+}
+@media (prefers-reduced-motion: reduce) { button.pp-mini:hover :deep(.mini > *) { transform: none; } }
+</style>

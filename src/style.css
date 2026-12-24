@@ -9,7 +9,7 @@
   --wg-page: #fff;             /* page behind the cards (white, as before the themes) */
   --wg-card: #fff;             /* gallery card, panels, drawers */
   --wg-card-2: #f1f3f5;        /* one step from the card: facts box, options box (1.11:1, was #f8f9fa at 1.05:1) */
-  --wg-card-border: #ced4da;   /* gallery card outline (1.49:1 on white, was #dee2e6 at 1.30:1) */
+  --wg-card-border: #868e96;   /* card and box outlines: 3.3:1 on white */
   --wg-control-border: #7a828a; /* form control edges: 3.9:1 on white, 3.5:1 on the options box */
   --wg-line: #e2e8f0;          /* soft borders, bar tracks, thumbnail placeholders */
   --wg-line-strong: #cbd5e1;   /* dashed and stronger soft borders */
@@ -23,7 +23,13 @@
   --wg-faint: #5b6b80;         /* small secondary text ("ssp.", group titles): 5.1:1 on the recorded cream row */
   --wg-sel-bg: #dcfce7;        /* selected taxon row */
   --wg-sel-hover: #d1fadf;
-  --wg-rec-bg: #fff8e1;        /* recorded taxon row */
+  --wg-rec-bg: #eef4ff;        /* recorded taxon row */
+  --wg-recorded: #0a58ca;      /* RECORDED: what the database says. 6.4:1 on the card */
+  --wg-predicted: #166534;     /* PREDICTED: what the model says. 7.1:1 on the card */
+  --wg-differs: #92400e;       /* the two disagree: 6.4:1 on its fill */
+  --wg-differs-bg: #fef3c7;
+  --wg-bar: #64748b;           /* prediction bars, 4.8:1 on the card */
+  --wg-bar-track: #e2e8f0;
   --wg-warn-bg: #fefce8;
   --wg-warn-text: #854d0e;
   --wg-warn-border: #fde68a;
@@ -52,7 +58,7 @@
   --wg-page: #16191d;
   --wg-card: #23272c;
   --wg-card-2: #2e3339;
-  --wg-card-border: #6c757d;   /* >= 3:1 against the page */
+  --wg-card-border: #7d868f;   /* card and box outlines: 4.0:1 on the card */
   --wg-control-border: #7a828a;
   --wg-line: #495057;
   --wg-line-strong: #5c636a;
@@ -66,7 +72,13 @@
   --wg-faint: #b8c0c7;         /* 4.8:1 on the amber recorded row inside the facts box */
   --wg-sel-bg: rgba(34, 197, 94, 0.22);
   --wg-sel-hover: rgba(34, 197, 94, 0.3);
-  --wg-rec-bg: rgba(245, 158, 11, 0.2);
+  --wg-rec-bg: rgba(110, 168, 254, 0.16);
+  --wg-recorded: #8fbcff;
+  --wg-predicted: #86efac;
+  --wg-differs: #fcd34d;
+  --wg-differs-bg: #45370d;
+  --wg-bar: #a3acb5;
+  --wg-bar-track: #495057;
   --wg-warn-bg: rgba(250, 204, 21, 0.12);
   --wg-warn-text: #fde68a;
   --wg-warn-border: #a16207;
@@ -95,6 +107,33 @@
 .wg-box {
   background: var(--wg-card-2);
 }
+
+/* ---- Specimen card: header, then wings and decisions. In the focused view the predictions sit
+   beside the wings (never below), so the wings keep their size and the card fits a laptop screen.
+   Shared by PhotoCard and PublicationView. ---- */
+.gallery-card.spec-card { display: flex; flex-direction: column; gap: 10px; padding: 10px; text-align: left; }
+.spec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 28px; }
+.spec-title { flex: 1 1 auto; min-width: 0; margin: 0; color: var(--wg-text-strong); font-size: 1.125rem; font-weight: 700; line-height: 1.3; }
+.spec-title small { color: var(--wg-text-3); font-size: 0.9375rem; font-weight: 400; }
+.spec-code { color: var(--wg-text-3); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.spec-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; }
+.spec-media { min-width: 0; container-type: inline-size; }
+.spec-decision { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.gallery-card.spec-card .spec-envelope { height: 112px; }
+@media (min-width: 576px) { .gallery-card.spec-card .spec-envelope { height: 160px; } }
+@media (min-width: 1280px) {
+  .spec-card.focused .spec-main { grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; }
+  .spec-card.focused .spec-main.with-envelope { grid-template-columns: 230px minmax(0, 1fr) 380px; }
+  .spec-card.focused .spec-envelope { height: 100%; min-height: 0; }
+  /* 3:2, but never taller than the screen below the navbar */
+  .spec-card.focused .split-stage { aspect-ratio: auto; height: clamp(414px, min(66.67cqw, 100vh - 190px), 900px); }
+}
+/* small outlined labels: what the database says, what the model says, and that they disagree */
+.wg-tag { flex: none; display: inline-block; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font-size: 0.75rem; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.wg-tag--recorded { color: var(--wg-recorded); }
+.wg-tag--predicted { color: var(--wg-predicted); }
+.wg-tag--differs { color: var(--wg-differs); background: var(--wg-differs-bg); }
+.wg-tag--quiet { color: var(--wg-text-3); }
 
 body {
   margin: 0;

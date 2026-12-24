@@ -1,7 +1,9 @@
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, useId, onActivated, onDeactivated, onBeforeUnmount } from 'vue'
 import PhotoCard from './PhotoCard.vue'
 import { scrollToResults } from '../utils/scrollToResults.js'
+import { forgetGrid, reportGrid, specimenEnvelope, useEnvelopeCrop } from '../composables/useEnvelopeCrop.js'
+import { isFocusedView } from '../utils/galleryViews.js'
 
 const props = defineProps({
   loading: Boolean,
@@ -28,6 +30,31 @@ const countLine = computed(() => {
 })
 
 defineEmits(['loadMore'])
+
+// The envelope view is offered only while a specimen on the page has an envelope (GalleryOptionsBar).
+const gridId = useId()
+const { manifest } = useEnvelopeCrop()
+let onPage = true
+const report = () => {
+  if (!onPage) return
+  if (props.items?.length && manifest.value) reportGrid(gridId, props.items.some(item => specimenEnvelope(manifest.value, item.all_photos)))
+  else forgetGrid(gridId)
+}
+watch([() => props.items, manifest], report, { immediate: true })
+onActivated(() => { onPage = true; report() })
+onDeactivated(() => { onPage = false; forgetGrid(gridId) })
+onBeforeUnmount(() => forgetGrid(gridId))
+
+// One specimen across the page. Switching keeps the specimen being looked at in place.
+const focused = computed(() => isFocusedView(props.side, props.columns))
+watch(focused, async () => {
+  const cards = [...(resultsEl.value?.querySelectorAll?.('.grid-item') || [])]
+  const top = 64
+  if (!cards.length || resultsEl.value.getBoundingClientRect().top > top) return
+  const card = cards.find(el => el.getBoundingClientRect().bottom > top + 80)
+  await nextTick()
+  card?.scrollIntoView({ block: 'start' })
+}, { flush: 'pre' })
 
 const resultsEl = ref(null)
 watch(() => props.scrollKey, async () => {
@@ -56,7 +83,7 @@ watch(() => props.scrollKey, async () => {
       <p v-if="!hideCount && totalCount > 0" class="text-center text-body-secondary mb-3">{{ countLine }}</p>
 
       <!-- Dynamic Grid System -->
-      <div class="custom-grid" :class="`cols-${columns}`">
+      <div class="custom-grid" :class="focused ? 'cols-1' : `cols-${columns}`">
         <div class="grid-item" v-for="item in items" :key="item.CAM_ID">
           <PhotoCard :item="item" :side="side" />
         </div>
@@ -80,7 +107,7 @@ watch(() => props.scrollKey, async () => {
   align-items: start;   /* opening one card's predictions does not stretch its row neighbours */
 }
 /* cards never force the column wider than the screen */
-.grid-item { min-width: 0; }
+.grid-item { min-width: 0; scroll-margin-top: 62px; }   /* clears the sticky navbar */
 
 /* 1 Column */
 .cols-1 { grid-template-columns: 1fr; }

@@ -1,8 +1,10 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useMediaQuery } from '../composables/useMediaQuery.js'
+import { useEnvelopeCrop } from '../composables/useEnvelopeCrop.js'
+import { ENVELOPE_SIDE, SPLIT_SIDE } from '../utils/galleryViews.js'
 
 const props = defineProps({ currentTab: { type: String, default: '' } })
 
@@ -19,6 +21,12 @@ const {
 } = useGlobalGalleryOptions()
 
 const { outlineStatus } = useWingOutlines()
+
+// Offered only when a specimen on the page has a valid envelope box. A shared link may ask for it
+// anyway: the cards then show D | V alone, and so does the switch.
+const { offered: envelopeOffered, ensureEnvelopes } = useEnvelopeCrop()
+onMounted(() => ensureEnvelopes())
+const splitOn = computed(() => side.value === SPLIT_SIDE || (side.value === ENVELOPE_SIDE && !envelopeOffered.value))
 
 // Only the Collection tab carries model predictions, so "Model confidence" sort is
 // offered there alone. Leaving it (or any tab without predictions) reverts the sort
@@ -80,6 +88,7 @@ const summary = computed(() => {
     <div class="col-12 col-md-4 col-xl-auto opt-col-side">
       <label class="form-label small fw-bold" for="opt-side">Side</label>
       <select id="opt-side" class="form-select form-select-sm" v-model="side">
+        <option v-if="envelopeOffered || side === ENVELOPE_SIDE">Envelope + D | V</option>
         <option>Dorsal and Ventral</option>
         <option>Split (D | V)</option>
         <option>Dorsal</option>
@@ -87,25 +96,35 @@ const summary = computed(() => {
       </select>
     </div>
     <div class="col-12 col-md-auto">
-      <div class="opt-side-seg" role="group" aria-label="Quick view toggle" data-testid="side-quick-toggle">
+      <div class="opt-side-seg" role="group" aria-label="View" data-testid="side-quick-toggle">
+        <button
+          v-if="envelopeOffered"
+          type="button"
+          class="opt-side-seg-btn"
+          :class="{ on: side === ENVELOPE_SIDE }"
+          :aria-pressed="side === ENVELOPE_SIDE"
+          data-testid="side-toggle-envelope"
+          title="One specimen at a time: envelope, wings and predictions side by side"
+          @click="side = ENVELOPE_SIDE"
+        >Envelope + D | V</button>
+        <button
+          type="button"
+          class="opt-side-seg-btn"
+          :class="{ on: splitOn }"
+          :aria-pressed="splitOn"
+          data-testid="side-toggle-split"
+          title="Dorsal left half and ventral right half as one butterfly"
+          @click="side = 'Split (D | V)'"
+        >D | V</button>
         <button
           type="button"
           class="opt-side-seg-btn"
           :class="{ on: side === 'Dorsal and Ventral' }"
           :aria-pressed="side === 'Dorsal and Ventral'"
           data-testid="side-toggle-default"
-          title="Show separate dorsal and ventral photos side by side"
+          title="Both whole photos, side by side"
           @click="side = 'Dorsal and Ventral'"
-        >Side-by-side</button>
-        <button
-          type="button"
-          class="opt-side-seg-btn"
-          :class="{ on: side === 'Split (D | V)' }"
-          :aria-pressed="side === 'Split (D | V)'"
-          data-testid="side-toggle-split"
-          title="Combine dorsal left and ventral right wings into one image"
-          @click="side = 'Split (D | V)'"
-        >Split D | V</button>
+        >Full D &amp; V</button>
       </div>
     </div>
     <div class="col-12 col-md col-xl">
@@ -221,10 +240,10 @@ details[open] > .opt-summary { border-bottom: 1px solid var(--bs-border-color); 
 }
 @media (max-width: 575.98px) {
   .opt-side-seg { display: flex; width: 100%; }
-  .opt-side-seg-btn { flex: 1 1 50%; text-align: center; }
+  .opt-side-seg-btn { flex: 1 1 auto; padding-inline: 0.4rem; text-align: center; }
 }
 @media (pointer: coarse) {
-  .opt-side-seg-btn { min-height: 44px; padding: 0 0.85rem; }
+  .opt-side-seg-btn { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .opt-side-seg-btn { transition: none; }

@@ -3,6 +3,7 @@
 // arrow key away — and optional Split (D | V) composite toggle when both sides qualify;
 // closing returns focus to that photo.
 import { reactive, computed } from 'vue'
+import { isPublication } from './usePublicationView.js'
 
 const state = reactive({
   open: false,
@@ -18,6 +19,7 @@ const current = computed(() => state.photos[state.index] || { src: '', alt: '', 
 export function usePhotoLightbox() {
   // photos: [{ src, alt, caption }]; a single { src, alt, caption } also works
   function openLightbox({ photos, index = 0, src, alt = '', caption = '', splitPair = null, initialView = 'photo' }) {
+    if (isPublication()) return
     const list = (photos && photos.length ? photos : [{ src, alt, caption }]).filter(p => p && p.src)
     if (!list.length) return
     const validSplit = Boolean(splitPair?.dorsal && splitPair?.ventral && splitPair.canSplit !== false)

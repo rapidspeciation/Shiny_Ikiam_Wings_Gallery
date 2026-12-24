@@ -15,6 +15,11 @@ import { evaluateSplitEligibility, selectSplitPair } from '../utils/wingComposit
 import { panzoomInteractionMode, shouldPanzoomCapturePointer } from '../utils/photoInteraction.js'
 import PredictionPanel from './PredictionPanel.vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
+import EnvelopeCrop from './EnvelopeCrop.vue'
+import SpecimenFacts from './SpecimenFacts.vue'
+import { specimenEnvelope, useEnvelopeCrop } from '../composables/useEnvelopeCrop.js'
+import { ENVELOPE_SIDE, isFocusedView, isSplitSide } from '../utils/galleryViews.js'
+import { isAboveGenus, recordedTaxonomy } from '../utils/taxonomy.js'
 
 const props = defineProps({
   item: Object,
@@ -22,7 +27,7 @@ const props = defineProps({
 })
 
 const { register, unregister } = usePanzoomRegistry()
-const { showBoxes, zoomWings, showOutlines, calibrateColors } = useGlobalGalleryOptions()
+const { showBoxes, zoomWings, showOutlines, calibrateColors, columns } = useGlobalGalleryOptions()
 const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
 
 // Wing outlines: one small SVG per photo, only while the card is near the viewport.
@@ -515,7 +520,7 @@ const splitDisqualified = ref(false)
 watch(
   [() => props.side, candidateSplitPair],
   ([currentSide, pair]) => {
-    if (currentSide === 'Split (D | V)' && pair) ensureOutlines()
+    if (isSplitSide(currentSide) && pair) ensureOutlines()
   },
   { immediate: true }
 )
@@ -534,8 +539,20 @@ const splitDecision = computed(() => {
   })
 })
 
-const showSplitPending = computed(() => props.side === 'Split (D | V)' && splitDecision.value.status === 'pending')
-const showSplitComposite = computed(() => props.side === 'Split (D | V)' && splitDecision.value.status === 'eligible')
+const showSplitPending = computed(() => isSplitSide(props.side) && splitDecision.value.status === 'pending')
+const showSplitComposite = computed(() => isSplitSide(props.side) && splitDecision.value.status === 'eligible')
+// Envelope + D | V: the envelope column exists only for a specimen whose own photo has a valid box
+const { manifest: envelopes } = useEnvelopeCrop()
+const envelopeRejected = ref(false)
+const envelope = computed(() => (props.side === ENVELOPE_SIDE && !envelopeRejected.value
+  ? specimenEnvelope(envelopes.value, photosForSide('Dorsal and Ventral')) : null))
+watch(() => props.item, () => { envelopeRejected.value = false })
+const enlargeEnvelope = () => { if (envelope.value) enlarge(-1, envelope.value.photo) }
+
+const focused = computed(() => isFocusedView(props.side, columns.value))
+const recorded = computed(() => recordedTaxonomy(props.item))
+const subspeciesEpithet = computed(() => recorded.value.subspecies.slice(recorded.value.species.length).trim())
+
 const splitExtras = computed(() => candidateSplitPair.value?.extras || [])
 
 watch([calibrateColors, nearViewport, lutMap, shownPhotos, showSplitComposite, showSplitPending], () => {
@@ -562,15 +579,23 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
 </script>
 
 <template>
-  <div ref="cardRef" class="gallery-card h-100 d-flex flex-column">
-    <h5 class="fw-bold text-center mt-2">{{ item.CAM_ID }}</h5>
+  <div ref="cardRef" class="gallery-card spec-card" :class="{ focused }">
+    <header class="spec-head">
+      <span v-if="recorded.species" class="wg-tag wg-tag--recorded">Recorded</span>
+      <h5 class="spec-title"><template v-if="isAboveGenus(recorded.species)">{{ recorded.species }}</template><em v-else-if="recorded.species">{{ recorded.species }}</em><template v-else>No species recorded</template><small v-if="subspeciesEpithet">{{ subspeciesEpithet.startsWith('ssp') ? ' ' : ' ssp. ' }}<em>{{ subspeciesEpithet }}</em></small></h5>
+      <span class="spec-code">{{ item.CAM_ID }}</span>
+    </header>
 
-    <div v-if="showSplitPending" class="photo-grid-container photo-grid-container--split p-2">
+    <div class="spec-main" :class="{ 'with-envelope': envelope }">
+    <EnvelopeCrop v-if="envelope && nearViewport" class="spec-envelope" :photo="envelope.photo" :entry="envelope.entry" @enlarge="enlargeEnvelope" @reject="envelopeRejected = true" />
+    <div v-else-if="envelope" class="spec-envelope" aria-hidden="true"></div>
+    <div class="spec-media">
+    <div v-if="showSplitPending" class="photo-grid-container photo-grid-container--split">
       <div class="split-pending-placeholder" role="status" aria-label="Loading wing layout" data-testid="split-pending-placeholder">
         <span class="split-pending-spinner" aria-hidden="true" />
       </div>
     </div>
-    <div v-else-if="showSplitComposite" class="photo-grid-container photo-grid-container--split p-2">
+    <div v-else-if="showSplitComposite" class="photo-grid-container photo-grid-container--split">
       <SplitWingCard
         :dorsal="candidateSplitPair.dorsal"
         :ventral="candidateSplitPair.ventral"
@@ -591,7 +616,7 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
         </button>
       </div>
     </div>
-    <div v-else class="photo-grid-container p-2">
+    <div v-else class="photo-grid-container">
        <div v-for="(photo, index) in shownPhotos" :key="index" class="img-wrapper" :class="{ 'is-loading': !loadedPhotos[photo.Name] }"
          role="button" tabindex="0" :aria-label="`Enlarge photo: ${photoCaption(photo)}`"
          @pointerdown.capture="onPointerDown" @pointermove.capture="onPointerMove" @click="onPhotoClick($event, index, photo)"
@@ -668,24 +693,13 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
        </div>
     </div>
 
-    <div class="mt-2 text-start small wg-box p-2 rounded-bottom border-top">
-      <div class="row g-1">
-        <div :class="[item.Subspecies_Form && item.Subspecies_Form !== 'None' ? 'col-6' : 'col-12']">
-          <strong>Species:</strong><br> {{ item.Species }}
-        </div>
-        <div class="col-6" v-if="item.Subspecies_Form && item.Subspecies_Form !== 'None' && item.Subspecies_Form !== 'NA'">
-            <strong>Subsp:</strong><br> {{ item.Subspecies_Form }}
-        </div>
-        <div class="w-100"></div>
-        <div class="col-6"><strong>Sex:</strong> {{ item.Sex || 'NA' }}</div>
-        <div class="col-6"><strong>Date:</strong> {{ item.Preservation_date_formatted }}</div>
-        <div class="w-100" v-if="item.Insectary_ID || item.Mutant"></div>
-        <div class="col-6" v-if="item.Insectary_ID"><strong>Ins. ID:</strong> {{ item.Insectary_ID }}</div>
-        <div class="col-6" v-if="item.Mutant && item.Mutant !== 'NA'"><strong>Mutant:</strong> {{ item.Mutant }}</div>
-      </div>
+    </div>
 
+    <div class="spec-decision">
       <!-- Curation aid: model predictions + source cross-links -->
       <PredictionPanel :item="item" :near-viewport="nearViewport" />
+      <SpecimenFacts :item="item" />
+    </div>
     </div>
   </div>
 </template>
@@ -745,7 +759,7 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
 .img-wrapper.is-loading { aspect-ratio: 3 / 2; background: var(--wg-line); border-radius: 4px; }
 /* phones: dorsal over ventral at the card's full width (about 340 px each at 390 px) */
 @media (max-width: 575.98px) {
-  .photo-grid-container { grid-template-columns: 1fr; padding: 0.25rem 0 !important; }
+  .photo-grid-container { grid-template-columns: 1fr; }
   .photo-grid-container--split { display: block; }
   .img-wrapper:only-child { grid-column: auto; }
 }
