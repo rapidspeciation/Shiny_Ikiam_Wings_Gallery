@@ -8,6 +8,9 @@ box, frame size) plus `turned`; the transcribed handwriting never leaves the ser
     python3 scripts/export-envelope-boxes.py [--host claudeclaw] [--out public/data/envelope_boxes.json]
     python3 scripts/export-envelope-boxes.py --rows rows.json     # replay a saved dump, no ssh
 
+Those readings stop at the photos of October 2026. scripts/sync_envelope_boxes.py finds the envelope of
+every photo added since (weekly, update_data.yml); its boxes are kept here (keep_found).
+
 A box is exported only when
   * bbox_json is four finite numbers, x0 < x1 and y0 < y1, inside the frame of size_json,
   * the photo is one the Gallery already lists, under the same Drive file ID (a replaced photo
@@ -142,6 +145,20 @@ def build(rows: list, files: dict[str, set[str]]):
     return {"version": 1, "sizes": [list(s) for s in sizes], "photos": photos}, stats
 
 
+def keep_found(doc: dict, current: dict, files: dict[str, set[str]]) -> int:
+    """Carry over the current file's boxes of photos the Database Manager has none for; returns how many."""
+    kept, have = 0, {k.upper() for k in doc["photos"]}
+    for key, row in current.get("photos", {}).items():
+        if key.upper() in have or row[0] not in files.get(key.upper(), ()):
+            continue
+        size = current["sizes"][row[5]]
+        if size not in doc["sizes"]:
+            doc["sizes"].append(size)
+        doc["photos"][key] = [*row[:5], doc["sizes"].index(size), *row[6:]]
+        kept += 1
+    return kept
+
+
 def coverage(doc: dict, data_dir: Path) -> dict:
     """How much of the Collection gets an envelope."""
     keys = {k.upper(): v[0] for k, v in doc["photos"].items()}
@@ -168,10 +185,13 @@ def main() -> int:
     out = args.out or args.data / "envelope_boxes.json"
 
     rows = json.loads(args.rows.read_text()) if args.rows else fetch_rows(args.host)
-    doc, stats = build(rows, gallery_files(args.data))
+    files = gallery_files(args.data)
+    doc, stats = build(rows, files)
     if not doc["photos"]:
         print("no usable envelope boxes: the current file is kept", file=sys.stderr)
         return 1
+    if out.exists():
+        stats["kept_from_current_file"] = keep_found(doc, json.loads(out.read_text()), files)
     tmp = out.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
     os.replace(tmp, out)

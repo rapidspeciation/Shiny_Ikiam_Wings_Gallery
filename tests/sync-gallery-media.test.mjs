@@ -63,11 +63,11 @@ function makeFixtureDataDir(dir, { photos = [], insectaryRows = [], outlines = {
   }
 }
 
-test('update_data.yml and requirements.txt wire incremental sync with 30m job timeout and 540s budget', () => {
+test('update_data.yml and requirements.txt wire incremental sync with 40m job timeout and 540s budget', () => {
   const yml = readFileSync(join(REPO_ROOT, '.github/workflows/update_data.yml'), 'utf8')
   const reqs = readFileSync(join(REPO_ROOT, 'scripts/requirements.txt'), 'utf8')
 
-  assert.match(yml, /timeout-minutes:\s*30/)
+  assert.match(yml, /timeout-minutes:\s*40/)
   assert.match(yml, /pip install -r scripts\/requirements\.txt/)
   assert.match(yml, /timeout -k 15 660 python scripts\/sync_gallery_media\.py --max-photos 200 --workers 4 --time-budget-sec 540/)
   assert.match(yml, /git diff --cached --quiet/)

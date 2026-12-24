@@ -424,7 +424,7 @@ function parentSpeciesOf(taxon) {
   return parts.length >= 2 ? `${parts[0]} ${parts[1]}` : taxon.trim()
 }
 
-function findPairForSpecies(manifest, pred1, pred2) {
+export function findPairForSpecies(manifest, pred1, pred2) {
   const n1 = norm(pred1.name)
   const n2 = norm(pred2.name)
   if (!n1 || !n2 || n1 === n2) return null

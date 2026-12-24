@@ -1,7 +1,8 @@
 <script setup>
 // Model predictions on each gallery card: the leading species with wing miniatures
-// (PredictionPreview), a button for the rest (the taxonomy tree: genus > species > subspecies,
-// region browsing, how the prediction was made), and the recorded | predicted sex line.
+// (PredictionPreview), the ID guide for the species in question (IdGuideStrip), a button for the
+// rest (the taxonomy tree: genus > species > subspecies, region browsing, how the prediction was
+// made), and the recorded | predicted sex line.
 // A miniature, Compare or a taxon in the tree opens the compare drawer (TaxonDrawer).
 import { ref, shallowRef, computed, watch, toRaw, useId } from 'vue'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
@@ -11,6 +12,7 @@ import {
 import { useTaxonDrawer } from '../composables/useTaxonDrawer.js'
 import TaxonTree from './TaxonTree.vue'
 import PredictionPreview from './PredictionPreview.vue'
+import IdGuideStrip from './IdGuideStrip.vue'
 import SexStrip from './SexStrip.vue'
 import { resolveCamid } from '../utils/galleryPipeline.js'
 import { recordedTaxonomy } from '../utils/taxonomy.js'
@@ -183,6 +185,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
 
       <template v-else>
         <PredictionPreview :preview="preview" :exclude="camid || ''" :near-viewport="nearViewport" @compare="inspect" />
+        <IdGuideStrip :item="item" :pred="pred" :near-viewport="nearViewport" />
         <button v-if="moreLabel" type="button" class="pred-more" :aria-expanded="open"
           :aria-controls="(open && bodyMounted) ? 'pred-body-' + uid : undefined" @click="toggleOpen">
           <span class="chevron" :class="{ open }" aria-hidden="true">&#9656;</span><span class="pred-more-label">{{ moreLabel }}</span>

@@ -1,7 +1,7 @@
 name: Update Database
 
 on:
-  # Weekly scheduled refresh (Monday 06:00 UTC): syncs Google Sheets, Database Manager readings, and incremental R2/LUT/life-stage updates
+  # Weekly scheduled refresh (Monday 06:00 UTC): syncs Google Sheets, Database Manager readings, envelope boxes, and incremental R2/LUT/life-stage updates
   schedule:
     - cron: '0 6 * * 1'
   workflow_dispatch:
@@ -13,7 +13,7 @@ concurrency:
 jobs:
   update-data:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: write
       actions: write  # to start the site's publishing once the data is committed
@@ -46,6 +46,16 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: node scripts/fetch-app-readings.mjs
+
+      # Find the paper envelope in photos added since the last run, for the "Envelope + D | V" view.
+      # Newest photos first; a photo not reached or not downloaded is tried again next week, and any
+      # problem keeps the current envelope_boxes.json.
+      - name: Find the envelope in new photos
+        continue-on-error: true
+        timeout-minutes: 7
+        run: |
+          pip install -r scripts/requirements.txt onnxruntime
+          timeout -k 15 330 python scripts/sync_envelope_boxes.py --max-photos 400 --workers 4 --time-budget-sec 240
 
       # Incrementally encode newly added photos (Dual-Q WebP + 400 px thumb) to R2,
       # extract ColorChecker LUTs, and refresh Insectary life-stage metadata tags.

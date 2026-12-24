@@ -53,6 +53,7 @@ const hasSplitPair = computed(() => Boolean(state.splitPair) && splitEligibility
 const isSplitView = computed(() => state.viewMode === 'split' && (hasSplitPair.value || splitPending.value))
 const canShowSplitTray = computed(() => hasSplitPair.value && !splitEligibility.value.needsMirror)
 const multi = computed(() => state.photos.length > 1)
+const withPlate = computed(() => state.photos.some(p => p.download))   // an ID guide: its text runs to the edges
 
 watch([() => state.open, () => state.splitPair], ([open, pair]) => {
   if (open && pair) ensureOutlines()
@@ -251,7 +252,7 @@ function onKey(e) {
 
 <template>
   <Teleport to="body">
-    <div v-if="state.open" ref="root" class="lb-backdrop" role="dialog" aria-modal="true" :aria-label="dialogAriaLabel"
+    <div v-if="state.open" ref="root" class="lb-backdrop" :class="{ 'with-plate': withPlate }" role="dialog" aria-modal="true" :aria-label="dialogAriaLabel"
       @click.self="closeLightbox">
       <button ref="closeBtn" type="button" class="btn-close btn-close-white lb-close" aria-label="Close" @click="closeLightbox"></button>
       <figure class="lb-figure" @click.self="closeLightbox">
@@ -351,7 +352,10 @@ function onKey(e) {
             Calibrated
           </button>
           <template v-if="!isSplitView">
-            <a v-if="!heicFailed" class="lb-link" :href="openOriginalHref" target="_blank" rel="noopener noreferrer">Open original</a>
+            <a v-if="current.download" class="lb-link" :href="current.src" :download="current.download">Download</a>
+            <template v-else>
+              <a v-if="!heicFailed" class="lb-link" :href="openOriginalHref" target="_blank" rel="noopener noreferrer">Open original</a>
+            </template>
           </template>
         </figcaption>
       </figure>
@@ -394,4 +398,5 @@ function onKey(e) {
 .lb-nav:hover { background: rgba(50, 55, 62, 0.9); }
 .lb-prev { left: 0.6rem; }
 .lb-next { right: 0.6rem; }
+@media (max-width: 575.98px) { .with-plate .lb-nav { top: auto; bottom: 1rem; transform: none; } }
 </style>
