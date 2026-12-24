@@ -12,10 +12,11 @@ import { useColorCalibration } from '../composables/useColorCalibration.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { nextFallbackUrl, notifyTierLoaded, driveViewUrl, isHeicName } from '../utils/imageProxy.js'
 import { evaluateSplitEligibility } from '../utils/wingComposite.js'
+import CropFrame from './CropFrame.vue'
 import HeicPlaceholder from './HeicPlaceholder.vue'
 import SplitWingCard from './SplitWingCard.vue'
 
-const { state, current, setViewMode, invalidateSplitPair, step, closeLightbox } = usePhotoLightbox()
+const { state, current, setViewMode, showWholePhoto, invalidateSplitPair, step, closeLightbox } = usePhotoLightbox()
 const { calibrateColors, showBoxes, showOutlines } = useGlobalGalleryOptions()
 const { lutMap, retainColorFilter, releaseColorFilter } = useColorCalibration()
 const { outlinePhotos, outlineStatus, ensureOutlines } = useWingOutlines()
@@ -280,6 +281,10 @@ function onKey(e) {
               @ineligible="invalidateSplitPair"
             />
           </div>
+          <button v-else-if="state.crop" type="button" class="lb-crop" aria-label="Show the whole photo" data-testid="lb-crop" @click="showWholePhoto">
+            <CropFrame :key="current.src" :src="current.src" :original="current.originalUrl" :crop="state.crop.crop" :turn="state.crop.turn"
+              :filter="singleFilterId && !peekOriginal ? singleFilterId : ''" :alt="state.crop.label" @reject="showWholePhoto" />
+          </button>
           <div v-else-if="heicFailed && current.originalUrl" class="lb-heic">
             <HeicPlaceholder :url="current.originalUrl" />
           </div>
@@ -331,7 +336,8 @@ function onKey(e) {
           >
             Reset zoom
           </button>
-          <button v-if="!isSplitView && !heicFailed" type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="full" @click="setFull(!full)">
+          <button v-if="state.crop && !isSplitView" type="button" class="btn btn-sm btn-outline-light lb-btn" @click="showWholePhoto">Whole photo</button>
+          <button v-else-if="!isSplitView && !heicFailed" type="button" class="btn btn-sm btn-outline-light lb-btn" :aria-pressed="full" @click="setFull(!full)">
             {{ full ? 'Fit to screen' : 'Full size' }}
           </button>
           <button
@@ -369,6 +375,9 @@ function onKey(e) {
 .lb-split-pending { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; background: #14171d; border-radius: 4px; }
 .lb-spinner { width: 32px; height: 32px; border: 3px solid rgba(255, 255, 255, 0.18); border-top-color: #fff; border-radius: 50%; animation: lb-spin 0.85s linear infinite; }
 @keyframes lb-spin { to { transform: rotate(360deg); } }
+/* an envelope: whole, as large as the screen allows */
+.lb-crop { width: min(92vw, 1100px); height: var(--lb-h); padding: 0; border: 0; background: none; cursor: zoom-out; }
+.lb-crop :deep(img) { max-width: none; max-height: none; object-fit: fill; border-radius: 0; cursor: inherit; }
 .lb-heic { width: min(420px, 88vw); }
 /* natural size: the photo scrolls (and drags) inside the stage; margin auto centres a small one safely */
 .lb-stage.full { width: 96vw; height: var(--lb-h); overflow: auto; overscroll-behavior: contain; cursor: grab; }

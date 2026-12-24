@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { useGalleryTab } from '../composables/useGalleryTab.js'
 import { useCascadingFilters } from '../composables/useCascadingFilters.js'
-import { getAllPredictions, getAllSexPredictions, predictionDiffers, resolveCamid } from '../composables/useCurationData.js'
+import { getAllPredictions, getAllSexPredictions, predictionDiffers, predictionMatches, resolveCamid } from '../composables/useCurationData.js'
 import { matchesSexFilter } from '../utils/sexPrediction.js'
 import { useShareView } from '../composables/useShareView.js'
 import FilterSelect from './FilterSelect.vue'
@@ -88,7 +88,7 @@ const onShowPhotos = async () => {
       } else if (mvr === 'Differs') {
         if (!pred || !predictionDiffers(item, pred)) return false
       } else if (mvr === 'Matches') {
-        if (!pred || predictionDiffers(item, pred)) return false
+        if (!pred || !predictionMatches(item, pred)) return false
       }
     }
     if (sexFilter && sexPredictions && !matchesSexFilter(item, sexPredictions[resolveCamid(item)], mvr)) return false

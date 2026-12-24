@@ -1,8 +1,9 @@
 <script setup>
 // The model's leading species, one line each: wing miniature, name, bar, percentage. The recorded
 // species is always among them when it is not the model's first choice (utils/predictionPreview.js).
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import SpeciesMiniature from './SpeciesMiniature.vue'
+import { publicationPreview } from '../composables/usePublicationView.js'
 import { fmtPct } from '../utils/aiCandidates.js'
 
 const props = defineProps({
@@ -13,6 +14,9 @@ const props = defineProps({
   nearViewport: { type: Boolean, default: true }
 })
 defineEmits(['compare'])
+// Publication view: nothing is drawn unless every name passes the check again here
+const rows = computed(() => (props.interactive ? props.preview.rows : publicationPreview(props.preview)?.rows || []))
+const picture = computed(() => (props.interactive ? { width: 48, height: 42 } : { width: 64, height: 72 }))
 
 const kinds = reactive({})   // taxon -> { source, observer }
 watch(() => props.exclude, () => { for (const k of Object.keys(kinds)) delete kinds[k] })
@@ -23,14 +27,14 @@ watch(() => props.nearViewport, (near) => { if (near) seen.near = true })
 </script>
 
 <template>
-  <div class="pp">
+  <div class="pp" :class="{ print: !interactive }">
     <p v-if="preview.weak" class="pp-weak">No strong match</p>
-    <ol v-if="preview.rows.length" class="pp-list" :aria-label="interactive ? 'Species predictions' : 'Predicted species'">
-      <li v-for="row in preview.rows" :key="row.taxon" class="pp-row" :class="{ predicted: row.predicted, recorded: row.recorded, 'no-pic': !hasPicture(row.taxon) }">
+    <ol v-if="rows.length" class="pp-list" :aria-label="interactive ? 'Species predictions' : 'Predicted species'">
+      <li v-for="row in rows" :key="row.taxon" class="pp-row" :class="{ predicted: row.predicted, recorded: row.recorded, 'no-pic': !hasPicture(row.taxon) }">
         <component :is="interactive ? 'button' : 'span'" v-if="hasPicture(row.taxon)" :type="interactive ? 'button' : undefined" class="pp-mini"
           :aria-label="interactive ? `Compare with ${row.taxon}` : undefined" :title="interactive ? 'Compare photos' : undefined"
           @click="interactive && $emit('compare', row.taxon)">
-          <SpeciesMiniature v-if="seen.near" :taxon="row.taxon" :exclude="exclude" :approved="approved" @kind="(source, observer) => setKind(row.taxon, source, observer)" />
+          <SpeciesMiniature v-if="seen.near" :taxon="row.taxon" :exclude="exclude" :approved="approved" v-bind="picture" @kind="(source, observer) => setKind(row.taxon, source, observer)" />
         </component>
         <span class="pp-name">
           <em>{{ row.taxon }}</em>
@@ -55,11 +59,11 @@ watch(() => props.nearViewport, (near) => { if (near) seen.near = true })
 .pp { text-align: left; }
 .pp-weak { margin: 0; padding: 8px 0; color: var(--wg-text-2); font-size: 0.875rem; font-weight: 600; }
 .pp-list { list-style: none; margin: 0; padding: 0; }
-.pp-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; }
+.pp-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 3px 0; }
 .pp-row + .pp-row { border-top: 1px solid var(--wg-line); }
-.pp-mini { position: relative; flex: none; display: block; width: 50px; height: 42px; padding: 0; border: 1px solid var(--wg-card-border); border-radius: 4px; overflow: hidden; background: var(--wg-card-2); }
+/* a real 50 x 44 px button; the picture clips itself, so nothing of the tap area is cut off */
+.pp-mini { flex: none; display: flex; align-items: center; justify-content: center; min-width: 50px; min-height: 44px; padding: 0; border: 1px solid var(--wg-card-border); border-radius: 4px; background: var(--wg-card-2); }
 button.pp-mini { cursor: pointer; }
-button.pp-mini::before { content: ""; position: absolute; inset: -4px; }
 button.pp-mini:hover { border-color: var(--wg-focus); }
 button.pp-mini:hover :deep(.mini > *) { transform: scale(1.08); }
 button.pp-mini:active :deep(.mini > *) { transform: scale(1); }
@@ -69,6 +73,7 @@ button.pp-mini:active :deep(.mini > *) { transform: scale(1); }
 .pp-field { color: var(--wg-muted); font-size: 0.75rem; }
 .pp-score { flex: none; display: flex; align-items: center; gap: 8px; }
 .pp-bar { width: 64px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--wg-bar-track); }
+.print .pp-bar { width: 48px; }
 .pp-bar > span { display: block; height: 100%; border-radius: 4px; background: var(--wg-bar); }
 .predicted .pp-bar > span { background: var(--wg-predicted); }
 .recorded:not(.predicted) .pp-bar > span { background: var(--wg-recorded); }
@@ -78,14 +83,10 @@ button.pp-mini:active :deep(.mini > *) { transform: scale(1); }
 .pp-compare:hover { border-color: var(--wg-focus); background: var(--wg-chip-bg); }
 @media (pointer: coarse) { .pp-compare { min-height: 44px; } }
 @media (max-width: 575.98px) {
-  /* the bar goes under the name, so a species name keeps one line and the percentages one column */
-  .pp-row { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 4px 10px; min-height: 52px; }
-  .pp-row.no-pic { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .pp-mini { grid-row: 1 / span 2; }
-  .pp-score { display: contents; }
-  .pp-bar { grid-row: 2; grid-column: 2; width: 100%; height: 6px; }
-  .no-pic .pp-bar { grid-column: 1; }
-  .pp-pct, .pp-absent { grid-row: 1 / span 2; grid-column: 3; }
+  /* the bar goes under the percentage, so a species name keeps one line and a row stays 48 px */
+  .pp-row { padding: 1px 0; }
+  .pp-score { flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
+  .pp-bar { width: 48px; height: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { button.pp-mini:hover :deep(.mini > *) { transform: none; } }
 </style>

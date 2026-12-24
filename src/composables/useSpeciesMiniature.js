@@ -1,10 +1,10 @@
 // Loads the wing miniature of a species (utils/speciesMiniature.js), cached by canonical name.
 import { useDataset } from './useDataset.js'
-import { getAllPredictions, getBoxes, loadColorLuts } from './useCurationData.js'
+import { boxKeyFromName, getAllPredictions, getBoxes, loadColorLuts, loadOutlines } from './useCurationData.js'
 import { approvedMiniature, isPublication } from './usePublicationView.js'
 import { fieldPhotos } from '../utils/inatPhotos.js'
 import { loadTaxonNames, lookupOrder } from '../utils/taxonNames.js'
-import { indexBySpecies, miniatureKey, rankExamples, usableWingBox } from '../utils/speciesMiniature.js'
+import { approvedExampleOf, halfWingBox, indexBySpecies, miniatureKey, rankExamples, usableWingBox } from '../utils/speciesMiniature.js'
 
 const KEEP = 2      // one more than needed: the specimen on the card is never its own example
 const TRY = 12      // boxes looked up per species at most
@@ -20,13 +20,14 @@ function collectionIndex() {
 }
 
 async function museumExamples(taxon) {
-  const [index, luts, predictions] = await Promise.all([
-    collectionIndex(), loadColorLuts(), getAllPredictions().catch(() => ({})), loadTaxonNames()
+  const [index, luts, predictions, outlines] = await Promise.all([
+    collectionIndex(), loadColorLuts(), getAllPredictions().catch(() => ({})), loadOutlines().catch(() => ({})), loadTaxonNames()
   ])
   const rows = lookupOrder(taxon).flatMap(name => index.get(name.toLowerCase()) || [])
   const out = []
   for (const example of rankExamples(rows, { luts, predictions }).slice(0, TRY)) {
-    const box = usableWingBox(await getBoxes(example.name, 'current', example.file))
+    // one forewing and hindwing, so the pattern reads at this size; the whole wing box without outlines
+    const box = halfWingBox(outlines[boxKeyFromName(example.name)], example.file) || usableWingBox(await getBoxes(example.name, 'current', example.file))
     if (box) out.push({ ...example, box, source: 'museum' })
     if (out.length >= KEEP) break
   }
@@ -54,11 +55,8 @@ export async function speciesMiniature(taxon, { exclude = '', approved = null } 
 }
 
 async function approvedExample(taxon, exclude, approved) {
-  const file = approvedMiniature(approved, taxon)
-  if (!file) return null
-  const index = await collectionIndex()
-  const example = rankExamples(index.get(miniatureKey(taxon)) || [], { luts: await loadColorLuts() }).find(e => e.file === file)
-  if (!example || example.camid === exclude) return null
-  const box = usableWingBox(await getBoxes(example.name, 'current', example.file))
-  return box ? { ...example, box, source: 'museum' } : null
+  const approval = approvedMiniature(approved, taxon)
+  if (!approval) return null
+  const [index, luts] = await Promise.all([collectionIndex(), loadColorLuts()])
+  return approvedExampleOf(index.get(miniatureKey(taxon)) || [], approval, { luts, exclude })
 }

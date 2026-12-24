@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import {
   containCrop, ensureEnvelopes, envelopeCrop, envelopeFor, forgetGrid, isValidCrop, parseEnvelopeEntry, reportGrid,
-  resetEnvelopesForTest, specimenEnvelope, useEnvelopeCrop
+  resetEnvelopesForTest, specimenEnvelope, useEnvelopeCrop, stripCrop
 } from '../src/composables/useEnvelopeCrop.js'
 import { VIEW_DEFAULTS, readView, writeView } from '../src/utils/shareView.js'
 import { ENVELOPE_SIDE, isFocusedView, isSplitSide } from '../src/utils/galleryViews.js'
@@ -90,4 +90,17 @@ test('the published manifest is small, valid throughout and carries geometry onl
   // most of the Collection's photographed specimens have one, matched by file identity
   const photographed = JSON.parse(readFileSync('public/data/collection.json', 'utf8')).filter(r => r.all_photos?.length)
   assert.ok(photographed.filter(r => specimenEnvelope(data, r.all_photos)).length / photographed.length > 0.9)
+})
+
+test('the phone strip fills its width from the upper edge, turned photos from the lower one', () => {
+  const natural = { width: 2000, height: 1000 }, frame = { width: 344, height: 110 }
+  const tall = [0.1, 0.1, 0.3, 0.9]
+  const strip = stripCrop(tall, natural, frame)
+  const fit = containCrop(strip, natural, frame)
+  assert.ok(Math.abs(fit.window.width - 344) < 0.01 && Math.abs(fit.window.height - 110) < 0.01)
+  assert.ok(strip[1] >= 0.1 && strip[3] <= 0.9 && strip[1] < 0.2)
+  const turned = stripCrop(tall, natural, frame, 180)
+  assert.ok(turned[3] > 0.8 && turned[3] <= 0.9)
+  assert.deepEqual(stripCrop([0.1, 0.1, 0.9, 0.2], natural, frame), [0.1, 0.1, 0.9, 0.2])
+  assert.equal(stripCrop(tall, natural, { width: 0, height: 110 }), null)
 })

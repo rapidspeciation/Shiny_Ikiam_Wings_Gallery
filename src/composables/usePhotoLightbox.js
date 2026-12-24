@@ -11,14 +11,15 @@ const state = reactive({
   index: 0,
   returnFocus: null,
   splitPair: null,
-  viewMode: 'photo'
+  viewMode: 'photo',
+  crop: null   // { crop, turn, label }: open on one part of the photo; the rest is one click away
 })
 
 const current = computed(() => state.photos[state.index] || { src: '', alt: '', caption: '' })
 
 export function usePhotoLightbox() {
   // photos: [{ src, alt, caption }]; a single { src, alt, caption } also works
-  function openLightbox({ photos, index = 0, src, alt = '', caption = '', splitPair = null, initialView = 'photo' }) {
+  function openLightbox({ photos, index = 0, src, alt = '', caption = '', splitPair = null, initialView = 'photo', crop = null }) {
     if (isPublication()) return
     const list = (photos && photos.length ? photos : [{ src, alt, caption }]).filter(p => p && p.src)
     if (!list.length) return
@@ -30,11 +31,15 @@ export function usePhotoLightbox() {
       index: Math.min(Math.max(index, 0), list.length - 1),
       splitPair: validSplit ? splitPair : null,
       viewMode,
+      crop,
       open: true
     })
   }
 
+  function showWholePhoto() { state.crop = null }
+
   function setViewMode(mode) {
+    state.crop = null
     if (mode === 'split' && state.splitPair) {
       state.viewMode = 'split'
       return
@@ -55,6 +60,7 @@ export function usePhotoLightbox() {
   }
 
   function step(delta) {
+    state.crop = null
     const n = state.photos.length
     if (state.viewMode === 'split' && state.splitPair) {
       setViewMode(delta < 0 ? 'dorsal' : 'ventral')
@@ -68,11 +74,12 @@ export function usePhotoLightbox() {
     state.open = false
     state.splitPair = null
     state.viewMode = 'photo'
+    state.crop = null
     const el = state.returnFocus
     state.returnFocus = null
     // the opener may have unmounted meanwhile (e.g. the photo changed): only refocus it when still on the page
     if (el?.isConnected) el.focus?.({ preventScroll: true })
   }
 
-  return { state, current, openLightbox, setViewMode, invalidateSplitPair, step, closeLightbox }
+  return { state, current, openLightbox, setViewMode, showWholePhoto, invalidateSplitPair, step, closeLightbox }
 }

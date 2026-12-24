@@ -353,11 +353,9 @@ defineExpose({ rows })
 .k-all-species, .k-all-subspecies, .k-more-genera { min-height: 22px; }
 .k-all-species { padding-left: calc(6px + 1rem + 14px + .35rem); }
 .k-all-subspecies { padding-left: calc(6px + 2.3rem); }
-/* phones: the badges go under the name, so a long name is not cut to "M..." */
-@media (max-width: 575.98px) {
-  .with-badges .tt-label { flex-direction: column; align-items: flex-start; gap: 1px; }
-  .with-badges .tt-label .tt-name { max-width: 100%; }
-}
+/* in the prediction cards a name is never cut: it wraps, and its badges go under it */
+.with-badges .tt-label { flex-direction: column; align-items: flex-start; gap: 1px; }
+.with-badges .tt-label .tt-name { flex: none; max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: break-word; }
 /* narrowest phones: a shorter bar, so species names such as Peridroma chersotoides fit */
 @media (max-width: 400px) { .tt-bar { flex: 0 0 22px; } }
 /* touch screens: every row, the "+ all" rows too, is a 44 px tap target */

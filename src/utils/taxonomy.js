@@ -164,8 +164,16 @@ export function rankComparison(item, pred, rank) {
   }
 }
 
+// The card's chips and the "Model vs recorded" filter both use these two. A specimen recorded only
+// to family, tribe or genus neither agrees nor disagrees about the species.
+const comparable = (item, rank) => rank !== 'species' || isSpeciesName(recordedTaxonomy(item).species)
+
 export function predictionDiffers(item, pred, rank = 'species') {
-  return rankComparison(item, pred, rank).status === 'disagreement'
+  return comparable(item, rank) && rankComparison(item, pred, rank).status === 'disagreement'
+}
+
+export function predictionMatches(item, pred, rank = 'species') {
+  return comparable(item, rank) && ['agreement', 'synonym-only'].includes(rankComparison(item, pred, rank).status)
 }
 
 export function modelLabel(pred, rank = 'species') {

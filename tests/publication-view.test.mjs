@@ -3,15 +3,16 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import {
-  SPECIMEN_CODE_RE, approvedMiniature, approvedPair, publicationFacts, publicationRequested, publicationSpecimens, setPublicationForTest
+  SPECIMEN_CODE_RE, approvedMiniature, approvedPair, publicationFacts, publicationPreview, publicationRequested, publicationSpecimens, setPublicationForTest
 } from '../src/composables/usePublicationView.js'
 import { useTaxonDrawer } from '../src/composables/useTaxonDrawer.js'
 import { usePhotoLightbox } from '../src/composables/usePhotoLightbox.js'
+import { predictionPreview } from '../src/utils/predictionPreview.js'
 import { filterIdForKey } from '../src/utils/colorCalibration.js'
 
 const photo = (Name, id) => ({ Name, URL_to_view: `https://drive.google.com/uc?id=${id}` })
 const clip = [0.2, 0.2, 0.8, 0.8]
-const approved = { pairs: [{ dorsal: { file: 'D1', clip }, ventral: { file: 'V1', clip } }], miniatures: { 'Aa one': 'M1' } }
+const approved = { pairs: [{ dorsal: { file: 'D1', clip }, ventral: { file: 'V1', clip } }], miniatures: { 'Aa one': { file: 'M1', crop: [0.1, 0.2, 0.3, 0.4] } } }
 
 test('any value but an explicit no turns Publication view on', () => {
   for (const on of ['?publication=1', '?publication', '?publication=true', '?side=Dorsal&publication=yes']) assert.equal(publicationRequested(on), true, on)
@@ -35,7 +36,11 @@ test('only an approved pair of files, with valid clips, is drawn', () => {
   assert.equal(approvedPair(approved, photo('a', 'D1'), photo('b', 'OTHER')), null)
   assert.equal(approvedPair({ pairs: [{ dorsal: { file: 'D1' }, ventral: { file: 'V1', clip } }] }, photo('a', 'D1'), photo('b', 'V1')), null)
   for (const none of [null, {}, { pairs: 'x' }]) assert.equal(approvedPair(none, photo('a', 'D1'), photo('b', 'V1')), null)
-  assert.deepEqual([approvedMiniature(approved, 'Aa one'), approvedMiniature(approved, 'Aa two'), approvedMiniature(null, 'Aa one')], ['M1', null, null])
+  assert.deepEqual([approvedMiniature(approved, 'Aa one'), approvedMiniature(approved, 'Aa two'), approvedMiniature(null, 'Aa one'), approvedMiniature(approved, 'constructor')],
+    [{ file: 'M1', crop: [0.1, 0.2, 0.3, 0.4] }, null, null, null])
+  for (const bad of ['M1', { file: 'M1' }, { crop: clip }, { file: '', crop: clip }, ...[[0.3, 0.2, 0.1, 0.4], [0, 0, 1.1, 1], [0, 0, 1], [0, 0, NaN, 1], 'x'].map(crop => ({ file: 'M1', crop }))]) {
+    assert.equal(approvedMiniature({ miniatures: { 'Aa one': bad } }, 'Aa one'), null, JSON.stringify(bad))
+  }
   const rows = [{ all_photos: [photo('S1d.JPG', 'X'), photo('S1v.JPG', 'Y')] }, { all_photos: [photo('S2d.JPG', 'D1'), photo('S2v.JPG', 'V1')] }, {}]
   assert.deepEqual(publicationSpecimens(rows, approved).map(s => s.dorsal.Name), ['S2d.JPG'])
   assert.deepEqual(publicationSpecimens(rows, null), [])
@@ -47,6 +52,28 @@ test('the facts are a whitelist, and a text with a specimen code is dropped', ()
   assert.equal(publicationFacts({ Species: 'Aa one', Sex: 'see CAM 000002', Side_Andes: 'Center' }).sex, '')
   assert.equal(publicationFacts({ Species: 'Aa one', Side_Andes: 'NOT_FOUND' }).andes, '')
   assert.equal(SPECIMEN_CODE_RE.test('FS-0001'), true)
+})
+
+test('one unprintable name, predicted or recorded, refuses the whole specimen', () => {
+  const species = [['Aa one', 0.6], ['Aa two', 0.2]]
+  const ok = publicationPreview(predictionPreview({ Species: 'Aa five' }, { species }))
+  assert.deepEqual(ok.rows.map(r => r.taxon), ['Aa one', 'Aa two', 'Aa five'])
+  for (const bad of ['CAM000001', 'Aa CAM 000001', 'Aa one FS-0001', 'Aa one 12', '<b>Aa one</b>', 'aa one', 'see notes']) {
+    assert.equal(publicationPreview(predictionPreview({ Species: 'Aa one' }, { species: [...species, [bad, 0.1]] })), null, `predicted ${bad}`)
+    assert.equal(publicationPreview({ rows: [{ taxon: 'Aa one' }, { taxon: bad, recorded: true, pinned: true }] }), null, `recorded ${bad}`)
+    assert.equal(publicationFacts({ Species: bad }).species, '', `title ${bad}`)
+  }
+  assert.equal(publicationPreview(predictionPreview({ Species: 'Aa CAM000001' }, { species })), null)
+  assert.equal(publicationPreview({ rows: [] }), null)
+  const view = readFileSync('src/components/PublicationView.vue', 'utf8')
+  assert.match(view, /publicationPreview\(predictionPreview\([\s\S]*if \(!facts\.species \|\| !preview\) \{ status\.value = 'blocked'; return \}/)
+  assert.match(readFileSync('src/components/PredictionPreview.vue', 'utf8'), /interactive \? props\.preview\.rows : publicationPreview\(props\.preview\)/)
+})
+
+test('the published approval list is complete and valid', () => {
+  const list = JSON.parse(readFileSync('public/data/publication_approved.json', 'utf8'))
+  for (const taxon of Object.keys(list.miniatures)) assert.ok(approvedMiniature(list, taxon), taxon)
+  assert.doesNotMatch(JSON.stringify({ ...list, pairs: [], miniatures: Object.keys(list.miniatures) }), SPECIMEN_CODE_RE)
 })
 
 test('no element id is built from a specimen code', () => {

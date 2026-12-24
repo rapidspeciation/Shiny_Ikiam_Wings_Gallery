@@ -1,5 +1,5 @@
 <script setup>
-// 48 x 40 px wing picture of a species (another specimen, or a field photo). Emits `kind` with what it found.
+// 48 x 42 px wing picture of a species (another specimen, or a field photo). Emits `kind` with what it found.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import CropFrame from './CropFrame.vue'
 import { speciesMiniature } from '../composables/useSpeciesMiniature.js'
@@ -10,7 +10,9 @@ import { getProxiedUrl } from '../utils/imageProxy.js'
 const props = defineProps({
   taxon: { type: String, required: true },
   exclude: { type: String, default: '' },     // the specimen on this card
-  approved: { type: Object, default: null }   // Publication view: the approved files
+  approved: { type: Object, default: null },  // Publication view: the approved files and crops
+  width: { type: Number, default: 48 },
+  height: { type: Number, default: 42 }
 })
 const emit = defineEmits(['kind'])
 
@@ -42,14 +44,14 @@ const src = computed(() => found.value?.source === 'museum'
 </script>
 
 <template>
-  <span class="mini" :class="{ field: found?.source === 'field' }">
-    <CropFrame v-if="found?.source === 'museum'" :key="found.file" :src="src" :original="found.url" :crop="found.box" :filter="filter" :width="48" :height="40" @reject="drop" />
+  <span class="mini" :style="{ width: `${width}px`, height: `${height}px` }" :class="{ field: found?.source === 'field' }">
+    <CropFrame v-if="found?.source === 'museum'" :key="found.file" :src="src" :original="found.url" :crop="found.box" :filter="filter" :width="width" :height="height" @reject="drop" />
     <img v-else-if="found?.source === 'field'" :src="found.thumb" alt="" loading="lazy" referrerpolicy="no-referrer" @error="drop">
   </span>
 </template>
 
 <style scoped>
-.mini { display: block; width: 48px; height: 40px; overflow: hidden; }
+.mini { display: block; overflow: hidden; border-radius: 3px; }
 .mini img { width: 100%; height: 100%; object-fit: cover; }
 .mini :deep(.crop-frame), .mini > img { transition: transform 0.15s ease; }
 </style>

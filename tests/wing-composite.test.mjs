@@ -833,7 +833,7 @@ test('SplitWingCard, PhotoCard, PhotoLightbox, GalleryOptionsBar, and App compil
 
   const optsBar = parse(readFileSync('src/components/GalleryOptionsBar.vue', 'utf8'), { filename: 'GalleryOptionsBar.vue' }).descriptor
   compileScript(optsBar, { id: 'opts-bar-split' })
-  assert.match(optsBar.template.content, /<option>Dorsal and Ventral<\/option>[\s\S]*<option>Split \(D \| V\)<\/option>[\s\S]*<option>Dorsal<\/option>[\s\S]*<option>Ventral<\/option>/)
+  assert.match(optsBar.template.content, /<option value="">Both<\/option>\s*<option value="Dorsal">Dorsal only<\/option>\s*<option value="Ventral">Ventral only<\/option>\s*<\/select>/)
   assert.match(optsBar.template.content, /data-testid="side-quick-toggle"/)
   assert.match(optsBar.template.content, /data-testid="side-toggle-default"/)
   assert.match(optsBar.template.content, /data-testid="side-toggle-split"/)

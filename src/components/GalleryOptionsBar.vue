@@ -1,10 +1,10 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useGlobalGalleryOptions } from '../composables/useGlobalGalleryOptions.js'
 import { useWingOutlines } from '../composables/useWingOutlines.js'
 import { useMediaQuery } from '../composables/useMediaQuery.js'
 import { useEnvelopeCrop } from '../composables/useEnvelopeCrop.js'
-import { ENVELOPE_SIDE, SPLIT_SIDE } from '../utils/galleryViews.js'
+import { ENVELOPE_SIDE, FULL_SIDE, SPLIT_SIDE, viewLabel } from '../utils/galleryViews.js'
 
 const props = defineProps({ currentTab: { type: String, default: '' } })
 
@@ -28,6 +28,15 @@ const { offered: envelopeOffered, ensureEnvelopes } = useEnvelopeCrop()
 onMounted(() => ensureEnvelopes())
 const splitOn = computed(() => side.value === SPLIT_SIDE || (side.value === ENVELOPE_SIDE && !envelopeOffered.value))
 
+// The buttons choose how both sides are shown; the menu only narrows to one side, and "Both" goes back
+// to the view it came from.
+const lastBoth = ref(FULL_SIDE)
+watch(side, (now) => { if (!['Dorsal', 'Ventral'].includes(now)) lastBoth.value = now }, { immediate: true })
+const oneSide = computed({
+  get: () => (['Dorsal', 'Ventral'].includes(side.value) ? side.value : ''),
+  set: (value) => { side.value = value || lastBoth.value }
+})
+
 // Only the Collection tab carries model predictions, so "Model confidence" sort is
 // offered there alone. Leaving it (or any tab without predictions) reverts the sort
 // to the default so other tabs don't silently keep an inapplicable sort.
@@ -45,7 +54,7 @@ const summary = computed(() => {
   const order = sortBy.value === 'Preservation_date'
     ? (sortOrder.value === 'desc' ? 'newest first' : 'oldest first')
     : (sortOrder.value === 'desc' ? 'descending' : 'ascending')
-  const parts = [`${SORT_LABELS[sortBy.value] || sortBy.value}, ${order}`, side.value]
+  const parts = [`${SORT_LABELS[sortBy.value] || sortBy.value}, ${order}`, viewLabel(side.value)]
   if (onlyPhotos.value) parts.push('Has Photos')
   if (onePerSubspecies.value) parts.push('Unique Subsp')
   if (showBoxes.value) parts.push('Wing boxes')
@@ -87,16 +96,15 @@ const summary = computed(() => {
     </div>
     <div class="col-12 col-md-4 col-xl-auto opt-col-side">
       <label class="form-label small fw-bold" for="opt-side">Side</label>
-      <select id="opt-side" class="form-select form-select-sm" v-model="side">
-        <option v-if="envelopeOffered || side === ENVELOPE_SIDE">Envelope + D | V</option>
-        <option>Dorsal and Ventral</option>
-        <option>Split (D | V)</option>
-        <option>Dorsal</option>
-        <option>Ventral</option>
+      <select id="opt-side" class="form-select form-select-sm" v-model="oneSide">
+        <option value="">Both</option>
+        <option value="Dorsal">Dorsal only</option>
+        <option value="Ventral">Ventral only</option>
       </select>
     </div>
     <div class="col-12 col-md-auto">
-      <div class="opt-side-seg" role="group" aria-label="View" data-testid="side-quick-toggle">
+      <span id="opt-view-label" class="form-label d-block small fw-bold">View</span>
+      <div class="opt-side-seg" role="group" aria-labelledby="opt-view-label" data-testid="side-quick-toggle">
         <button
           v-if="envelopeOffered"
           type="button"
@@ -232,11 +240,11 @@ details[open] > .opt-summary { border-bottom: 1px solid var(--bs-border-color); 
 @media (min-width: 1200px) {
   .opt-col-sm { width: 5.5rem; }
   .opt-col-sort { width: 9.5rem; }
-  .opt-col-side { width: 12rem; }
+  .opt-col-side { width: 8.5rem; }
 }
 @media (min-width: 1400px) {
   .opt-col-sort { width: 10.5rem; }
-  .opt-col-side { width: 12.25rem; }
+  .opt-col-side { width: 9rem; }
 }
 @media (max-width: 575.98px) {
   .opt-side-seg { display: flex; width: 100%; }

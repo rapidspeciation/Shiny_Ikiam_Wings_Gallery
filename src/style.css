@@ -120,7 +120,21 @@
 .spec-media { min-width: 0; container-type: inline-size; }
 .spec-decision { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .gallery-card.spec-card .spec-envelope { height: 112px; }
-@media (min-width: 576px) { .gallery-card.spec-card .spec-envelope { height: 160px; } }
+/* phones: the code sits beside the Recorded tag, the name on its own line, so the wings, the predictions
+   and the sex fit one screen */
+@media (max-width: 575.98px) {
+  .gallery-card.spec-card { gap: 6px; padding: 6px 10px 10px; }
+  .spec-head { gap: 0 8px; min-height: 0; }
+  .spec-title { order: 1; flex-basis: 100%; }
+  .spec-main, .spec-decision { gap: 8px; }
+}
+/* tablets: the wings across the card; under them the envelope beside the decisions */
+@media (min-width: 576px) and (max-width: 1279.98px) {
+  .spec-card.focused .spec-main.with-envelope { grid-template-columns: minmax(180px, 34%) minmax(0, 1fr); grid-template-areas: "media media" "envelope decision"; align-items: stretch; gap: 10px 14px; }
+  .spec-main.with-envelope .spec-media { grid-area: media; }
+  .spec-main.with-envelope .spec-decision { grid-area: decision; }
+  .gallery-card.spec-card .spec-envelope { grid-area: envelope; height: 100%; min-height: 240px; }
+}
 @media (min-width: 1280px) {
   .spec-card.focused .spec-main { grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; }
   .spec-card.focused .spec-main.with-envelope { grid-template-columns: 230px minmax(0, 1fr) 380px; }

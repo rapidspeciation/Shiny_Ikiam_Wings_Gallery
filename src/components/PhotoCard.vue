@@ -17,7 +17,7 @@ import PredictionPanel from './PredictionPanel.vue'
 import { usePhotoLightbox } from '../composables/usePhotoLightbox.js'
 import EnvelopeCrop from './EnvelopeCrop.vue'
 import SpecimenFacts from './SpecimenFacts.vue'
-import { specimenEnvelope, useEnvelopeCrop } from '../composables/useEnvelopeCrop.js'
+import { envelopeCrop, specimenEnvelope, useEnvelopeCrop } from '../composables/useEnvelopeCrop.js'
 import { ENVELOPE_SIDE, isFocusedView, isSplitSide } from '../utils/galleryViews.js'
 import { isAboveGenus, recordedTaxonomy } from '../utils/taxonomy.js'
 
@@ -391,13 +391,14 @@ const lightboxSplitPair = () => {
 }
 // The lightbox gets all of the card's photos (dorsal and ventral,
 // whatever the Side option shows), so the arrow keys flip between them.
-const enlarge = (index, photo) => {
+const enlarge = (index, photo, crop = null) => {
   const { all, photos } = buildLightboxPhotos()
   openLightbox({
     photos,
     index: Math.max(0, all.findIndex(p => p.Name === photo.Name)),
     splitPair: lightboxSplitPair(),
-    initialView: 'photo'
+    initialView: 'photo',
+    crop
   })
 }
 const enlargeFromSplit = ({ side: clickedSide, dorsalSrc, ventralSrc } = {}) => {
@@ -547,7 +548,11 @@ const envelopeRejected = ref(false)
 const envelope = computed(() => (props.side === ENVELOPE_SIDE && !envelopeRejected.value
   ? specimenEnvelope(envelopes.value, photosForSide('Dorsal and Ventral')) : null))
 watch(() => props.item, () => { envelopeRejected.value = false })
-const enlargeEnvelope = () => { if (envelope.value) enlarge(-1, envelope.value.photo) }
+const enlargeEnvelope = () => {
+  if (!envelope.value) return
+  const { photo, entry } = envelope.value
+  enlarge(-1, photo, { crop: (natural) => envelopeCrop(entry, natural), turn: entry.turn, label: 'Handwritten specimen envelope' })
+}
 
 const focused = computed(() => isFocusedView(props.side, columns.value))
 const recorded = computed(() => recordedTaxonomy(props.item))
@@ -604,17 +609,16 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
         @enlarge="enlargeFromSplit"
         @ineligible="splitDisqualified = true"
       />
-      <div v-if="splitExtras.length" class="split-extras-row">
         <button
+          v-if="splitExtras.length"
           type="button"
-          class="btn btn-sm btn-outline-secondary split-extras-chip"
+          class="split-extras-chip"
           data-testid="split-extras-chip"
           :aria-label="`View ${splitExtras.length} additional ${splitExtras.length === 1 ? 'photo' : 'photos'} of ${item.CAM_ID}`"
           @click="openExtraPhoto"
         >
-          +{{ splitExtras.length }} {{ splitExtras.length === 1 ? 'photo' : 'photos' }}
+          <span>+{{ splitExtras.length }}<span class="split-extras-noun">{{ splitExtras.length === 1 ? ' photo' : ' photos' }}</span></span>
         </button>
-      </div>
     </div>
     <div v-else class="photo-grid-container">
        <div v-for="(photo, index) in shownPhotos" :key="index" class="img-wrapper" :class="{ 'is-loading': !loadedPhotos[photo.Name] }"
@@ -713,6 +717,7 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
   min-height: min(200px, 25vw);   /* phones: 200px left a blank band under ~110px photos */
 }
 .photo-grid-container--split {
+  position: relative;
   display: block;
 }
 .split-pending-placeholder {
@@ -735,17 +740,12 @@ watch([() => props.item, () => props.side, showSplitComposite, showSplitPending]
 @keyframes split-card-spin {
   to { transform: rotate(360deg); }
 }
-.split-extras-row {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 6px;
-}
-.split-extras-chip {
-  padding: 0.1rem 0.55rem;
-  font-size: 0.75rem;
-  line-height: 1.35;
-  border-radius: 999px;
-}
+/* in the corner of the photo, like the D and V badges; the 44 px button is larger than its label */
+.split-extras-chip { position: absolute; top: 0; right: 0; z-index: 4; display: flex; justify-content: flex-end; align-items: flex-start; min-width: 44px; min-height: 44px; padding: 8px; border: 0; background: none; }
+.split-extras-chip > span { padding: 1px 7px; border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 5px; background: rgba(15, 18, 24, 0.78); color: #f8fafc; font-size: 0.75rem; font-weight: 600; line-height: 1.35; }
+.split-extras-noun { white-space: pre; }
+.split-extras-chip:hover > span { background: rgb(15, 18, 24); border-color: rgba(255, 255, 255, 0.6); }
+@media (max-width: 575.98px) { .split-extras-noun { display: none; } }   /* the full label would cover a wing tip */
 .img-wrapper {
   display: flex;
   justify-content: center;

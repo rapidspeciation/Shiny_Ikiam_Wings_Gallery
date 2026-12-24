@@ -3,7 +3,7 @@
 // `crop` is [left, top, right, bottom] as fractions, or a function of the decoded size that may refuse
 // (null) once the real shape is known; then `reject` is emitted.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { containCrop } from '../composables/useEnvelopeCrop.js'
+import { containCrop, stripCrop } from '../composables/useEnvelopeCrop.js'
 import { nextFallbackUrl } from '../utils/imageProxy.js'
 
 const props = defineProps({
@@ -12,6 +12,7 @@ const props = defineProps({
   alt: { type: String, default: '' },
   crop: { type: [Array, Function], required: true },
   turn: { type: Number, default: 0 },
+  strip: { type: Boolean, default: false },  // fill a wide, low frame with the upper part of the crop
   filter: { type: String, default: '' },
   width: { type: Number, default: 0 },       // a fixed frame skips measuring
   height: { type: Number, default: 0 }
@@ -25,7 +26,7 @@ const size = computed(() => (props.width && props.height ? { width: props.width,
 const placed = computed(() => {
   if (!natural.value) return null
   const crop = typeof props.crop === 'function' ? props.crop(natural.value) : props.crop
-  return containCrop(crop, natural.value, size.value)
+  return containCrop(props.strip ? stripCrop(crop, natural.value, size.value, props.turn) : crop, natural.value, size.value)
 })
 const px = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, `${Math.round(v * 100) / 100}px`]))
 

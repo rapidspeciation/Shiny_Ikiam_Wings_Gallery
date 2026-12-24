@@ -45,6 +45,7 @@ export function predictionPreview(item, pred) {
 /** Label of the button under the rows; '' when there is nothing more to show. */
 export function disclosureLabel({ hidden, weak }, open = false) {
   if (!hidden) return ''
+  if (open) return 'Hide full list'   // it opens the whole tree, not only the hidden rows
   const noun = weak ? 'candidate' : 'lower prediction'
-  return `${open ? 'Hide' : 'Show'} ${hidden} ${noun}${hidden === 1 ? '' : 's'}`
+  return `Show ${hidden} ${noun}${hidden === 1 ? '' : 's'}`
 }

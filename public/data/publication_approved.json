@@ -1,31 +1,27 @@
 {
- "version": 1,
- "note": "Pictures inspected at full resolution and free of handwriting, labels, digits, barcodes and QR codes. Publication view draws nothing else. clip: the inspected part of the photo [left, top, right, bottom]; a miniature shows its wing box only.",
+ "version": 2,
+ "note": "Pictures inspected at full resolution and read by OCR in four orientations: free of handwriting, labels, digits, barcodes and QR codes. Publication view draws nothing else. clip and crop: the exact inspected part of the photo [left, top, right, bottom], as fractions.",
  "reviewed": "2026-12-23",
  "pairs": [
   {
    "dorsal": {
     "file": "1B3GhKECMxJbWe_-wEO3zjm3LPPiJn1hZ",
-    "clip": [
-     0.28,
-     0.25,
-     0.69,
-     0.73
-    ]
+    "clip": [0.28, 0.25, 0.69, 0.73]
    },
    "ventral": {
     "file": "1oTZ0lkXnTqCqYTFUNSXVQElby33S-4np",
-    "clip": [
-     0.28,
-     0.25,
-     0.69,
-     0.73
-    ]
+    "clip": [0.28, 0.25, 0.69, 0.73]
    }
   }
  ],
  "miniatures": {
-  "Mechanitis mazaeus": "124uz96gh84rFNOVsh7jU7vJAoffqenJ5",
-  "Mechanitis polymnia": "1v6CAxzaCyL6PEEJ50aFl7BhPFTDtpk2q"
+  "Mechanitis mazaeus": {
+   "file": "124uz96gh84rFNOVsh7jU7vJAoffqenJ5",
+   "crop": [0.3653, 0.3687, 0.4947, 0.5903]
+  },
+  "Mechanitis polymnia": {
+   "file": "1v6CAxzaCyL6PEEJ50aFl7BhPFTDtpk2q",
+   "crop": [0.3799, 0.3825, 0.4901, 0.5755]
+  }
  }
 }

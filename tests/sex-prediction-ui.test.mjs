@@ -17,12 +17,13 @@ test('sex predictions name only the uncertain state (supported ones carry no lab
   assert.equal(formatSexPrediction({ sex: 'male', confidence: 0.79, supported: true }, '').text, 'Predicted sex: Male · 79% · Uncertain')
 })
 
-test('sex filters compare predictions with the recorded sex', () => {
+test('sex filters compare trusted predictions with the recorded sex', () => {
   const item = { Sex: 'female' }
-  assert.equal(matchesSexFilter(item, { sex: 'male', confidence: 0.9 }, 'Sex differs'), true)
-  assert.equal(matchesSexFilter(item, { sex: 'female', confidence: 0.9 }, 'Sex matches'), true)
+  assert.equal(matchesSexFilter(item, { sex: 'male', confidence: 0.9, supported: true }, 'Sex differs'), true)
+  assert.equal(matchesSexFilter(item, { sex: 'male', confidence: 0.9 }, 'Sex differs'), false)
+  assert.equal(matchesSexFilter(item, { sex: 'female', confidence: 0.9, supported: true }, 'Sex matches'), true)
   assert.equal(matchesSexFilter(item, null, 'No sex prediction'), true)
-  assert.equal(matchesSexFilter({ Sex: 'NA' }, { sex: 'female', confidence: 0.9 }, 'Sex matches'), false)
+  assert.equal(matchesSexFilter({ Sex: 'NA' }, { sex: 'female', confidence: 0.9, supported: true }, 'Sex matches'), false)
 })
 
 test('sex confidence sorting keeps confident predictions above Uncertain predictions', () => {

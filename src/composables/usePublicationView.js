@@ -31,10 +31,26 @@ export function approvedPair(approved, dorsal, ventral) {
   return hit && isValidCrop(hit.dorsal.clip) && isValidCrop(hit.ventral.clip) ? { dorsal: hit.dorsal.clip, ventral: hit.ventral.clip } : null
 }
 
-/** The file approved as a species' miniature, or null (the row is then text only). */
+/** A species' approved miniature: { file, crop }, the inspected file and the exact part of it that was
+ *  inspected; null when either is missing or unusable (the row is then text only). */
 export function approvedMiniature(approved, taxon) {
-  const file = approved?.miniatures?.[taxon]
-  return typeof file === 'string' && file ? file : null
+  const miniatures = approved?.miniatures
+  const hit = miniatures && Object.hasOwn(miniatures, taxon) ? miniatures[taxon] : null
+  return typeof hit?.file === 'string' && hit.file && isValidCrop(hit.crop) ? { file: hit.file, crop: [...hit.crop] } : null
+}
+
+/** A name that may be printed: "Genus epithet ...", letters only; '' for anything else. */
+export function publicationTaxon(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return /^[A-Z][a-z]+(?: [a-z]+(?:-[a-z]+)*){1,3}$/.test(text) && !SPECIMEN_CODE_RE.test(text) ? text : ''
+}
+
+/** The prediction rows for Publication view, or null when ANY name fails the check: dropping one row
+ *  would misreport the model, so the whole specimen is refused. */
+export function publicationPreview(preview) {
+  const rows = preview?.rows
+  if (!Array.isArray(rows) || !rows.length || rows.some(row => !publicationTaxon(row?.taxon))) return null
+  return { ...preview, rows: rows.map(row => ({ ...row, taxon: publicationTaxon(row.taxon) })), leader: null }
 }
 
 /** What may be printed about a specimen: a whitelist, each text checked for a specimen code. */
@@ -42,8 +58,8 @@ export function publicationFacts(item) {
   const { species, subspecies } = recordedTaxonomy(item || {})
   const clean = (text) => (text && !SPECIMEN_CODE_RE.test(text) ? text : '')
   return {
-    species: clean(species),
-    subspecies: clean(subspecies),
+    species: publicationTaxon(species),
+    subspecies: publicationTaxon(subspecies),
     sex: clean(typeof item?.Sex === 'string' ? item.Sex : ''),
     andes: ['East', 'West'].includes(item?.Side_Andes) ? item.Side_Andes : ''
   }

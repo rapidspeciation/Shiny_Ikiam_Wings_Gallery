@@ -43,8 +43,8 @@ const pred = shallowRef(null)
 const missingReason = ref('')
 const formPred = shallowRef(null)     // model FORM prediction (polymorphic morph), or null
 const sexPred = shallowRef(null)
-const sexState = ref('none')
-const sexLine = computed(() => sexStrip(props.item, sexPred.value, recordedSpecies.value))
+const sexState = ref('loading')   // 'loading' | 'ready' | 'none' | 'error'
+const sexLine = computed(() => sexStrip(props.item, sexPred.value, recordedSpecies.value, { loading: sexState.value === 'loading' }))
 const open = ref(props.startOpen || expandPredictions.value)   // the leaders always show; "All predictions" opens the rest
 // Mount the heavy TaxonTree body only while open AND near the viewport (latched while
 // open so scrolled-past cards above never collapse and shift scroll position).
@@ -75,8 +75,7 @@ const topSpeciesName = computed(() => pred.value?.species?.[0]?.[0] || '')
 // confidence (Collection predictions have none, so their header is unchanged).
 const calibratedPct = computed(() => formatCalibratedPct(pred.value))
 
-// The "Species differs" chip uses the gallery filter's helper, minus specimens recorded only above
-// species (utils/predictionPreview.js), which the filter still lists.
+// The "Species differs" chip and the gallery filter share this helper.
 const differs = computed(() => predictionDiffers(props.item, pred.value))
 const sexDiffers = computed(() => sexState.value === 'ready' && sexLine.value.differs)
 const differsText = computed(() => formatDiffersText({
@@ -87,7 +86,7 @@ const differsText = computed(() => formatDiffersText({
 
 const preview = computed(() => predictionPreview(props.item, pred.value))
 const moreLabel = computed(() => disclosureLabel(preview.value, open.value)
-  || (pred.value?.subspecies?.length ? `${open.value ? 'Hide' : 'Show'} subspecies` : ''))
+  || (pred.value?.subspecies?.length ? `${open.value ? 'Hide' : 'Show'} full list` : ''))
 
 const publicReason = publicMissingReason
 
@@ -118,7 +117,7 @@ async function load() {
   missingReason.value = ''
   formPred.value = null
   sexPred.value = null
-  sexState.value = 'none'
+  sexState.value = 'loading'
   // A direct taxonomy prediction belongs to the AI Identifier upload flow,
   // where sex prediction is not yet supported.
   if (!props.prediction) {
@@ -162,7 +161,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
     <section class="pred-panel" aria-label="Model predictions">
       <div class="pred-head">
         <h6 class="pred-title" :title="fitNote.title">Model predictions</h6>
-        <span v-if="preview.differs && differs" class="wg-tag wg-tag--differs" :title="differsText" data-testid="species-differs">Species differs</span>
+        <span v-if="differs" class="wg-tag wg-tag--differs" :title="differsText" data-testid="species-differs">Species differs</span>
         <span v-if="state === 'ready' && calibratedPct" class="wg-tag wg-tag--predicted"
           :title="`Calibrated confidence of the top species, ${topSpeciesName}`">{{ calibratedPct }} calibrated</span>
         <span
@@ -220,7 +219,7 @@ watch([camid, () => props.prediction], load, { immediate: true })
       </template>
     </section>
 
-    <SexStrip v-if="!prediction && state !== 'loading' && sexState !== 'error'" :strip="sexLine" />
+    <SexStrip v-if="!prediction && sexState !== 'error'" :strip="sexLine" />
     <div v-else-if="sexState === 'error'" class="pred-note">Sex prediction could not be loaded.</div>
   </div>
 </template>
@@ -274,8 +273,8 @@ watch([camid, () => props.prediction], load, { immediate: true })
 .pred-form { border-top: 1px solid var(--wg-line); padding-top: 0.35rem; text-align: left; }
 /* the recorded (database) form */
 .rec-hit { background: var(--wg-rec-bg); box-shadow: inset 3px 0 0 var(--wg-recorded); border-radius: 3px; }
-/* Phones: long names wrap instead of pushing the percentages off the card. */
 @media (max-width: 576px) {
+  .pred-panel { padding-block: 4px 0; }
   .pred-tree :deep(.tt-bar) { flex-basis: 28px; }
 }
 </style>

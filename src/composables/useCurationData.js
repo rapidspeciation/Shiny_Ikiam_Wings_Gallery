@@ -14,13 +14,13 @@
 
 const BASE = import.meta.env?.BASE_URL ?? '/'
 import { resolveCamid } from '../utils/galleryPipeline.js'
-import { canonicalTaxon, predictionDiffers, rankComparison } from '../utils/taxonomy.js'
+import { canonicalTaxon, predictionDiffers, predictionMatches, rankComparison } from '../utils/taxonomy.js'
 import { loadCurrentPredictionMaps } from '../utils/predictionCoverage.js'
 import { regionSpecies, regionSubspecies } from '../utils/taxonTree.js'
 import { loadTaxonNames, lookupOrder, canonical } from '../utils/taxonNames.js'
 import { mergeGbifPresence } from '../utils/geoPrior.js'
 import { driveFileId, pickBoxes, photoOutlines } from '../utils/wingBoxes.js'
-export { resolveCamid, predictionDiffers, canonicalTaxon, rankComparison }
+export { resolveCamid, predictionDiffers, predictionMatches, canonicalTaxon, rankComparison }
 
 // Module-wide caches (one promise per file -> single fetch, deduped).
 const fileCache = new Map()

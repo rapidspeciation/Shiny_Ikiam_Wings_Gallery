@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { disclosureLabel, predictionPreview, rankedSpecies } from '../src/utils/predictionPreview.js'
-import { isAboveGenus } from '../src/utils/taxonomy.js'
-import { sexStrip } from '../src/utils/sexPrediction.js'
-import { indexBySpecies, rankExamples, usableWingBox } from '../src/utils/speciesMiniature.js'
+import { readFileSync } from 'node:fs'
+import { isAboveGenus, predictionDiffers, predictionMatches } from '../src/utils/taxonomy.js'
+import { matchesSexFilter, sexStrip } from '../src/utils/sexPrediction.js'
+import { approvedExampleOf, halfWingBox, indexBySpecies, rankExamples, usableWingBox } from '../src/utils/speciesMiniature.js'
 
 const item = (Species, extra = {}) => ({ Species, ...extra })
 const names = (p) => p.rows.map(r => r.taxon)
@@ -75,7 +76,8 @@ test('no recorded species means nothing differs; aliases count as the same speci
 test('the disclosure names what it opens: plural, singular, nothing', () => {
   assert.equal(disclosureLabel({ hidden: 4, weak: false }), 'Show 4 lower predictions')
   assert.equal(disclosureLabel({ hidden: 1, weak: false }), 'Show 1 lower prediction')
-  assert.equal(disclosureLabel({ hidden: 1, weak: true }, true), 'Hide 1 candidate')
+  assert.equal(disclosureLabel({ hidden: 1, weak: true }), 'Show 1 candidate')
+  assert.equal(disclosureLabel({ hidden: 4, weak: false }, true), 'Hide full list')
   assert.equal(disclosureLabel({ hidden: 0, weak: false }), '')
 })
 
@@ -88,6 +90,7 @@ test('the sex line only says "differs" for a recorded sex against a supported pr
     const s = sexStrip({ Sex: 'male' }, pred(over), 'Aa one')
     assert.deepEqual([s.predicted.state, s.predicted.text, s.differs], ['uncertain', 'Uncertain', false], JSON.stringify(over))
   }
+  assert.deepEqual(sexStrip({ Sex: 'male' }, null, 'Aa one', { loading: true }).predicted, { state: 'loading', text: 'Loading…', estimate: '' })
   const none = sexStrip({ Sex: 'male' }, null, 'Aa one')
   assert.deepEqual([none.predicted.text, none.differs], ['Unavailable', false])
   for (const Sex of [null, '', 'NA', 'NOT_COLLECTED']) {
@@ -105,4 +108,51 @@ test('miniatures: calibrated photos only, unflagged and model-agreeing specimens
   assert.deepEqual(rankExamples(indexBySpecies(rows).get('aa one'), { luts, predictions }).map(e => e.camid), ['S4', 'S2', 'S1'])
   assert.deepEqual(usableWingBox([{ box: [0.3, 0.3, 0.6, 0.6] }]), [0.3, 0.3, 0.6, 0.6])
   for (const bad of [[], null, [{ box: [0.3, 0.3, 0.35, 0.6] }], [{ box: [0, 0, 1, NaN] }]]) assert.equal(usableWingBox(bad), null)
+})
+
+// a square wing path on the 0..1000 grid
+const wing = (kind, side, x, y, size = 100) => [kind, side, `m${x} ${y}l${size} 0 0 ${size} -${size} 0z`]
+
+test('a miniature shows one forewing and hindwing, on one side of the seam', () => {
+  const both = { file: 'F', w: [wing('fw', 'l', 300, 300), wing('hw', 'l', 320, 450), wing('fw', 'r', 520, 300), wing('hw', 'r', 510, 450)] }
+  const left = halfWingBox(both, 'F')
+  assert.ok(left[0] < 0.3 && left[2] >= 0.42 && left[2] <= 0.465, String(left))   // seam at 0.465
+  assert.ok(left[1] < 0.3 && left[3] > 0.55)
+  const noLeftPair = { file: 'F', w: [wing('fw', 'l', 300, 300), wing('fw', 'r', 520, 300), wing('hw', 'r', 510, 450)] }
+  const right = halfWingBox(noLeftPair, 'F')
+  assert.ok(right[0] >= 0.455 && right[2] > 0.62, String(right))
+})
+
+test('no seam, no full pair or another file: the caller falls back to the whole wing box', () => {
+  const overlap = { file: 'F', w: [wing('fw', 'l', 300, 300, 300), wing('hw', 'l', 320, 450), wing('fw', 'r', 400, 300, 300), wing('hw', 'r', 510, 450)] }
+  const lone = { file: 'F', w: [wing('fw', 'l', 300, 300), wing('fw', 'r', 520, 300)] }
+  const ok = { file: 'F', w: [wing('fw', 'l', 300, 300), wing('hw', 'l', 320, 450)] }
+  assert.ok(halfWingBox(ok, 'F'))
+  for (const [entry, file] of [[overlap, 'F'], [lone, 'F'], [ok, 'OTHER'], [null, 'F'], [{ file: 'F', w: [] }, 'F']]) assert.equal(halfWingBox(entry, file), null)
+})
+
+test('an approved miniature is drawn from its stored rectangle, for the approved file only', () => {
+  const rows = [{ CAM_ID: 'S1', Species: 'Aa one', all_photos: ['d', 'v'].map(s => ({ Name: `S1${s}.JPG`, URL_to_view: `https://drive.google.com/uc?id=S1${s}` })) }]
+  const luts = { S1d: 'x' }, crop = [0.1, 0.2, 0.3, 0.4]
+  assert.deepEqual(approvedExampleOf(rows, { file: 'S1d', crop }, { luts }).box, crop)
+  assert.equal(approvedExampleOf(rows, { file: 'OTHER', crop }, { luts }), null)
+  assert.equal(approvedExampleOf(rows, { file: 'S1d', crop }, { luts, exclude: 'S1' }), null)
+  assert.equal(approvedExampleOf(rows, null, { luts }), null)
+  const source = readFileSync('src/composables/useSpeciesMiniature.js', 'utf8')
+  assert.doesNotMatch(source.slice(source.indexOf('async function approvedExample')), /getBoxes|loadOutlines|halfWingBox/)
+})
+
+test('the card chips and the filters give one verdict', () => {
+  const pred = { species: [['Aa one', 0.5], ['Aa two', 0.2]] }
+  for (const [name, differs, matches] of [['Aa two', true, false], ['Aa one', false, true], ['Aa sp.', false, false], ['Aaidae (family)', false, false], [null, false, false]]) {
+    assert.deepEqual([predictionPreview(item(name), pred).differs, predictionDiffers(item(name), pred), predictionMatches(item(name), pred)], [differs, differs, matches], String(name))
+  }
+  const recorded = { Sex: 'male', Species: 'Aa one' }, sex = (over = {}) => ({ sex: 'female', confidence: 0.92, supported: true, species: 'Aa one', ...over })
+  assert.equal(matchesSexFilter(recorded, sex(), 'Sex differs'), true)
+  assert.equal(matchesSexFilter(recorded, sex({ sex: 'male' }), 'Sex matches'), true)
+  for (const over of [{ supported: false }, { confidence: 0.79 }, { conditioning_species: 'Bb two' }]) {
+    for (const s of ['male', 'female']) for (const filter of ['Sex differs', 'Sex matches', 'No sex prediction']) {
+      assert.equal(matchesSexFilter(recorded, sex({ sex: s, ...over }), filter), false, `${filter} ${JSON.stringify(over)}`)
+    }
+  }
 })

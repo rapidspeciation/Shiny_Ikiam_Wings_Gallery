@@ -1,4 +1,5 @@
 import { fmtPct } from './aiCandidates.js'
+import { recordedTaxonomy } from './taxonomy.js'
 
 const VALID_SEXES = new Set(['male', 'female'])
 
@@ -17,12 +18,13 @@ export function normalizeSexPrediction(value) {
   return { sex, confidence, supported: value.supported === true && confidence >= 0.8, species }
 }
 
+// The same verdict the card shows (sexStrip): a prediction the card calls "Uncertain" neither
+// matches nor differs.
 export function sexComparison(item, prediction) {
-  const predicted = normalizeSexPrediction(prediction)
-  if (!predicted) return 'no-prediction'
-  const recorded = normalizeSex(item?.Sex)
-  if (!recorded) return 'uncomparable'
-  return predicted.sex === recorded ? 'matches' : 'differs'
+  const { recorded, predicted, differs } = sexStrip(item, prediction, recordedTaxonomy(item || {}).species)
+  if (predicted.state === 'unavailable') return 'no-prediction'
+  if (!recorded.sex || predicted.state !== 'supported') return 'uncomparable'
+  return differs ? 'differs' : 'matches'
 }
 
 export function matchesSexFilter(item, prediction, filter) {
@@ -55,14 +57,15 @@ const SEX_LABELS = { male: '♂ Male', female: '♀ Female' }
 
 // The recorded | predicted line on a card.
 //   recorded: { text, sex }        sex null when not recorded or marked uncertain ("male ?")
-//   predicted: { state, text, estimate }   state: supported | uncertain | unavailable
+//   predicted: { state, text, estimate }   state: supported | uncertain | unavailable | loading
 //   differs: only between a recorded sex and a supported prediction
-export function sexStrip(item, value, recordedSpecies = '') {
+export function sexStrip(item, value, recordedSpecies = '', { loading = false } = {}) {
   const raw = typeof item?.Sex === 'string' ? item.Sex.trim().toLowerCase() : ''
   const sex = normalizeSex(raw)
   const doubtful = sex ? null : normalizeSex(raw.replace(/[\s_]*\?$/, ''))
   const recorded = { sex, text: sex ? SEX_LABELS[sex] : doubtful ? `${SEX_LABELS[doubtful]}?` : 'Not recorded' }
 
+  if (loading) return { recorded, predicted: { state: 'loading', text: 'Loading…', estimate: '' }, differs: false }
   const formatted = formatSexPrediction(value, recordedSpecies)
   if (!formatted) return { recorded, predicted: { state: 'unavailable', text: 'Unavailable', estimate: '' }, differs: false }
   const estimate = `${SEX_LABELS[formatted.sex]} · ${fmtPct(formatted.confidence)}`
